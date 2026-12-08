@@ -2,6 +2,7 @@ import React from 'react';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
 import { MinimalArt } from './MinimalArt';
 import { MinimalFooter, type InfoRoute } from './MinimalFooter';
+import { ThemeSwitcher } from './ThemeSwitcher';
 
 interface LandingPageProps {
   onStartSignUp: () => void;
@@ -46,25 +47,26 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   onOpenInfo,
 }) => {
   return (
-    <div className="min-h-screen w-full bg-white text-[#111111]">
-      {/* Floating Minimal Top Actions (Không header bar truyền thống) */}
+    <div className="min-h-screen w-full bg-white dark:bg-[#0B0B0B] text-[#111111] dark:text-[#F5F5F5]">
+      {/* Floating Minimal Top Actions */}
       <div className="fixed top-5 left-5 right-5 md:left-10 md:right-10 z-30 flex items-center justify-between pointer-events-none">
-        <span className="pointer-events-auto font-display text-base md:text-lg font-bold tracking-[0.14em] uppercase text-[#111111] bg-white/85 backdrop-blur-sm px-3 py-1.5 rounded-full">
+        <span className="pointer-events-auto font-display text-base md:text-lg font-bold tracking-[0.14em] uppercase text-[#111111] dark:text-[#F5F5F5] bg-white/85 dark:bg-[#0B0B0B]/85 backdrop-blur-sm px-3 py-1.5 rounded-full">
           ANDRENNA
         </span>
 
         <div className="pointer-events-auto flex items-center gap-2">
+          <ThemeSwitcher variant="icon" />
           <button
             type="button"
             onClick={onStartSignIn}
-            className="min-h-[42px] px-4 py-2 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] text-xs sm:text-sm font-medium text-[#111111] transition-colors whitespace-nowrap cursor-pointer"
+            className="min-h-[42px] px-4 py-2 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-xs sm:text-sm font-medium text-[#111111] dark:text-[#F5F5F5] transition-colors whitespace-nowrap cursor-pointer"
           >
             Đăng nhập
           </button>
           <button
             type="button"
             onClick={onStartSignUp}
-            className="min-h-[42px] px-5 py-2 rounded-full bg-[#111111] hover:bg-neutral-800 text-xs sm:text-sm font-medium text-white transition-colors whitespace-nowrap cursor-pointer"
+            className="min-h-[42px] px-5 py-2 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-xs sm:text-sm font-medium text-white dark:text-[#111111] transition-colors whitespace-nowrap cursor-pointer"
           >
             Bắt đầu ngay
           </button>
@@ -76,15 +78,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         {/* Hero Section */}
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
           <div className="lg:col-span-7 space-y-7">
-            <div className="text-xs font-medium text-neutral-400 tracking-wide">
+            <div className="text-xs font-medium text-neutral-400 dark:text-neutral-500 tracking-wide">
               Mạng xã hội không newsfeed · Ưu tiên giao tiếp bằng chữ
             </div>
 
-            <h1 className="font-display text-4xl sm:text-5xl lg:text-[3.5rem] font-semibold tracking-tight leading-[1.06] text-[#111111]">
+            <h1 className="font-display text-4xl sm:text-5xl lg:text-[3.5rem] font-semibold tracking-tight leading-[1.06] text-[#111111] dark:text-[#F5F5F5]">
               Nơi chia sẻ cuộc sống, Role-play và kết nối đúng tần số.
             </h1>
 
-            <p className="text-base sm:text-lg text-neutral-500 leading-relaxed max-w-xl">
+            <p className="text-base sm:text-lg text-neutral-500 dark:text-neutral-400 leading-relaxed max-w-xl">
               ANDRENNA được tạo ra cho những tâm hồn cần sự yên tĩnh—nơi bạn thoải mái
               là chính mình, khám phá cộng đồng an toàn và trò chuyện 1-1 không áp lực.
             </p>
@@ -93,7 +95,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <button
                 type="button"
                 onClick={onStartSignUp}
-                className="min-h-[50px] px-7 py-3 rounded-full bg-[#111111] hover:bg-neutral-800 text-white text-sm font-medium inline-flex items-center gap-2 transition-colors cursor-pointer"
+                className="min-h-[50px] px-7 py-3 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-sm font-medium inline-flex items-center gap-2 transition-colors cursor-pointer"
               >
                 <span>Bắt đầu ngay</span>
                 <ArrowRight className="w-4 h-4" />
@@ -102,7 +104,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <button
                 type="button"
                 onClick={onStartSignIn}
-                className="min-h-[50px] px-6 py-3 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] text-[#111111] text-sm font-medium transition-colors cursor-pointer"
+                className="min-h-[50px] px-6 py-3 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-[#111111] dark:text-[#F5F5F5] text-sm font-medium transition-colors cursor-pointer"
               >
                 Đăng nhập
               </button>
@@ -111,13 +113,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
           {/* Right Abstract Visual Anchor */}
           <div className="lg:col-span-5 space-y-4">
-            <div className="rounded-3xl overflow-hidden bg-[#F7F7F7] p-6 sm:p-8 space-y-5">
+            <div className="rounded-3xl overflow-hidden bg-[#F7F7F7] dark:bg-[#161616] p-6 sm:p-8 space-y-5">
               <div className="overflow-hidden rounded-2xl">
                 <MinimalArt variant={1} />
               </div>
               <div className="space-y-2">
-                <div className="text-xs text-neutral-400">AI Assistant</div>
-                <p className="font-display text-xl font-medium text-[#111111] leading-snug">
+                <div className="text-xs text-neutral-400 dark:text-neutral-500">
+                  AI Assistant
+                </div>
+                <p className="font-display text-xl font-medium text-[#111111] dark:text-[#F5F5F5] leading-snug">
                   Tâm sự nhẹ nhàng, để AI hiểu điều bạn đang tìm và gợi ý người đồng điệu.
                 </p>
               </div>
@@ -128,8 +132,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         {/* Core Experiences Editorial Grid */}
         <section className="space-y-10">
           <div className="max-w-xl space-y-2">
-            <div className="text-xs text-neutral-400">Trải nghiệm cốt lõi</div>
-            <h2 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-[#111111]">
+            <div className="text-xs text-neutral-400 dark:text-neutral-500">
+              Trải nghiệm cốt lõi
+            </div>
+            <h2 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-[#111111] dark:text-[#F5F5F5]">
               Ít giao diện hơn, nhiều kết nối thật hơn.
             </h2>
           </div>
@@ -138,36 +144,38 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             {HIGHLIGHTS.map((item) => (
               <div
                 key={item.index}
-                className="break-inside-avoid mb-6 rounded-3xl bg-[#F7F7F7] p-6 sm:p-8 space-y-4"
+                className="break-inside-avoid mb-6 rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-6 sm:p-8 space-y-4"
               >
-                <div className="flex items-center justify-between text-xs text-neutral-400 font-mono-tabular">
+                <div className="flex items-center justify-between text-xs text-neutral-400 dark:text-neutral-500 font-mono-tabular">
                   <span>{item.index}</span>
                 </div>
                 <div className="overflow-hidden rounded-2xl">
                   <MinimalArt variant={item.art} />
                 </div>
-                <h3 className="font-display text-2xl font-semibold text-[#111111]">
+                <h3 className="font-display text-2xl font-semibold text-[#111111] dark:text-[#F5F5F5]">
                   {item.title}
                 </h3>
-                <p className="text-sm sm:text-base text-neutral-600 leading-relaxed">
+                <p className="text-sm sm:text-base text-neutral-600 dark:text-neutral-300 leading-relaxed">
                   {item.description}
                 </p>
               </div>
             ))}
 
             {/* 5th Card: AI Assistant Highlight */}
-            <div className="break-inside-avoid mb-6 rounded-3xl bg-[#111111] text-white p-6 sm:p-8 space-y-4">
-              <div className="text-xs text-neutral-400 font-mono-tabular">05</div>
+            <div className="break-inside-avoid mb-6 rounded-3xl bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] p-6 sm:p-8 space-y-4">
+              <div className="text-xs text-neutral-400 dark:text-neutral-500 font-mono-tabular">
+                05
+              </div>
               <h3 className="font-display text-2xl font-semibold">
                 AI Assistant & Intent Connections
               </h3>
-              <p className="text-sm sm:text-base text-neutral-300 leading-relaxed">
+              <p className="text-sm sm:text-base text-neutral-300 dark:text-neutral-600 leading-relaxed">
                 Không cần điền hồ sơ phô trương. Chỉ cần viết ra cảm xúc hiện tại bằng tiếng Việt hoặc tiếng Anh, AI Assistant sẽ lắng nghe và kết nối bạn với những người đang cùng tần số.
               </p>
               <button
                 type="button"
                 onClick={onStartSignUp}
-                className="pt-2 inline-flex items-center gap-1.5 text-sm font-medium text-white hover:text-neutral-300 transition-colors cursor-pointer"
+                className="pt-2 inline-flex items-center gap-1.5 text-sm font-medium text-white dark:text-[#111111] hover:text-neutral-300 dark:hover:text-neutral-600 transition-colors cursor-pointer"
               >
                 <span>Tạo không gian của bạn</span>
                 <ArrowUpRight className="w-4 h-4" />
@@ -177,18 +185,18 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </section>
 
         {/* Quiet Closing CTA */}
-        <section className="rounded-3xl bg-[#F7F7F7] p-8 sm:p-14 text-center space-y-6">
-          <h2 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-[#111111] max-w-xl mx-auto">
+        <section className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-8 sm:p-14 text-center space-y-6">
+          <h2 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-[#111111] dark:text-[#F5F5F5] max-w-xl mx-auto">
             Sẵn sàng cho một góc nhỏ bình yên trên mạng?
           </h2>
-          <p className="text-sm sm:text-base text-neutral-500 max-w-md mx-auto">
+          <p className="text-sm sm:text-base text-neutral-500 dark:text-neutral-400 max-w-md mx-auto">
             Tham gia ANDRENNA trong vài bước ngắn gọn—không thuật toán gây nghiện, không tiếng ồn.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
             <button
               type="button"
               onClick={onStartSignUp}
-              className="min-h-[48px] px-7 py-3 rounded-full bg-[#111111] hover:bg-neutral-800 text-white text-sm font-medium inline-flex items-center gap-2 transition-colors cursor-pointer"
+              className="min-h-[48px] px-7 py-3 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-sm font-medium inline-flex items-center gap-2 transition-colors cursor-pointer"
             >
               <span>Bắt đầu ngay</span>
               <ArrowRight className="w-4 h-4" />
@@ -196,7 +204,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <button
               type="button"
               onClick={onStartSignIn}
-              className="min-h-[48px] px-6 py-3 rounded-full bg-white hover:bg-neutral-100 text-[#111111] text-sm font-medium transition-colors cursor-pointer"
+              className="min-h-[48px] px-6 py-3 rounded-full bg-white hover:bg-neutral-100 dark:bg-[#222222] dark:hover:bg-[#2A2A2A] text-[#111111] dark:text-[#F5F5F5] text-sm font-medium transition-colors cursor-pointer"
             >
               Đã có tài khoản? Đăng nhập
             </button>

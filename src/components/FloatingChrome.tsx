@@ -17,6 +17,7 @@ import {
   type Profile,
   type Signal,
 } from '../types/andrenna';
+import { ThemeSwitcher } from './ThemeSwitcher';
 
 export type NavSection =
   | 'discover'
@@ -85,7 +86,7 @@ export const AvatarBadge: React.FC<{
   const initial = (profile.display_name || 'A').trim().charAt(0).toUpperCase();
   return (
     <span
-      className={`${sizeClass} rounded-full bg-[#111111] text-white font-display font-semibold flex items-center justify-center ${textClass}`}
+      className={`${sizeClass} rounded-full bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] font-display font-semibold flex items-center justify-center ${textClass}`}
     >
       {initial}
     </span>
@@ -136,13 +137,13 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
           <button
             type="button"
             onClick={() => onNavigate('discover')}
-            className="font-display text-base font-bold tracking-[0.14em] uppercase text-[#111111] whitespace-nowrap cursor-pointer"
+            className="font-display text-base font-bold tracking-[0.14em] uppercase text-[#111111] dark:text-[#F5F5F5] whitespace-nowrap cursor-pointer"
           >
             ANDRENNA
           </button>
 
-          <div className="w-72 lg:w-96 h-10 rounded-full bg-[#F4F4F4] focus-within:bg-[#ECECEC] px-4 flex items-center gap-2.5 transition-colors">
-            <Search className="w-4 h-4 text-neutral-400 shrink-0" />
+          <div className="w-72 lg:w-96 h-10 rounded-full bg-[#F4F4F4] focus-within:bg-[#ECECEC] dark:bg-[#1C1C1C] dark:focus-within:bg-[#242424] px-4 flex items-center gap-2.5 transition-colors">
+            <Search className="w-4 h-4 text-neutral-400 dark:text-neutral-500 shrink-0" />
             <input
               type="search"
               value={searchQuery}
@@ -158,14 +159,14 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
               }}
               placeholder="Tìm Stories, Intent, mọi người..."
               aria-label="Tìm kiếm trên ANDRENNA"
-              className="w-full bg-transparent text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none"
+              className="w-full bg-transparent text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => onSearchChange('')}
                 aria-label="Xóa tìm kiếm"
-                className="text-neutral-400 hover:text-[#111111] cursor-pointer"
+                className="text-neutral-400 hover:text-[#111111] dark:hover:text-[#F5F5F5] cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -173,7 +174,9 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-3 pointer-events-auto">
+        <div className="flex items-center gap-2.5 pointer-events-auto">
+          <ThemeSwitcher variant="icon" />
+
           {/* Notification Bell */}
           <div className="relative" ref={notifRef}>
             <button
@@ -183,27 +186,27 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
                 setProfileMenuOpen(false);
               }}
               aria-label="Hoạt động gần đây"
-              className="w-10 h-10 rounded-full bg-[#F4F4F4] hover:bg-[#E8E8E8] text-[#111111] flex items-center justify-center transition-colors relative cursor-pointer"
+              className="w-10 h-10 rounded-full bg-[#F4F4F4] hover:bg-[#E8E8E8] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-[#111111] dark:text-[#F5F5F5] flex items-center justify-center transition-colors relative cursor-pointer"
             >
               <Bell className="w-4 h-4" />
               {(sessions.length > 0 || recentSignals.length > 0) && (
-                <span className="absolute top-2.5 right-2.5 w-1.5 h-1.5 rounded-full bg-[#111111]" />
+                <span className="absolute top-2.5 right-2.5 w-1.5 h-1.5 rounded-full bg-[#111111] dark:bg-[#F5F5F5]" />
               )}
             </button>
 
             {notifOpen && (
-              <div className="absolute right-0 mt-2 w-80 rounded-3xl bg-[#F7F7F7] p-4 space-y-3 z-50">
+              <div className="absolute right-0 mt-2 w-80 rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-4 space-y-3 z-50">
                 <div className="flex items-center justify-between px-1">
-                  <span className="font-display text-sm font-semibold text-[#111111]">
+                  <span className="font-display text-sm font-semibold text-[#111111] dark:text-[#F5F5F5]">
                     Hoạt động gần đây
                   </span>
-                  <span className="text-xs text-neutral-400 tabular-nums">
+                  <span className="text-xs text-neutral-400 dark:text-neutral-500 tabular-nums">
                     {sessions.length} chat · {signals.length} story
                   </span>
                 </div>
 
                 {sessions.length === 0 && recentSignals.length === 0 ? (
-                  <p className="text-xs text-neutral-500 px-1 py-2">
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400 px-1 py-2">
                     Chưa có cuộc trò chuyện hay Story mới nào lúc này.
                   </p>
                 ) : (
@@ -216,12 +219,12 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
                           onOpenSession(s.id);
                           setNotifOpen(false);
                         }}
-                        className="w-full text-left rounded-2xl bg-white hover:bg-neutral-100 px-3.5 py-2.5 transition-colors cursor-pointer"
+                        className="w-full text-left rounded-2xl bg-white hover:bg-neutral-100 dark:bg-[#222222] dark:hover:bg-[#2A2A2A] px-3.5 py-2.5 transition-colors cursor-pointer"
                       >
-                        <div className="text-xs font-medium text-[#111111] truncate">
+                        <div className="text-xs font-medium text-[#111111] dark:text-[#F5F5F5] truncate">
                           Nhắn 1-1 với {s.partner?.display_name || 'Thành viên'}
                         </div>
-                        <div className="text-[11px] text-neutral-500 truncate">
+                        <div className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
                           @{s.partner?.handle || 'member'} · {s.match_score}% phù hợp
                         </div>
                       </button>
@@ -234,12 +237,12 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
                           onNavigate('discover');
                           setNotifOpen(false);
                         }}
-                        className="w-full text-left rounded-2xl bg-white hover:bg-neutral-100 px-3.5 py-2.5 transition-colors cursor-pointer"
+                        className="w-full text-left rounded-2xl bg-white hover:bg-neutral-100 dark:bg-[#222222] dark:hover:bg-[#2A2A2A] px-3.5 py-2.5 transition-colors cursor-pointer"
                       >
-                        <div className="text-xs font-medium text-[#111111] truncate">
+                        <div className="text-xs font-medium text-[#111111] dark:text-[#F5F5F5] truncate">
                           {sig.symbol} {sig.profile?.display_name || 'Thành viên'} vừa đăng Story
                         </div>
-                        <div className="text-[11px] text-neutral-500 truncate">
+                        <div className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
                           {sig.caption}
                         </div>
                       </button>
@@ -265,14 +268,21 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
             </button>
 
             {profileMenuOpen && (
-              <div className="absolute right-0 mt-2 w-64 rounded-3xl bg-[#F7F7F7] p-3 space-y-1 z-50">
+              <div className="absolute right-0 mt-2 w-72 rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-3 space-y-1 z-50">
                 <div className="px-3 py-2">
-                  <div className="font-display text-sm font-semibold text-[#111111] truncate">
+                  <div className="font-display text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] truncate">
                     {profile.display_name}
                   </div>
-                  <div className="text-xs text-neutral-500 truncate tabular-nums">
+                  <div className="text-xs text-neutral-500 dark:text-neutral-400 truncate tabular-nums">
                     @{profile.handle} · {profile.completed_connections} phiên
                   </div>
+                </div>
+
+                <div className="px-3 py-2 space-y-1.5">
+                  <div className="text-[11px] text-neutral-400 dark:text-neutral-500">
+                    Chế độ giao diện
+                  </div>
+                  <ThemeSwitcher variant="segmented" />
                 </div>
 
                 <button
@@ -281,9 +291,9 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
                     onNavigate('profile');
                     setProfileMenuOpen(false);
                   }}
-                  className="w-full text-left rounded-2xl px-3 py-2.5 text-sm text-[#111111] hover:bg-white flex items-center gap-2.5 transition-colors cursor-pointer"
+                  className="w-full text-left rounded-2xl px-3 py-2.5 text-sm text-[#111111] dark:text-[#F5F5F5] hover:bg-white dark:hover:bg-[#222222] flex items-center gap-2.5 transition-colors cursor-pointer"
                 >
-                  <User className="w-4 h-4 text-neutral-500" />
+                  <User className="w-4 h-4 text-neutral-500 dark:text-neutral-400" />
                   <span>Hồ sơ & Tùy chỉnh</span>
                 </button>
 
@@ -294,9 +304,9 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
                     setProfileMenuOpen(false);
                   }}
                   disabled={seeding}
-                  className="w-full text-left rounded-2xl px-3 py-2.5 text-sm text-[#111111] hover:bg-white flex items-center gap-2.5 transition-colors cursor-pointer disabled:opacity-50"
+                  className="w-full text-left rounded-2xl px-3 py-2.5 text-sm text-[#111111] dark:text-[#F5F5F5] hover:bg-white dark:hover:bg-[#222222] flex items-center gap-2.5 transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  <Users className="w-4 h-4 text-neutral-500" />
+                  <Users className="w-4 h-4 text-neutral-500 dark:text-neutral-400" />
                   <span>{seeding ? 'Đang tạo...' : 'Tạo 6 thành viên mẫu'}</span>
                 </button>
 
@@ -306,9 +316,9 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
                     setProfileMenuOpen(false);
                     await onSignOut();
                   }}
-                  className="w-full text-left rounded-2xl px-3 py-2.5 text-sm text-neutral-600 hover:bg-white hover:text-[#111111] flex items-center gap-2.5 transition-colors cursor-pointer"
+                  className="w-full text-left rounded-2xl px-3 py-2.5 text-sm text-neutral-600 dark:text-neutral-300 hover:bg-white dark:hover:bg-[#222222] hover:text-[#111111] dark:hover:text-[#F5F5F5] flex items-center gap-2.5 transition-colors cursor-pointer"
                 >
-                  <LogOut className="w-4 h-4 text-neutral-500" />
+                  <LogOut className="w-4 h-4 text-neutral-500 dark:text-neutral-400" />
                   <span>Đăng xuất</span>
                 </button>
               </div>
@@ -317,10 +327,10 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
         </div>
       </div>
 
-      {/* DESKTOP LEFT FLOATING VERTICAL ICON MENU (Icon-only, tooltips, zero text labels) */}
+      {/* DESKTOP LEFT FLOATING VERTICAL ICON MENU */}
       <nav
         aria-label="Điều hướng chính"
-        className="hidden md:flex fixed left-5 top-1/2 -translate-y-1/2 z-40 flex-col items-center gap-1.5 rounded-full bg-[#111111] p-1.5"
+        className="hidden md:flex fixed left-5 top-1/2 -translate-y-1/2 z-40 flex-col items-center gap-1.5 rounded-full bg-[#111111] dark:bg-[#1C1C1C] p-1.5"
       >
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
@@ -334,7 +344,7 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
               aria-current={active ? 'page' : undefined}
               className={`relative group w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-white ${
                 active
-                  ? 'bg-white text-[#111111]'
+                  ? 'bg-white text-[#111111] dark:bg-[#F5F5F5] dark:text-[#111111]'
                   : 'text-neutral-400 hover:text-white hover:bg-white/10'
               }`}
             >
@@ -342,7 +352,7 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
               {item.id === 'messages' && sessions.length > 0 && !active && (
                 <span className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-white" />
               )}
-              <span className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity absolute left-14 whitespace-nowrap rounded-full bg-[#111111] text-white text-xs font-medium px-3 py-1.5">
+              <span className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity absolute left-14 whitespace-nowrap rounded-full bg-[#111111] dark:bg-[#242424] text-white text-xs font-medium px-3 py-1.5">
                 {item.label}
               </span>
             </button>
@@ -356,20 +366,22 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
           <button
             type="button"
             onClick={() => onNavigate('discover')}
-            className="pointer-events-auto font-display text-sm font-bold tracking-[0.14em] uppercase text-[#111111] bg-white/90 backdrop-blur-sm px-3.5 py-2 rounded-full cursor-pointer"
+            className="pointer-events-auto font-display text-sm font-bold tracking-[0.14em] uppercase text-[#111111] dark:text-[#F5F5F5] bg-white/90 dark:bg-[#0B0B0B]/90 backdrop-blur-sm px-3.5 py-2 rounded-full cursor-pointer"
           >
             ANDRENNA
           </button>
 
           <div className="flex items-center gap-2 pointer-events-auto">
+            <ThemeSwitcher variant="icon" />
+
             <button
               type="button"
               onClick={() => setMobileSearchOpen((v) => !v)}
               aria-label="Tìm kiếm"
-              className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+              className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                 mobileSearchOpen
-                  ? 'bg-[#111111] text-white'
-                  : 'bg-[#F4F4F4]/95 backdrop-blur-sm text-[#111111]'
+                  ? 'bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111]'
+                  : 'bg-[#F4F4F4]/95 dark:bg-[#1C1C1C]/95 backdrop-blur-sm text-[#111111] dark:text-[#F5F5F5]'
               }`}
             >
               <Search className="w-4 h-4" />
@@ -381,14 +393,14 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
               aria-label="Mở menu cá nhân"
               className="rounded-full overflow-hidden flex items-center justify-center cursor-pointer"
             >
-              <AvatarBadge profile={profile} sizeClass="w-11 h-11" />
+              <AvatarBadge profile={profile} sizeClass="w-10 h-10" />
             </button>
           </div>
         </div>
 
         {mobileSearchOpen && (
-          <div className="pointer-events-auto h-11 rounded-full bg-[#F4F4F4] px-4 flex items-center gap-2.5">
-            <Search className="w-4 h-4 text-neutral-400 shrink-0" />
+          <div className="pointer-events-auto h-11 rounded-full bg-[#F4F4F4] dark:bg-[#1C1C1C] px-4 flex items-center gap-2.5">
+            <Search className="w-4 h-4 text-neutral-400 dark:text-neutral-500 shrink-0" />
             <input
               type="search"
               autoFocus
@@ -404,7 +416,7 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
                 }
               }}
               placeholder="Tìm Stories, Intent, mọi người..."
-              className="w-full bg-transparent text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none"
+              className="w-full bg-transparent text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none"
             />
             <button
               type="button"
@@ -413,7 +425,7 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
                 setMobileSearchOpen(false);
               }}
               aria-label="Đóng tìm kiếm"
-              className="text-neutral-500 p-1 cursor-pointer"
+              className="text-neutral-500 dark:text-neutral-400 p-1 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -421,10 +433,10 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
         )}
       </div>
 
-      {/* MOBILE BOTTOM FLOATING PILL MENU (Icon-only, zero text labels) */}
+      {/* MOBILE BOTTOM FLOATING PILL MENU */}
       <nav
         aria-label="Điều hướng di động"
-        className="md:hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-40 rounded-full bg-[#111111] px-2 py-1.5 flex items-center gap-1"
+        className="md:hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-40 rounded-full bg-[#111111] dark:bg-[#1C1C1C] px-2 py-1.5 flex items-center gap-1"
       >
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
@@ -437,7 +449,9 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
               aria-label={item.label}
               aria-current={active ? 'page' : undefined}
               className={`relative w-11 h-11 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-                active ? 'bg-white text-[#111111]' : 'text-neutral-400'
+                active
+                  ? 'bg-white text-[#111111] dark:bg-[#F5F5F5] dark:text-[#111111]'
+                  : 'text-neutral-400'
               }`}
             >
               <Icon className="w-[18px] h-[18px]" />

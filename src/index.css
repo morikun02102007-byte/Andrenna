@@ -1,10 +1,16 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
   :root {
-    --font-display: 'Bricolage Grotesque', system-ui, sans-serif;
-    --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
+    --font-display: 'Roboto', system-ui, -apple-system, sans-serif;
+    --font-sans: 'Roboto', system-ui, -apple-system, sans-serif;
     --font-mono: 'IBM Plex Mono', monospace;
+    color-scheme: light;
+  }
+
+  :root.dark {
+    color-scheme: dark;
   }
 
   html,
@@ -13,6 +19,12 @@
     background-color: #FFFFFF;
     color: #111111;
     overflow-x: hidden;
+  }
+
+  html.dark,
+  html.dark body {
+    background-color: #0B0B0B;
+    color: #F5F5F5;
   }
 
   h1,
@@ -52,6 +64,9 @@
 .calm-scroll::-webkit-scrollbar-thumb {
   background-color: #E5E5E5;
   border-radius: 9999px;
+}
+.dark .calm-scroll::-webkit-scrollbar-thumb {
+  background-color: #2A2A2A;
 }
 
 @media (prefers-reduced-motion: reduce) {

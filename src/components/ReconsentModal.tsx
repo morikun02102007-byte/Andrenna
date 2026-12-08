@@ -45,23 +45,23 @@ export const ReconsentModal: React.FC<ReconsentModalProps> = ({
   return (
     <>
       <div
-        className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px] flex items-center justify-center p-4"
+        className="fixed inset-0 z-50 bg-black/40 dark:bg-black/70 backdrop-blur-[2px] flex items-center justify-center p-4"
         role="dialog"
         aria-modal="true"
         aria-label="Xác nhận lại điều khoản và quyền riêng tư"
       >
-        <div className="w-full max-w-lg rounded-3xl bg-white p-6 sm:p-8 space-y-6">
+        <div className="w-full max-w-lg rounded-3xl bg-white dark:bg-[#141414] p-6 sm:p-8 space-y-6">
           <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 text-xs text-neutral-400">
-              <ShieldCheck className="w-4 h-4 text-[#111111]" />
+            <div className="inline-flex items-center gap-2 text-xs text-neutral-400 dark:text-neutral-500">
+              <ShieldCheck className="w-4 h-4 text-[#111111] dark:text-[#F5F5F5]" />
               <span>
                 Điều khoản v{CURRENT_TERMS_VERSION} · Quyền riêng tư v{CURRENT_PRIVACY_VERSION}
               </span>
             </div>
-            <h2 className="font-display text-2xl font-semibold text-[#111111]">
+            <h2 className="font-display text-2xl font-semibold text-[#111111] dark:text-[#F5F5F5]">
               Xác nhận Điều khoản & Chính sách mới
             </h2>
-            <p className="text-sm text-neutral-600 leading-relaxed">
+            <p className="text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
               Chào {profile.display_name}, để tiếp tục sử dụng ANDRENNA với đầy đủ minh bạch dữ liệu, bạn vui lòng xem lại và xác nhận đồng ý với phiên bản hiện hành của chúng tôi.
             </p>
           </div>
@@ -69,15 +69,15 @@ export const ReconsentModal: React.FC<ReconsentModalProps> = ({
           {error && (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-2xl bg-red-50 px-4 py-3 text-xs sm:text-sm text-red-900"
+              className="flex items-start gap-2 rounded-2xl bg-red-50 dark:bg-red-950/60 px-4 py-3 text-xs sm:text-sm text-red-900 dark:text-red-200"
             >
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-700" />
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-700 dark:text-red-300" />
               <span>{error}</span>
             </div>
           )}
 
           <form onSubmit={handleConfirm} className="space-y-5">
-            <label className="flex items-start gap-3 rounded-2xl bg-[#F7F7F7] p-4 cursor-pointer">
+            <label className="flex items-start gap-3 rounded-2xl bg-[#F7F7F7] dark:bg-[#1C1C1C] p-4 cursor-pointer">
               <input
                 type="checkbox"
                 checked={checked}
@@ -85,9 +85,9 @@ export const ReconsentModal: React.FC<ReconsentModalProps> = ({
                   setChecked(e.target.checked);
                   if (e.target.checked) setError(null);
                 }}
-                className="mt-1 h-4 w-4 rounded accent-[#111111] shrink-0 cursor-pointer"
+                className="mt-1 h-4 w-4 rounded accent-[#111111] dark:accent-[#F5F5F5] shrink-0 cursor-pointer"
               />
-              <span className="text-xs sm:text-sm text-neutral-700 leading-relaxed">
+              <span className="text-xs sm:text-sm text-neutral-700 dark:text-neutral-300 leading-relaxed">
                 Tôi đã đọc và đồng ý với{' '}
                 <button
                   type="button"
@@ -95,7 +95,7 @@ export const ReconsentModal: React.FC<ReconsentModalProps> = ({
                     e.preventDefault();
                     setPreviewDoc('terms' as LegalDocId);
                   }}
-                  className="font-medium text-[#111111] underline underline-offset-4 cursor-pointer"
+                  className="font-medium text-[#111111] dark:text-[#F5F5F5] underline underline-offset-4 cursor-pointer"
                 >
                   Điều khoản sử dụng
                 </button>{' '}
@@ -106,7 +106,7 @@ export const ReconsentModal: React.FC<ReconsentModalProps> = ({
                     e.preventDefault();
                     setPreviewDoc('privacy' as LegalDocId);
                   }}
-                  className="font-medium text-[#111111] underline underline-offset-4 cursor-pointer"
+                  className="font-medium text-[#111111] dark:text-[#F5F5F5] underline underline-offset-4 cursor-pointer"
                 >
                   Chính sách quyền riêng tư
                 </button>{' '}
@@ -118,7 +118,7 @@ export const ReconsentModal: React.FC<ReconsentModalProps> = ({
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full sm:flex-1 min-h-[48px] px-6 py-3 rounded-full bg-[#111111] hover:bg-neutral-800 text-white text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
+                className="w-full sm:flex-1 min-h-[48px] px-6 py-3 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
               >
                 <span>{submitting ? 'Đang lưu xác nhận...' : 'Đồng ý và tiếp tục'}</span>
                 <ArrowRight className="w-4 h-4" />
@@ -127,7 +127,7 @@ export const ReconsentModal: React.FC<ReconsentModalProps> = ({
               <button
                 type="button"
                 onClick={onSignOut}
-                className="w-full sm:w-auto min-h-[48px] px-5 py-3 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] text-xs sm:text-sm font-medium text-neutral-700 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                className="w-full sm:w-auto min-h-[48px] px-5 py-3 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-xs sm:text-sm font-medium text-neutral-700 dark:text-neutral-300 inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <LogOut className="w-4 h-4" />
                 <span>Đăng xuất</span>

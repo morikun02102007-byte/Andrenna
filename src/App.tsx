@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useAuth, useClerk, useUser } from '@clerk/react';
 import { AuthGate } from './components/AuthGate';
 import { ChatRoomPanel } from './components/ChatRoomPanel';
 import { CommunityRoleplayView } from './components/CommunityRoleplayView';
@@ -10,7 +11,11 @@ import { LandingPage } from './components/LandingPage';
 import { LegalCenterView } from './components/LegalCenterView';
 import { MinimalFooter, type InfoRoute } from './components/MinimalFooter';
 import { OnboardingModal } from './components/OnboardingModal';
-import { MobileProfileDrawer, ProfileView } from './components/ProfileView';
+import {
+  MobileProfileDrawer,
+  ProfileView,
+  type ProfileUpdateInput,
+} from './components/ProfileView';
 import { ReconsentModal } from './components/ReconsentModal';
 import {
   closeChatSession,
@@ -20,14 +25,16 @@ import {
   fetchMyActiveIntent,
   fetchUserSessions,
   findKindredMatches,
-  getCurrentSessionProfile,
+  getLocalSessionProfile,
   needsLegalReconsent,
   recordLegalReconsent,
   saveActiveIntent,
   seedSixDemoMembers,
-  signOutMember,
+  signOutLocalFallback,
   startOrOpenChatSession,
+  syncClerkUserProfile,
   updateProfile,
+  type ClerkUserLike,
 } from './lib/andrennaService';
 import type {
   CompanionMessage,
@@ -49,9 +56,25 @@ function createWelcomeMessage(displayName: string): CompanionMessage {
 
 type PublicView = 'landing' | 'signin' | 'signup';
 
-export default function App() {
-  const [initializing, setInitializing] = useState(true);
-  const [profile, setProfile] = useState<Profile | null>(null);
+interface WorkspaceShellProps {
+  clerkEnabled: boolean;
+  initializing: boolean;
+  profile: Profile | null;
+  setProfile: React.Dispatch<React.SetStateAction<Profile | null>>;
+  clerkUser?: ClerkUserLike | null;
+  onPerformSignOut: () => Promise<void>;
+  onResetSessionTracking?: () => void;
+}
+
+const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
+  clerkEnabled,
+  initializing,
+  profile,
+  setProfile,
+  clerkUser,
+  onPerformSignOut,
+  onResetSessionTracking,
+}) => {
   const [publicView, setPublicView] = useState<PublicView>('landing');
   const [infoRoute, setInfoRoute] = useState<InfoRoute | null>(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
@@ -73,6 +96,8 @@ export default function App() {
   const [seeding, setSeeding] = useState(false);
   const [seedFeedback, setSeedFeedback] = useState<string | null>(null);
 
+  const initializedForIdRef = useRef<string | null>(null);
+
   const loadWorkspaceData = useCallback(async (userProfile: Profile) => {
     const [sigs, intent, userSessions, otherIntents, members] = await Promise.all([
       fetchActiveSignals(),
@@ -93,26 +118,19 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    let mounted = true;
-    getCurrentSessionProfile()
-      .then(async (p) => {
-        if (!mounted) return;
-        if (p) {
-          setProfile(p);
-          setShowOnboarding(p.onboarding_completed === false);
-          setCompanionMessages([createWelcomeMessage(p.display_name)]);
-          await loadWorkspaceData(p);
-        }
-      })
-      .finally(() => {
-        if (mounted) setInitializing(false);
-      });
-    return () => {
-      mounted = false;
-    };
-  }, [loadWorkspaceData]);
+    if (!profile) {
+      initializedForIdRef.current = null;
+      return;
+    }
+    if (initializedForIdRef.current === profile.id) return;
+    initializedForIdRef.current = profile.id;
+    setShowOnboarding(profile.onboarding_completed === false);
+    setCompanionMessages([createWelcomeMessage(profile.display_name)]);
+    loadWorkspaceData(profile);
+  }, [profile, loadWorkspaceData]);
 
-  const handleAuthenticated = async (loggedInProfile: Profile) => {
+  const handleLocalAuthenticated = async (loggedInProfile: Profile) => {
+    initializedForIdRef.current = loggedInProfile.id;
     setProfile(loggedInProfile);
     setShowOnboarding(loggedInProfile.onboarding_completed === false);
     setCompanionMessages([createWelcomeMessage(loggedInProfile.display_name)]);
@@ -120,24 +138,33 @@ export default function App() {
     await loadWorkspaceData(loggedInProfile);
   };
 
+  const handleUpdateProfile = async (updates: ProfileUpdateInput) => {
+    if (!profile) return;
+    // Optimistically apply changes immediately, then persist to Supabase & Clerk
+    setProfile((prev) => (prev ? { ...prev, ...updates } : prev));
+    const updated = await updateProfile(profile.id, updates, clerkUser);
+    if (updated) {
+      setProfile(updated);
+    }
+  };
+
   const handleCompleteOnboarding = async () => {
     setShowOnboarding(false);
     if (profile) {
-      const updated = await updateProfile(profile.id, {
-        onboarding_completed: true,
-      });
-      if (updated) setProfile(updated);
+      await handleUpdateProfile({ onboarding_completed: true });
     }
   };
 
   const handleAcceptReconsent = async () => {
     if (!profile) return;
-    const updated = await recordLegalReconsent(profile.id, 'reconsent');
+    const updated = await recordLegalReconsent(profile.id, 'reconsent', clerkUser);
     if (updated) setProfile(updated);
   };
 
   const handleSignOut = async () => {
-    await signOutMember();
+    await onPerformSignOut();
+    onResetSessionTracking?.();
+    initializedForIdRef.current = null;
     setProfile(null);
     setPublicView('landing');
     setShowOnboarding(false);
@@ -313,7 +340,7 @@ export default function App() {
 
   if (initializing) {
     return (
-      <div className="min-h-screen bg-white flex items-center justify-center text-sm text-neutral-400">
+      <div className="min-h-screen bg-white dark:bg-[#0B0B0B] flex items-center justify-center text-sm text-neutral-400 dark:text-neutral-500">
         Đang mở không gian của bạn...
       </div>
     );
@@ -348,9 +375,10 @@ export default function App() {
     }
     return (
       <AuthGate
+        clerkEnabled={clerkEnabled}
         initialView={publicView === 'signin' ? 'signin' : 'signup'}
         onBackToLanding={() => setPublicView('landing')}
-        onAuthenticated={handleAuthenticated}
+        onLocalAuthenticated={handleLocalAuthenticated}
       />
     );
   }
@@ -361,7 +389,7 @@ export default function App() {
     activeSection === 'assistant' || activeSection === 'messages';
 
   return (
-    <div className="min-h-screen w-full bg-white text-[#111111]">
+    <div className="min-h-screen w-full bg-white dark:bg-[#0B0B0B] text-[#111111] dark:text-[#F5F5F5]">
       <FloatingChrome
         activeSection={activeSection}
         onNavigate={setActiveSection}
@@ -385,7 +413,7 @@ export default function App() {
         onClose={() => setMobileDrawerOpen(false)}
         profile={profile}
         activeIntent={activeIntent}
-        onProfileUpdated={setProfile}
+        onUpdateProfile={handleUpdateProfile}
         onSeedDemo={handleSeedDemo}
         seeding={seeding}
         seedFeedback={seedFeedback}
@@ -495,7 +523,7 @@ export default function App() {
           <ProfileView
             profile={profile}
             activeIntent={activeIntent}
-            onProfileUpdated={setProfile}
+            onUpdateProfile={handleUpdateProfile}
             onSeedDemo={handleSeedDemo}
             seeding={seeding}
             seedFeedback={seedFeedback}
@@ -513,4 +541,103 @@ export default function App() {
       </main>
     </div>
   );
+};
+
+const ClerkAppShell: React.FC = () => {
+  const { isLoaded, isSignedIn } = useAuth();
+  const { user } = useUser();
+  const { signOut } = useClerk();
+
+  const [initializing, setInitializing] = useState(true);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const syncedUserIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+
+    if (!isLoaded) {
+      setInitializing(true);
+      return;
+    }
+
+    if (!isSignedIn || !user) {
+      syncedUserIdRef.current = null;
+      setProfile(null);
+      setInitializing(false);
+      return;
+    }
+
+    if (syncedUserIdRef.current === user.id) {
+      setInitializing(false);
+      return;
+    }
+
+    setInitializing(true);
+    syncClerkUserProfile(user as unknown as ClerkUserLike)
+      .then(({ profile: synced }) => {
+        if (!active) return;
+        syncedUserIdRef.current = user.id;
+        setProfile(synced);
+      })
+      .finally(() => {
+        if (active) setInitializing(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [isLoaded, isSignedIn, user]);
+
+  return (
+    <WorkspaceShell
+      clerkEnabled
+      initializing={initializing}
+      profile={profile}
+      setProfile={setProfile}
+      clerkUser={(user as unknown as ClerkUserLike) || null}
+      onPerformSignOut={async () => {
+        await signOut();
+      }}
+      onResetSessionTracking={() => {
+        syncedUserIdRef.current = null;
+      }}
+    />
+  );
+};
+
+const LocalAppShell: React.FC = () => {
+  const [initializing, setInitializing] = useState(true);
+  const [profile, setProfile] = useState<Profile | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    getLocalSessionProfile()
+      .then((p) => {
+        if (!mounted) return;
+        if (p) setProfile(p);
+      })
+      .finally(() => {
+        if (mounted) setInitializing(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  return (
+    <WorkspaceShell
+      clerkEnabled={false}
+      initializing={initializing}
+      profile={profile}
+      setProfile={setProfile}
+      onPerformSignOut={signOutLocalFallback}
+    />
+  );
+};
+
+export default function App({ clerkEnabled = false }: { clerkEnabled?: boolean }) {
+  if (clerkEnabled) {
+    return <ClerkAppShell />;
+  }
+  return <LocalAppShell />;
 }

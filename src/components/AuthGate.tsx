@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { useSignIn, useSignUp } from '@clerk/react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -8,6 +9,8 @@ import {
   Eye,
   EyeOff,
   Image as ImageIcon,
+  MailCheck,
+  RefreshCw,
   Upload,
 } from 'lucide-react';
 import {
@@ -17,10 +20,11 @@ import {
   type Profile,
 } from '../types/andrenna';
 import {
-  checkEmailDuplicate,
-  requestPasswordReset,
-  signInMember,
-  signUpMember,
+  checkLocalEmailDuplicate,
+  mapClerkError,
+  savePendingClerkSignup,
+  signInLocalFallback,
+  signUpLocalFallback,
 } from '../lib/andrennaService';
 import {
   CURRENT_PRIVACY_VERSION,
@@ -28,11 +32,13 @@ import {
 } from '../data/legalDocuments';
 import { LegalCenterView } from './LegalCenterView';
 import { MinimalFooter, type InfoRoute } from './MinimalFooter';
+import { ThemeSwitcher } from './ThemeSwitcher';
 
 interface AuthGateProps {
+  clerkEnabled: boolean;
   initialView?: 'signin' | 'signup';
   onBackToLanding: () => void;
-  onAuthenticated: (profile: Profile) => void;
+  onLocalAuthenticated: (profile: Profile) => void;
 }
 
 async function compressImageFile(
@@ -67,19 +73,40 @@ async function compressImageFile(
   });
 }
 
-export const AuthGate: React.FC<AuthGateProps> = ({
-  initialView = 'signup',
+interface AuthUIProps {
+  mode: 'clerk' | 'local';
+  initialView: 'signin' | 'signup';
+  onBackToLanding: () => void;
+  onLocalAuthenticated: (profile: Profile) => void;
+  clerkSignIn?: ReturnType<typeof useSignIn>;
+  clerkSignUp?: ReturnType<typeof useSignUp>;
+}
+
+const AuthGateInner: React.FC<AuthUIProps> = ({
+  mode,
+  initialView,
   onBackToLanding,
-  onAuthenticated,
+  onLocalAuthenticated,
+  clerkSignIn,
+  clerkSignUp,
 }) => {
   const [view, setView] = useState<'signin' | 'signup' | 'forgot'>(initialView);
-  const [signUpStep, setSignUpStep] = useState<1 | 2 | 3>(1);
+  const [signUpStep, setSignUpStep] = useState<1 | 2 | 3 | 4>(1);
 
-  // Sign In / Forgot Password state
+  // Sign In state
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [showLoginPassword, setShowLoginPassword] = useState(false);
+  const [signInFactorMode, setSignInFactorMode] = useState<null | 'first' | 'second'>(null);
+  const [signInOtpCode, setSignInOtpCode] = useState('');
+
+  // Forgot Password state (Clerk OTP code reset)
+  const [forgotStep, setForgotStep] = useState<'email' | 'code'>('email');
   const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotCode, setForgotCode] = useState('');
+  const [forgotNewPassword, setForgotNewPassword] = useState('');
+  const [forgotConfirmPassword, setForgotConfirmPassword] = useState('');
+  const [showForgotPassword, setShowForgotPassword] = useState(false);
   const [forgotSuccess, setForgotSuccess] = useState<string | null>(null);
 
   // Sign Up Step 1: Account
@@ -112,52 +139,290 @@ export const AuthGate: React.FC<AuthGateProps> = ({
     'center'
   );
 
+  // Sign Up Step 4: Email OTP Verification
+  const [otpCode, setOtpCode] = useState('');
+  const [resendCooldown, setResendCooldown] = useState(0);
+
   const [legalConsentAccepted, setLegalConsentAccepted] = useState(false);
   const [inlineLegalRoute, setInlineLegalRoute] = useState<InfoRoute | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendCooldown]);
+
+  const totalSteps = mode === 'clerk' ? 4 : 3;
+
+  const buildPendingSignupData = () => {
+    const paddedDay = birthDay.padStart(2, '0');
+    const paddedMonth = birthMonth.padStart(2, '0');
+    const birthDate = `${birthYear}-${paddedMonth}-${paddedDay}`;
+    const finalAvatar = uploadedAvatar || `preset:${selectedPresetAvatar}`;
+    const finalCover = uploadedCover || `preset:${selectedPresetCover}`;
+    return {
+      email: signUpEmail.trim().toLowerCase(),
+      firstName: firstName.trim(),
+      lastName: lastName.trim(),
+      birthDate,
+      gender,
+      avatarUrl: finalAvatar,
+      coverUrl: finalCover,
+      coverPosition,
+      consentAccepted: legalConsentAccepted,
+      termsVersion: CURRENT_TERMS_VERSION,
+      privacyVersion: CURRENT_PRIVACY_VERSION,
+      acceptedAt: new Date().toISOString(),
+    };
+  };
+
+  // --- SIGN IN ---
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(loginEmail.trim())) {
+    const cleanEmail = loginEmail.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       setError('Email chưa đúng định dạng.');
       return;
     }
+
+    if (mode === 'local') {
+      setSubmitting(true);
+      try {
+        const res = await signInLocalFallback({
+          email: cleanEmail,
+          password: loginPassword,
+        });
+        if (res.error) setError(res.error);
+        else if (res.profile) onLocalAuthenticated(res.profile);
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
+    if (!clerkSignIn?.signIn) {
+      setError('Hệ thống xác thực đang khởi tạo, bạn thử lại sau giây lát nhé.');
+      return;
+    }
+
     setSubmitting(true);
     try {
-      const res = await signInMember({
-        email: loginEmail,
+      const { error: pwErr } = await clerkSignIn.signIn.password({
+        identifier: cleanEmail,
         password: loginPassword,
       });
-      if (res.error) {
-        setError(res.error);
-      } else if (res.profile) {
-        onAuthenticated(res.profile);
+
+      if (pwErr) {
+        setError(mapClerkError(pwErr));
+        return;
       }
+
+      if (clerkSignIn.signIn.status === 'complete') {
+        const { error: finErr } = await clerkSignIn.signIn.finalize();
+        if (finErr) {
+          setError(mapClerkError(finErr));
+        }
+        return;
+      }
+
+      const statusStr = clerkSignIn.signIn.status as string;
+      if (statusStr === 'needs_second_factor' || statusStr === 'needs_client_trust') {
+        const hasEmailCode = clerkSignIn.signIn.supportedSecondFactors?.some(
+          (f) => f.strategy === 'email_code'
+        );
+        if (hasEmailCode) {
+          const mfaApi = clerkSignIn.signIn.mfa as unknown as {
+            sendEmailCode?: () => Promise<{ error: unknown | null }>;
+          };
+          const { error: sendErr } = mfaApi?.sendEmailCode
+            ? await mfaApi.sendEmailCode()
+            : await clerkSignIn.signIn.emailCode.sendCode({});
+          if (sendErr) {
+            setError(mapClerkError(sendErr));
+            return;
+          }
+          setSignInFactorMode('second');
+          setSignInOtpCode('');
+          return;
+        }
+      }
+
+      if (clerkSignIn.signIn.status === 'needs_first_factor') {
+        const emailFactor = clerkSignIn.signIn.supportedFirstFactors?.find(
+          (f) => f.strategy === 'email_code'
+        );
+        if (emailFactor && 'emailAddressId' in emailFactor) {
+          const { error: sendErr } = await clerkSignIn.signIn.emailCode.sendCode({
+            emailAddressId: emailFactor.emailAddressId,
+          });
+          if (sendErr) {
+            setError(mapClerkError(sendErr));
+            return;
+          }
+          setSignInFactorMode('first');
+          setSignInOtpCode('');
+          return;
+        }
+      }
+
+      setError('Tài khoản yêu cầu bước xác minh bổ sung chưa được hỗ trợ.');
+    } catch (err) {
+      setError(mapClerkError(err));
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleForgotSubmit = async (e: React.FormEvent) => {
+  const handleSignInOtpVerify = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!clerkSignIn?.signIn || !signInFactorMode) return;
+    setError(null);
+    setSubmitting(true);
+    try {
+      const code = signInOtpCode.trim();
+      let verifyError: unknown | null = null;
+
+      if (signInFactorMode === 'second') {
+        const mfaApi = clerkSignIn.signIn.mfa as unknown as {
+          verifyEmailCode?: (params: { code: string }) => Promise<{ error: unknown | null }>;
+        };
+        const res = mfaApi?.verifyEmailCode
+          ? await mfaApi.verifyEmailCode({ code })
+          : await clerkSignIn.signIn.emailCode.verifyCode({ code });
+        verifyError = res.error;
+      } else {
+        const res = await clerkSignIn.signIn.emailCode.verifyCode({ code });
+        verifyError = res.error;
+      }
+
+      if (verifyError) {
+        setError(mapClerkError(verifyError));
+        return;
+      }
+
+      if (clerkSignIn.signIn.status === 'complete') {
+        const { error: finErr } = await clerkSignIn.signIn.finalize();
+        if (finErr) {
+          setError(mapClerkError(finErr));
+        }
+      } else {
+        setError('Chưa hoàn tất xác minh. Bạn kiểm tra lại mã OTP nhé.');
+      }
+    } catch (err) {
+      setError(mapClerkError(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // --- FORGOT PASSWORD ---
+  const handleForgotSendCode = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setForgotSuccess(null);
+    const cleanEmail = forgotEmail.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError('Vui lòng nhập địa chỉ email hợp lệ.');
+      return;
+    }
+
+    if (mode === 'local') {
+      setForgotSuccess(
+        'Trong chế độ dùng thử cục bộ chưa kết nối Clerk, hãy tạo tài khoản mới hoặc đăng nhập bằng mật khẩu đã lưu.'
+      );
+      return;
+    }
+
+    if (!clerkSignIn?.signIn) return;
     setSubmitting(true);
     try {
-      const res = await requestPasswordReset(forgotEmail);
-      if (res.error) {
-        setError(res.error);
-      } else if (res.message) {
-        setForgotSuccess(res.message);
+      const { error: createErr } = await clerkSignIn.signIn.create({
+        identifier: cleanEmail,
+      });
+      if (createErr) {
+        setError(mapClerkError(createErr));
+        return;
       }
+
+      const { error: sendErr } = await clerkSignIn.signIn.resetPasswordEmailCode.sendCode();
+      if (sendErr) {
+        setError(mapClerkError(sendErr));
+        return;
+      }
+
+      setForgotStep('code');
+      setResendCooldown(60);
+      setForgotSuccess(`Mã xác nhận 6 chữ số đã được gửi tới ${cleanEmail}.`);
+    } catch (err) {
+      setError(mapClerkError(err));
     } finally {
       setSubmitting(false);
     }
   };
 
+  const handleForgotResetSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!clerkSignIn?.signIn) return;
+    setError(null);
+
+    if (forgotNewPassword.length < 8) {
+      setError('Mật khẩu mới cần có ít nhất 8 ký tự.');
+      return;
+    }
+    if (forgotNewPassword !== forgotConfirmPassword) {
+      setError('Mật khẩu xác nhận chưa khớp.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      if (
+        clerkSignIn.signIn.status !== 'needs_new_password' &&
+        clerkSignIn.signIn.status !== 'complete'
+      ) {
+        const { error: verifyErr } =
+          await clerkSignIn.signIn.resetPasswordEmailCode.verifyCode({
+            code: forgotCode.trim(),
+          });
+        if (verifyErr) {
+          setError(mapClerkError(verifyErr));
+          return;
+        }
+      }
+
+      if (clerkSignIn.signIn.status === 'needs_new_password') {
+        const { error: submitErr } =
+          await clerkSignIn.signIn.resetPasswordEmailCode.submitPassword({
+            password: forgotNewPassword,
+          });
+        if (submitErr) {
+          setError(mapClerkError(submitErr));
+          return;
+        }
+      }
+
+      if (clerkSignIn.signIn.status === 'complete') {
+        const { error: finErr } = await clerkSignIn.signIn.finalize();
+        if (finErr) {
+          setError(mapClerkError(finErr));
+        }
+      } else {
+        setError('Không thể đặt lại mật khẩu. Vui lòng thử lại.');
+      }
+    } catch (err) {
+      setError(mapClerkError(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // --- SIGN UP STEPS ---
   const handleNextFromStep1 = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -170,8 +435,9 @@ export const AuthGate: React.FC<AuthGateProps> = ({
       setError('Vui lòng nhập địa chỉ email hợp lệ.');
       return;
     }
-    if (signUpPassword.length < 6) {
-      setError('Mật khẩu cần có ít nhất 6 ký tự.');
+    const minPassLen = mode === 'clerk' ? 8 : 6;
+    if (signUpPassword.length < minPassLen) {
+      setError(`Mật khẩu cần có ít nhất ${minPassLen} ký tự.`);
       return;
     }
     if (signUpPassword !== confirmPassword) {
@@ -185,17 +451,20 @@ export const AuthGate: React.FC<AuthGateProps> = ({
       return;
     }
 
-    setSubmitting(true);
-    try {
-      const isDuplicate = await checkEmailDuplicate(signUpEmail);
-      if (isDuplicate) {
-        setError('Email này đã được sử dụng. Bạn thử đăng nhập hoặc dùng email khác nhé.');
-        return;
+    if (mode === 'local') {
+      setSubmitting(true);
+      try {
+        const isDuplicate = await checkLocalEmailDuplicate(signUpEmail);
+        if (isDuplicate) {
+          setError('Email này đã được sử dụng. Bạn thử đăng nhập hoặc dùng email khác nhé.');
+          return;
+        }
+      } finally {
+        setSubmitting(false);
       }
-      setSignUpStep(2);
-    } finally {
-      setSubmitting(false);
     }
+
+    setSignUpStep(2);
   };
 
   const handleNextFromStep2 = (e: React.FormEvent) => {
@@ -261,7 +530,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
     }
   };
 
-  const handleCompleteSignUp = async (e: React.FormEvent) => {
+  const handleCompleteStep3 = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
@@ -272,36 +541,164 @@ export const AuthGate: React.FC<AuthGateProps> = ({
       return;
     }
 
+    const pending = buildPendingSignupData();
+
+    if (mode === 'local') {
+      setSubmitting(true);
+      try {
+        const res = await signUpLocalFallback({
+          firstName: pending.firstName,
+          lastName: pending.lastName,
+          email: pending.email,
+          password: signUpPassword,
+          birthDate: pending.birthDate,
+          gender: pending.gender,
+          avatarUrl: pending.avatarUrl,
+          coverUrl: pending.coverUrl,
+          coverPosition: pending.coverPosition,
+          consentAccepted: pending.consentAccepted,
+          termsVersion: pending.termsVersion,
+          privacyVersion: pending.privacyVersion,
+        });
+        if (res.error) setError(res.error);
+        else if (res.profile) onLocalAuthenticated(res.profile);
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
+    if (!clerkSignUp?.signUp) {
+      setError('Hệ thống đăng ký đang khởi tạo, bạn thử lại sau giây lát nhé.');
+      return;
+    }
+
     setSubmitting(true);
-
-    const paddedDay = birthDay.padStart(2, '0');
-    const paddedMonth = birthMonth.padStart(2, '0');
-    const birthDate = `${birthYear}-${paddedMonth}-${paddedDay}`;
-
-    const finalAvatar = uploadedAvatar || `preset:${selectedPresetAvatar}`;
-    const finalCover = uploadedCover || `preset:${selectedPresetCover}`;
-
     try {
-      const res = await signUpMember({
-        firstName,
-        lastName,
-        email: signUpEmail,
+      // Save full payload (including any uploaded base64 images) in sessionStorage before Clerk session activation
+      savePendingClerkSignup(pending);
+
+      const compactMetadata: Record<string, unknown> = {
+        first_name: pending.firstName,
+        last_name: pending.lastName,
+        birth_date: pending.birthDate,
+        gender: pending.gender,
+        cover_position: pending.coverPosition,
+        onboarding_completed: false,
+        legal_consent: {
+          terms_version: pending.termsVersion,
+          privacy_version: pending.privacyVersion,
+          accepted_at: pending.acceptedAt,
+          source: 'signup',
+        },
+      };
+      if (!pending.avatarUrl.startsWith('data:')) {
+        compactMetadata.avatar_url = pending.avatarUrl;
+      }
+      if (!pending.coverUrl.startsWith('data:')) {
+        compactMetadata.cover_url = pending.coverUrl;
+      }
+
+      const { error: signUpErr } = await clerkSignUp.signUp.password({
+        firstName: pending.firstName,
+        lastName: pending.lastName,
+        emailAddress: pending.email,
         password: signUpPassword,
-        birthDate,
-        gender,
-        avatarUrl: finalAvatar,
-        coverUrl: finalCover,
-        coverPosition,
-        consentAccepted: legalConsentAccepted,
-        termsVersion: CURRENT_TERMS_VERSION,
-        privacyVersion: CURRENT_PRIVACY_VERSION,
+        unsafeMetadata: compactMetadata,
       });
 
-      if (res.error) {
-        setError(res.error);
-      } else if (res.profile) {
-        onAuthenticated(res.profile);
+      if (signUpErr) {
+        setError(mapClerkError(signUpErr));
+        return;
       }
+
+      if (clerkSignUp.signUp.missingFields?.includes('legal_accepted' as never)) {
+        const { error: legalErr } = await clerkSignUp.signUp.update({
+          legalAccepted: pending.consentAccepted,
+        });
+        if (legalErr) {
+          setError(mapClerkError(legalErr));
+          return;
+        }
+      }
+
+      if (clerkSignUp.signUp.status === 'complete') {
+        const { error: finErr } = await clerkSignUp.signUp.finalize();
+        if (finErr) {
+          setError(mapClerkError(finErr));
+        }
+        return;
+      }
+
+      // Trigger Email OTP verification code via Clerk Core 3
+      const { error: sendErr } = await clerkSignUp.signUp.verifications.sendEmailCode();
+      if (sendErr) {
+        setError(mapClerkError(sendErr));
+        return;
+      }
+
+      setOtpCode('');
+      setResendCooldown(60);
+      setSignUpStep(4);
+    } catch (err) {
+      setError(mapClerkError(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleVerifySignUpOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!clerkSignUp?.signUp) return;
+    setError(null);
+
+    const cleanCode = otpCode.trim();
+    if (cleanCode.length < 6) {
+      setError('Vui lòng nhập đầy đủ mã xác nhận 6 chữ số.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      // Re-save pending payload in case sessionStorage was cleared or retried
+      savePendingClerkSignup(buildPendingSignupData());
+
+      const { error: verifyErr } = await clerkSignUp.signUp.verifications.verifyEmailCode({
+        code: cleanCode,
+      });
+      if (verifyErr) {
+        setError(mapClerkError(verifyErr));
+        return;
+      }
+
+      if (clerkSignUp.signUp.status === 'complete') {
+        const { error: finErr } = await clerkSignUp.signUp.finalize();
+        if (finErr) {
+          setError(mapClerkError(finErr));
+        }
+      } else {
+        setError('Xác nhận chưa hoàn tất. Bạn vui lòng kiểm tra lại mã OTP.');
+      }
+    } catch (err) {
+      setError(mapClerkError(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleResendSignUpOtp = async () => {
+    if (!clerkSignUp?.signUp || resendCooldown > 0) return;
+    setError(null);
+    setSubmitting(true);
+    try {
+      const { error: sendErr } = await clerkSignUp.signUp.verifications.sendEmailCode();
+      if (sendErr) {
+        setError(mapClerkError(sendErr));
+        return;
+      }
+      setResendCooldown(60);
+    } catch (err) {
+      setError(mapClerkError(err));
     } finally {
       setSubmitting(false);
     }
@@ -312,135 +709,203 @@ export const AuthGate: React.FC<AuthGateProps> = ({
   const activePresetCover =
     PRESET_COVERS.find((c) => c.id === selectedPresetCover) || PRESET_COVERS[0];
 
+  const stepLabel =
+    signUpStep === 1
+      ? 'Tạo tài khoản'
+      : signUpStep === 2
+        ? 'Thông tin cá nhân'
+        : signUpStep === 3
+          ? 'Thiết lập hồ sơ'
+          : 'Xác nhận Email';
+
   return (
-    <div className="min-h-screen w-full bg-white text-[#111111] flex flex-col justify-between px-5 py-8 sm:px-10">
+    <div className="min-h-screen w-full bg-white dark:bg-[#0B0B0B] text-[#111111] dark:text-[#F5F5F5] flex flex-col justify-between px-5 py-8 sm:px-10">
       {/* Minimal Floating Top Navigation */}
-      <div className="w-full max-w-5xl mx-auto flex items-center justify-between">
+      <div className="w-full max-w-5xl mx-auto flex items-center justify-between gap-4">
         <button
           type="button"
           onClick={onBackToLanding}
-          className="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-neutral-500 hover:text-[#111111] transition-colors cursor-pointer"
+          className="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-neutral-500 dark:text-neutral-400 hover:text-[#111111] dark:hover:text-[#F5F5F5] transition-colors cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Trang chủ</span>
         </button>
 
-        <span className="font-display text-sm font-bold tracking-[0.14em] uppercase text-[#111111]">
-          ANDRENNA
-        </span>
+        <div className="flex items-center gap-3">
+          <span className="font-display text-sm font-bold tracking-[0.14em] uppercase text-[#111111] dark:text-[#F5F5F5]">
+            ANDRENNA
+          </span>
+          <ThemeSwitcher variant="icon" />
+        </div>
       </div>
 
       {/* Centered Focused Form Container */}
-      <div className="w-full max-w-md mx-auto my-auto py-10 space-y-7">
+      <div className="w-full max-w-md mx-auto my-auto py-10 space-y-6">
+        {mode === 'local' && (
+          <div className="rounded-2xl bg-[#F5F5F5] dark:bg-[#161616] px-4 py-3 text-xs text-neutral-600 dark:text-neutral-300 leading-relaxed">
+            Chưa cấu hình khóa <span className="font-medium text-[#111111] dark:text-[#F5F5F5]">NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY</span> — đang chạy ở chế độ dùng thử cục bộ trên trình duyệt.
+          </div>
+        )}
+
         {/* SIGN IN */}
         {view === 'signin' && (
           <div className="space-y-6">
             <div className="space-y-2">
-              <h1 className="font-display text-3xl font-semibold tracking-tight text-[#111111]">
-                Chào mừng bạn quay lại
+              <h1 className="font-display text-3xl font-semibold tracking-tight text-[#111111] dark:text-[#F5F5F5]">
+                {signInFactorMode ? 'Xác minh đăng nhập' : 'Chào mừng bạn quay lại'}
               </h1>
-              <p className="text-sm text-neutral-500">
-                Đăng nhập để vào không gian riêng tư của bạn trên ANDRENNA.
+              <p className="text-sm text-neutral-500 dark:text-neutral-400">
+                {signInFactorMode
+                  ? `Nhập mã xác nhận đã gửi tới ${loginEmail} để tiếp tục.`
+                  : 'Đăng nhập để vào không gian riêng tư của bạn trên ANDRENNA.'}
               </p>
             </div>
 
             {error && (
               <div
                 role="alert"
-                className="flex items-start gap-2.5 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-900"
+                className="flex items-start gap-2.5 rounded-2xl bg-red-50 dark:bg-red-950/60 px-4 py-3 text-sm text-red-900 dark:text-red-200"
               >
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-700" />
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-700 dark:text-red-300" />
                 <span>{error}</span>
               </div>
             )}
 
-            <form onSubmit={handleSignIn} className="space-y-4">
-              <div>
-                <label
-                  htmlFor="login-email"
-                  className="block text-xs font-medium text-neutral-500 mb-1.5"
-                >
-                  Email
-                </label>
-                <input
-                  id="login-email"
-                  type="email"
-                  required
-                  value={loginEmail}
-                  onChange={(e) => setLoginEmail(e.target.value)}
-                  placeholder="ban@example.com"
-                  className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] px-4 py-3 text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:bg-[#EFEFEF]"
-                />
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
+            {signInFactorMode ? (
+              <form onSubmit={handleSignInOtpVerify} className="space-y-4">
+                <div>
                   <label
-                    htmlFor="login-password"
-                    className="block text-xs font-medium text-neutral-500"
+                    htmlFor="signin-otp"
+                    className="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1.5"
                   >
-                    Mật khẩu
+                    Mã xác minh (6 chữ số)
                   </label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setForgotEmail(loginEmail);
-                      setError(null);
-                      setForgotSuccess(null);
-                      setView('forgot');
-                    }}
-                    className="text-xs text-neutral-500 hover:text-[#111111] underline underline-offset-4 cursor-pointer"
-                  >
-                    Quên mật khẩu?
-                  </button>
-                </div>
-                <div className="relative flex items-center">
                   <input
-                    id="login-password"
-                    type={showLoginPassword ? 'text' : 'password'}
+                    id="signin-otp"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
                     required
-                    value={loginPassword}
-                    onChange={(e) => setLoginPassword(e.target.value)}
-                    placeholder="Nhập mật khẩu"
-                    className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] pl-4 pr-12 py-3 text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:bg-[#EFEFEF]"
+                    maxLength={6}
+                    value={signInOtpCode}
+                    onChange={(e) => setSignInOtpCode(e.target.value)}
+                    placeholder="••••••"
+                    className="w-full min-h-[52px] rounded-2xl bg-[#F5F5F5] dark:bg-[#1C1C1C] px-4 py-3 text-center text-lg tracking-[0.35em] font-medium text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:bg-[#EFEFEF] dark:focus:bg-[#242424] tabular-nums"
                   />
-                  <button
-                    type="button"
-                    onClick={() => setShowLoginPassword((v) => !v)}
-                    aria-label={
-                      showLoginPassword ? 'Ẩn mật khẩu' : 'Hiển thị mật khẩu'
-                    }
-                    className="absolute right-2 w-10 h-10 rounded-full flex items-center justify-center text-neutral-500 hover:text-[#111111] cursor-pointer"
-                  >
-                    {showLoginPassword ? (
-                      <EyeOff className="w-4 h-4" />
-                    ) : (
-                      <Eye className="w-4 h-4" />
-                    )}
-                  </button>
                 </div>
-              </div>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="w-full min-h-[50px] rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
+                >
+                  <span>{submitting ? 'Đang xác minh...' : 'Xác minh & Đăng nhập'}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSignInFactorMode(null);
+                    setError(null);
+                  }}
+                  className="w-full text-xs text-neutral-500 dark:text-neutral-400 hover:text-[#111111] dark:hover:text-[#F5F5F5] underline underline-offset-4 cursor-pointer"
+                >
+                  Quay lại nhập mật khẩu
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleSignIn} className="space-y-4">
+                <div>
+                  <label
+                    htmlFor="login-email"
+                    className="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1.5"
+                  >
+                    Email
+                  </label>
+                  <input
+                    id="login-email"
+                    type="email"
+                    required
+                    value={loginEmail}
+                    onChange={(e) => setLoginEmail(e.target.value)}
+                    placeholder="ban@example.com"
+                    className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] dark:bg-[#1C1C1C] px-4 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:bg-[#EFEFEF] dark:focus:bg-[#242424]"
+                  />
+                </div>
 
-              <button
-                type="submit"
-                disabled={submitting}
-                className="w-full min-h-[50px] mt-2 rounded-full bg-[#111111] hover:bg-neutral-800 text-white text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
-              >
-                <span>{submitting ? 'Đang đăng nhập...' : 'Đăng nhập'}</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </form>
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label
+                      htmlFor="login-password"
+                      className="block text-xs font-medium text-neutral-500 dark:text-neutral-400"
+                    >
+                      Mật khẩu
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setForgotEmail(loginEmail);
+                        setForgotStep('email');
+                        setForgotCode('');
+                        setForgotNewPassword('');
+                        setForgotConfirmPassword('');
+                        setError(null);
+                        setForgotSuccess(null);
+                        setView('forgot');
+                      }}
+                      className="text-xs text-neutral-500 dark:text-neutral-400 hover:text-[#111111] dark:hover:text-[#F5F5F5] underline underline-offset-4 cursor-pointer"
+                    >
+                      Quên mật khẩu?
+                    </button>
+                  </div>
+                  <div className="relative flex items-center">
+                    <input
+                      id="login-password"
+                      type={showLoginPassword ? 'text' : 'password'}
+                      required
+                      value={loginPassword}
+                      onChange={(e) => setLoginPassword(e.target.value)}
+                      placeholder="Nhập mật khẩu"
+                      className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] dark:bg-[#1C1C1C] pl-4 pr-12 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:bg-[#EFEFEF] dark:focus:bg-[#242424]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowLoginPassword((v) => !v)}
+                      aria-label={
+                        showLoginPassword ? 'Ẩn mật khẩu' : 'Hiển thị mật khẩu'
+                      }
+                      className="absolute right-2 w-10 h-10 rounded-full flex items-center justify-center text-neutral-500 dark:text-neutral-400 hover:text-[#111111] dark:hover:text-[#F5F5F5] cursor-pointer"
+                    >
+                      {showLoginPassword ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                </div>
 
-            <div className="text-center text-sm text-neutral-500 pt-2">
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="w-full min-h-[50px] mt-2 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
+                >
+                  <span>{submitting ? 'Đang đăng nhập...' : 'Đăng nhập'}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </form>
+            )}
+
+            <div className="text-center text-sm text-neutral-500 dark:text-neutral-400 pt-2">
               Chưa có tài khoản?{' '}
               <button
                 type="button"
                 onClick={() => {
                   setError(null);
+                  setSignInFactorMode(null);
                   setSignUpStep(1);
                   setView('signup');
                 }}
-                className="font-medium text-[#111111] underline underline-offset-4 cursor-pointer"
+                className="font-medium text-[#111111] dark:text-[#F5F5F5] underline underline-offset-4 cursor-pointer"
               >
                 Tạo tài khoản mới
               </button>
@@ -452,58 +917,144 @@ export const AuthGate: React.FC<AuthGateProps> = ({
         {view === 'forgot' && (
           <div className="space-y-6">
             <div className="space-y-2">
-              <h1 className="font-display text-3xl font-semibold tracking-tight text-[#111111]">
+              <h1 className="font-display text-3xl font-semibold tracking-tight text-[#111111] dark:text-[#F5F5F5]">
                 Khôi phục mật khẩu
               </h1>
-              <p className="text-sm text-neutral-500">
-                Nhập email đã đăng ký để nhận liên kết đặt lại mật khẩu.
+              <p className="text-sm text-neutral-500 dark:text-neutral-400">
+                {forgotStep === 'email'
+                  ? 'Nhập email đã đăng ký để nhận mã xác nhận đặt lại mật khẩu.'
+                  : `Nhập mã 6 chữ số vừa gửi tới ${forgotEmail} và mật khẩu mới của bạn.`}
               </p>
             </div>
 
             {error && (
               <div
                 role="alert"
-                className="flex items-start gap-2.5 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-900"
+                className="flex items-start gap-2.5 rounded-2xl bg-red-50 dark:bg-red-950/60 px-4 py-3 text-sm text-red-900 dark:text-red-200"
               >
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-700" />
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-700 dark:text-red-300" />
                 <span>{error}</span>
               </div>
             )}
 
             {forgotSuccess && (
-              <div className="flex items-start gap-2.5 rounded-2xl bg-[#F5F5F5] px-4 py-3 text-sm text-[#111111]">
+              <div className="flex items-start gap-2.5 rounded-2xl bg-[#F5F5F5] dark:bg-[#1C1C1C] px-4 py-3 text-sm text-[#111111] dark:text-[#F5F5F5]">
                 <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{forgotSuccess}</span>
               </div>
             )}
 
-            <form onSubmit={handleForgotSubmit} className="space-y-4">
-              <div>
-                <label
-                  htmlFor="forgot-email"
-                  className="block text-xs font-medium text-neutral-500 mb-1.5"
-                >
-                  Email của bạn
-                </label>
-                <input
-                  id="forgot-email"
-                  type="email"
-                  required
-                  value={forgotEmail}
-                  onChange={(e) => setForgotEmail(e.target.value)}
-                  placeholder="ban@example.com"
-                  className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] px-4 py-3 text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:bg-[#EFEFEF]"
-                />
-              </div>
+            {forgotStep === 'email' ? (
+              <form onSubmit={handleForgotSendCode} className="space-y-4">
+                <div>
+                  <label
+                    htmlFor="forgot-email"
+                    className="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1.5"
+                  >
+                    Email của bạn
+                  </label>
+                  <input
+                    id="forgot-email"
+                    type="email"
+                    required
+                    value={forgotEmail}
+                    onChange={(e) => setForgotEmail(e.target.value)}
+                    placeholder="ban@example.com"
+                    className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] dark:bg-[#1C1C1C] px-4 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:bg-[#EFEFEF] dark:focus:bg-[#242424]"
+                  />
+                </div>
 
-              <button
-                type="submit"
-                disabled={submitting}
-                className="w-full min-h-[50px] rounded-full bg-[#111111] hover:bg-neutral-800 text-white text-sm font-medium transition-colors disabled:opacity-50 cursor-pointer"
-              >
-                {submitting ? 'Đang gửi...' : 'Gửi hướng dẫn đặt lại'}
-              </button>
-            </form>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="w-full min-h-[50px] rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-sm font-medium transition-colors disabled:opacity-50 cursor-pointer"
+                >
+                  {submitting ? 'Đang gửi mã...' : 'Gửi mã đặt lại mật khẩu'}
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleForgotResetSubmit} className="space-y-4">
+                <div>
+                  <label
+                    htmlFor="forgot-code"
+                    className="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1.5"
+                  >
+                    Mã xác nhận (6 chữ số)
+                  </label>
+                  <input
+                    id="forgot-code"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    required
+                    value={forgotCode}
+                    onChange={(e) => setForgotCode(e.target.value)}
+                    placeholder="••••••"
+                    className="w-full min-h-[50px] rounded-2xl bg-[#F5F5F5] dark:bg-[#1C1C1C] px-4 py-3 text-center text-lg tracking-[0.35em] font-medium text-[#111111] dark:text-[#F5F5F5] focus:outline-none tabular-nums"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="forgot-new-pass"
+                    className="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1.5"
+                  >
+                    Mật khẩu mới
+                  </label>
+                  <div className="relative flex items-center">
+                    <input
+                      id="forgot-new-pass"
+                      type={showForgotPassword ? 'text' : 'password'}
+                      required
+                      minLength={8}
+                      value={forgotNewPassword}
+                      onChange={(e) => setForgotNewPassword(e.target.value)}
+                      placeholder="Tối thiểu 8 ký tự"
+                      className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] dark:bg-[#1C1C1C] pl-4 pr-12 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowForgotPassword((v) => !v)}
+                      aria-label={showForgotPassword ? 'Ẩn mật khẩu' : 'Hiển thị mật khẩu'}
+                      className="absolute right-2 w-10 h-10 rounded-full flex items-center justify-center text-neutral-500 dark:text-neutral-400 cursor-pointer"
+                    >
+                      {showForgotPassword ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="forgot-confirm-pass"
+                    className="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1.5"
+                  >
+                    Xác nhận mật khẩu mới
+                  </label>
+                  <input
+                    id="forgot-confirm-pass"
+                    type={showForgotPassword ? 'text' : 'password'}
+                    required
+                    minLength={8}
+                    value={forgotConfirmPassword}
+                    onChange={(e) => setForgotConfirmPassword(e.target.value)}
+                    placeholder="Nhập lại mật khẩu mới"
+                    className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] dark:bg-[#1C1C1C] px-4 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] focus:outline-none"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="w-full min-h-[50px] rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-sm font-medium transition-colors disabled:opacity-50 cursor-pointer"
+                >
+                  {submitting ? 'Đang cập nhật...' : 'Đặt lại mật khẩu & Đăng nhập'}
+                </button>
+              </form>
+            )}
 
             <div className="text-center pt-1">
               <button
@@ -512,7 +1063,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                   setError(null);
                   setView('signin');
                 }}
-                className="text-sm text-neutral-500 hover:text-[#111111] underline underline-offset-4 cursor-pointer"
+                className="text-sm text-neutral-500 dark:text-neutral-400 hover:text-[#111111] dark:hover:text-[#F5F5F5] underline underline-offset-4 cursor-pointer"
               >
                 Quay lại Đăng nhập
               </button>
@@ -520,27 +1071,29 @@ export const AuthGate: React.FC<AuthGateProps> = ({
           </div>
         )}
 
-        {/* SIGN UP — MULTI-STEP (1 -> 2 -> 3) */}
+        {/* SIGN UP — MULTI-STEP (1 -> 2 -> 3 -> 4 OTP) */}
         {view === 'signup' && (
           <div className="space-y-6">
             {/* Step Progress Indicator */}
             <div className="space-y-3">
-              <div className="flex items-center justify-between text-xs text-neutral-400 tabular-nums">
-                <span>Bước {signUpStep} / 3</span>
+              <div className="flex items-center justify-between text-xs text-neutral-400 dark:text-neutral-500 tabular-nums">
                 <span>
-                  {signUpStep === 1
-                    ? 'Tạo tài khoản'
-                    : signUpStep === 2
-                      ? 'Thông tin cá nhân'
-                      : 'Thiết lập hồ sơ'}
+                  Bước {signUpStep} / {totalSteps}
                 </span>
+                <span>{stepLabel}</span>
               </div>
-              <div className="grid grid-cols-3 gap-2">
-                {[1, 2, 3].map((step) => (
+              <div
+                className={`grid gap-2 ${
+                  totalSteps === 4 ? 'grid-cols-4' : 'grid-cols-3'
+                }`}
+              >
+                {Array.from({ length: totalSteps }, (_, idx) => idx + 1).map((step) => (
                   <div
                     key={step}
                     className={`h-1 rounded-full transition-colors ${
-                      step <= signUpStep ? 'bg-[#111111]' : 'bg-[#EAEAEA]'
+                      step <= signUpStep
+                        ? 'bg-[#111111] dark:bg-[#F5F5F5]'
+                        : 'bg-[#EAEAEA] dark:bg-[#262626]'
                     }`}
                   />
                 ))}
@@ -550,9 +1103,9 @@ export const AuthGate: React.FC<AuthGateProps> = ({
             {error && (
               <div
                 role="alert"
-                className="flex items-start gap-2.5 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-900"
+                className="flex items-start gap-2.5 rounded-2xl bg-red-50 dark:bg-red-950/60 px-4 py-3 text-sm text-red-900 dark:text-red-200"
               >
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-700" />
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-700 dark:text-red-300" />
                 <span>{error}</span>
               </div>
             )}
@@ -561,10 +1114,10 @@ export const AuthGate: React.FC<AuthGateProps> = ({
             {signUpStep === 1 && (
               <form onSubmit={handleNextFromStep1} className="space-y-4">
                 <div className="space-y-1.5 pb-1">
-                  <h1 className="font-display text-3xl font-semibold tracking-tight text-[#111111]">
+                  <h1 className="font-display text-3xl font-semibold tracking-tight text-[#111111] dark:text-[#F5F5F5]">
                     Tạo tài khoản
                   </h1>
-                  <p className="text-sm text-neutral-500">
+                  <p className="text-sm text-neutral-500 dark:text-neutral-400">
                     Bắt đầu nhẹ nhàng với họ tên, email và mật khẩu của bạn.
                   </p>
                 </div>
@@ -573,7 +1126,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                   <div>
                     <label
                       htmlFor="last-name"
-                      className="block text-xs font-medium text-neutral-500 mb-1.5"
+                      className="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1.5"
                     >
                       Họ (Last Name)
                     </label>
@@ -584,13 +1137,13 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                       value={lastName}
                       onChange={(e) => setLastName(e.target.value)}
                       placeholder="Nguyễn"
-                      className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] px-4 py-3 text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:bg-[#EFEFEF]"
+                      className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] dark:bg-[#1C1C1C] px-4 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:bg-[#EFEFEF] dark:focus:bg-[#242424]"
                     />
                   </div>
                   <div>
                     <label
                       htmlFor="first-name"
-                      className="block text-xs font-medium text-neutral-500 mb-1.5"
+                      className="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1.5"
                     >
                       Tên (First Name)
                     </label>
@@ -601,7 +1154,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                       value={firstName}
                       onChange={(e) => setFirstName(e.target.value)}
                       placeholder="Minh Anh"
-                      className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] px-4 py-3 text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:bg-[#EFEFEF]"
+                      className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] dark:bg-[#1C1C1C] px-4 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:bg-[#EFEFEF] dark:focus:bg-[#242424]"
                     />
                   </div>
                 </div>
@@ -609,7 +1162,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                 <div>
                   <label
                     htmlFor="signup-email"
-                    className="block text-xs font-medium text-neutral-500 mb-1.5"
+                    className="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1.5"
                   >
                     Email
                   </label>
@@ -620,14 +1173,14 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                     value={signUpEmail}
                     onChange={(e) => setSignUpEmail(e.target.value)}
                     placeholder="ban@example.com"
-                    className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] px-4 py-3 text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:bg-[#EFEFEF]"
+                    className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] dark:bg-[#1C1C1C] px-4 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:bg-[#EFEFEF] dark:focus:bg-[#242424]"
                   />
                 </div>
 
                 <div>
                   <label
                     htmlFor="signup-password"
-                    className="block text-xs font-medium text-neutral-500 mb-1.5"
+                    className="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1.5"
                   >
                     Mật khẩu
                   </label>
@@ -636,11 +1189,13 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                       id="signup-password"
                       type={showSignUpPassword ? 'text' : 'password'}
                       required
-                      minLength={6}
+                      minLength={mode === 'clerk' ? 8 : 6}
                       value={signUpPassword}
                       onChange={(e) => setSignUpPassword(e.target.value)}
-                      placeholder="Tối thiểu 6 ký tự"
-                      className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] pl-4 pr-12 py-3 text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:bg-[#EFEFEF]"
+                      placeholder={
+                        mode === 'clerk' ? 'Tối thiểu 8 ký tự' : 'Tối thiểu 6 ký tự'
+                      }
+                      className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] dark:bg-[#1C1C1C] pl-4 pr-12 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:bg-[#EFEFEF] dark:focus:bg-[#242424]"
                     />
                     <button
                       type="button"
@@ -648,7 +1203,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                       aria-label={
                         showSignUpPassword ? 'Ẩn mật khẩu' : 'Hiển thị mật khẩu'
                       }
-                      className="absolute right-2 w-10 h-10 rounded-full flex items-center justify-center text-neutral-500 hover:text-[#111111] cursor-pointer"
+                      className="absolute right-2 w-10 h-10 rounded-full flex items-center justify-center text-neutral-500 dark:text-neutral-400 hover:text-[#111111] dark:hover:text-[#F5F5F5] cursor-pointer"
                     >
                       {showSignUpPassword ? (
                         <EyeOff className="w-4 h-4" />
@@ -662,7 +1217,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                 <div>
                   <label
                     htmlFor="confirm-password"
-                    className="block text-xs font-medium text-neutral-500 mb-1.5"
+                    className="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1.5"
                   >
                     Xác nhận mật khẩu
                   </label>
@@ -671,11 +1226,11 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                       id="confirm-password"
                       type={showConfirmPassword ? 'text' : 'password'}
                       required
-                      minLength={6}
+                      minLength={mode === 'clerk' ? 8 : 6}
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="Nhập lại mật khẩu"
-                      className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] pl-4 pr-12 py-3 text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:bg-[#EFEFEF]"
+                      className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] dark:bg-[#1C1C1C] pl-4 pr-12 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:bg-[#EFEFEF] dark:focus:bg-[#242424]"
                     />
                     <button
                       type="button"
@@ -683,7 +1238,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                       aria-label={
                         showConfirmPassword ? 'Ẩn mật khẩu' : 'Hiển thị mật khẩu'
                       }
-                      className="absolute right-2 w-10 h-10 rounded-full flex items-center justify-center text-neutral-500 hover:text-[#111111] cursor-pointer"
+                      className="absolute right-2 w-10 h-10 rounded-full flex items-center justify-center text-neutral-500 dark:text-neutral-400 hover:text-[#111111] dark:hover:text-[#F5F5F5] cursor-pointer"
                     >
                       {showConfirmPassword ? (
                         <EyeOff className="w-4 h-4" />
@@ -695,7 +1250,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                 </div>
 
                 <div className="pt-1">
-                  <label className="flex items-start gap-3 rounded-2xl bg-[#F7F7F7] p-4 cursor-pointer">
+                  <label className="flex items-start gap-3 rounded-2xl bg-[#F7F7F7] dark:bg-[#161616] p-4 cursor-pointer">
                     <input
                       id="signup-legal-consent"
                       type="checkbox"
@@ -704,9 +1259,9 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                         setLegalConsentAccepted(e.target.checked);
                         if (e.target.checked) setError(null);
                       }}
-                      className="mt-1 h-4 w-4 rounded accent-[#111111] shrink-0 cursor-pointer"
+                      className="mt-1 h-4 w-4 rounded accent-[#111111] dark:accent-[#F5F5F5] shrink-0 cursor-pointer"
                     />
-                    <span className="text-xs sm:text-sm text-neutral-700 leading-relaxed">
+                    <span className="text-xs sm:text-sm text-neutral-700 dark:text-neutral-300 leading-relaxed">
                       Tôi đã đọc và đồng ý với{' '}
                       <button
                         type="button"
@@ -714,7 +1269,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                           e.preventDefault();
                           setInlineLegalRoute('terms');
                         }}
-                        className="font-medium text-[#111111] underline underline-offset-4 cursor-pointer"
+                        className="font-medium text-[#111111] dark:text-[#F5F5F5] underline underline-offset-4 cursor-pointer"
                       >
                         Điều khoản sử dụng
                       </button>{' '}
@@ -725,7 +1280,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                           e.preventDefault();
                           setInlineLegalRoute('privacy');
                         }}
-                        className="font-medium text-[#111111] underline underline-offset-4 cursor-pointer"
+                        className="font-medium text-[#111111] dark:text-[#F5F5F5] underline underline-offset-4 cursor-pointer"
                       >
                         Chính sách quyền riêng tư
                       </button>{' '}
@@ -737,13 +1292,13 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full min-h-[50px] mt-2 rounded-full bg-[#111111] hover:bg-neutral-800 text-white text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
+                  className="w-full min-h-[50px] mt-2 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
                 >
                   <span>{submitting ? 'Đang kiểm tra...' : 'Tiếp tục'}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
 
-                <div className="text-center text-sm text-neutral-500 pt-2">
+                <div className="text-center text-sm text-neutral-500 dark:text-neutral-400 pt-2">
                   Đã có tài khoản?{' '}
                   <button
                     type="button"
@@ -751,7 +1306,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                       setError(null);
                       setView('signin');
                     }}
-                    className="font-medium text-[#111111] underline underline-offset-4 cursor-pointer"
+                    className="font-medium text-[#111111] dark:text-[#F5F5F5] underline underline-offset-4 cursor-pointer"
                   >
                     Đăng nhập
                   </button>
@@ -763,16 +1318,16 @@ export const AuthGate: React.FC<AuthGateProps> = ({
             {signUpStep === 2 && (
               <form onSubmit={handleNextFromStep2} className="space-y-5">
                 <div className="space-y-1.5">
-                  <h1 className="font-display text-3xl font-semibold tracking-tight text-[#111111]">
+                  <h1 className="font-display text-3xl font-semibold tracking-tight text-[#111111] dark:text-[#F5F5F5]">
                     Thông tin cá nhân
                   </h1>
-                  <p className="text-sm text-neutral-500">
+                  <p className="text-sm text-neutral-500 dark:text-neutral-400">
                     Chỉ hai thông tin cơ bản để đảm bảo cộng đồng phù hợp độ tuổi.
                   </p>
                 </div>
 
                 <div>
-                  <span className="block text-xs font-medium text-neutral-500 mb-2">
+                  <span className="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-2">
                     Ngày sinh (ngày / tháng / năm)
                   </span>
                   <div className="grid grid-cols-3 gap-2.5">
@@ -786,7 +1341,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                       onChange={(e) => setBirthDay(e.target.value)}
                       placeholder="Ngày"
                       aria-label="Ngày sinh"
-                      className="min-h-[48px] rounded-2xl bg-[#F5F5F5] px-4 py-3 text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:bg-[#EFEFEF] tabular-nums"
+                      className="min-h-[48px] rounded-2xl bg-[#F5F5F5] dark:bg-[#1C1C1C] px-4 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:bg-[#EFEFEF] dark:focus:bg-[#242424] tabular-nums"
                     />
                     <input
                       type="number"
@@ -798,7 +1353,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                       onChange={(e) => setBirthMonth(e.target.value)}
                       placeholder="Tháng"
                       aria-label="Tháng sinh"
-                      className="min-h-[48px] rounded-2xl bg-[#F5F5F5] px-4 py-3 text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:bg-[#EFEFEF] tabular-nums"
+                      className="min-h-[48px] rounded-2xl bg-[#F5F5F5] dark:bg-[#1C1C1C] px-4 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:bg-[#EFEFEF] dark:focus:bg-[#242424] tabular-nums"
                     />
                     <input
                       type="number"
@@ -810,13 +1365,13 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                       onChange={(e) => setBirthYear(e.target.value)}
                       placeholder="Năm"
                       aria-label="Năm sinh"
-                      className="min-h-[48px] rounded-2xl bg-[#F5F5F5] px-4 py-3 text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:bg-[#EFEFEF] tabular-nums"
+                      className="min-h-[48px] rounded-2xl bg-[#F5F5F5] dark:bg-[#1C1C1C] px-4 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:bg-[#EFEFEF] dark:focus:bg-[#242424] tabular-nums"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <span className="block text-xs font-medium text-neutral-500 mb-2">
+                  <span className="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-2">
                     Giới tính
                   </span>
                   <div className="grid grid-cols-2 gap-2.5">
@@ -829,8 +1384,8 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                           onClick={() => setGender(opt.value)}
                           className={`min-h-[46px] px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-medium text-left flex items-center justify-between transition-colors cursor-pointer ${
                             active
-                              ? 'bg-[#111111] text-white'
-                              : 'bg-[#F5F5F5] text-neutral-700 hover:bg-[#EAEAEA]'
+                              ? 'bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111]'
+                              : 'bg-[#F5F5F5] text-neutral-700 hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:text-neutral-300 dark:hover:bg-[#262626]'
                           }`}
                         >
                           <span>{opt.label}</span>
@@ -848,7 +1403,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                       setError(null);
                       setSignUpStep(1);
                     }}
-                    className="min-h-[48px] px-5 py-3 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] text-sm font-medium text-[#111111] inline-flex items-center gap-1.5 cursor-pointer"
+                    className="min-h-[48px] px-5 py-3 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-sm font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <ArrowLeft className="w-4 h-4" />
                     <span>Quay lại</span>
@@ -856,7 +1411,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
 
                   <button
                     type="submit"
-                    className="flex-1 min-h-[48px] px-6 py-3 rounded-full bg-[#111111] hover:bg-neutral-800 text-white text-sm font-medium inline-flex items-center justify-center gap-2 cursor-pointer"
+                    className="flex-1 min-h-[48px] px-6 py-3 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-sm font-medium inline-flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <span>Tiếp tục</span>
                     <ArrowRight className="w-4 h-4" />
@@ -865,21 +1420,21 @@ export const AuthGate: React.FC<AuthGateProps> = ({
               </form>
             )}
 
-            {/* STEP 3: Profile Setup (Avatar & Cover Photo with live preview + adjustment) */}
+            {/* STEP 3: Profile Setup */}
             {signUpStep === 3 && (
-              <form onSubmit={handleCompleteSignUp} className="space-y-5">
+              <form onSubmit={handleCompleteStep3} className="space-y-5">
                 <div className="space-y-1.5">
-                  <h1 className="font-display text-3xl font-semibold tracking-tight text-[#111111]">
+                  <h1 className="font-display text-3xl font-semibold tracking-tight text-[#111111] dark:text-[#F5F5F5]">
                     Thiết lập hồ sơ
                   </h1>
-                  <p className="text-sm text-neutral-500">
-                    Chọn hoặc tải ảnh đại diện và ảnh bìa, xem trước trước khi lưu.
+                  <p className="text-sm text-neutral-500 dark:text-neutral-400">
+                    Chọn hoặc tải ảnh đại diện và ảnh bìa, xem trước trước khi xác nhận email.
                   </p>
                 </div>
 
                 {/* Live Cover + Avatar Preview Card */}
-                <div className="rounded-3xl bg-[#F7F7F7] overflow-hidden pb-5">
-                  <div className="h-32 w-full relative overflow-hidden bg-[#EAEAEA]">
+                <div className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] overflow-hidden pb-5">
+                  <div className="h-32 w-full relative overflow-hidden bg-[#EAEAEA] dark:bg-[#222222]">
                     {uploadedCover ? (
                       <img
                         src={uploadedCover}
@@ -896,7 +1451,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                   </div>
 
                   <div className="px-5 -mt-9 flex items-end justify-between gap-3">
-                    <div className="w-18 h-18 rounded-full overflow-hidden bg-white p-1 shrink-0">
+                    <div className="w-18 h-18 rounded-full overflow-hidden bg-white dark:bg-[#161616] p-1 shrink-0">
                       {uploadedAvatar ? (
                         <img
                           src={uploadedAvatar}
@@ -918,10 +1473,12 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                     </div>
 
                     <div className="pb-1 text-right">
-                      <div className="font-display font-semibold text-base text-[#111111]">
+                      <div className="font-display font-semibold text-base text-[#111111] dark:text-[#F5F5F5]">
                         {firstName} {lastName}
                       </div>
-                      <div className="text-xs text-neutral-400">Xem trước hồ sơ</div>
+                      <div className="text-xs text-neutral-400 dark:text-neutral-500">
+                        Xem trước hồ sơ
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -929,10 +1486,10 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                 {/* Avatar Controls */}
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium text-neutral-500">
+                    <span className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
                       Ảnh đại diện (Avatar)
                     </span>
-                    <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[#111111] underline underline-offset-4 cursor-pointer">
+                    <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[#111111] dark:text-[#F5F5F5] underline underline-offset-4 cursor-pointer">
                       <Upload className="w-3.5 h-3.5" />
                       <span>Tải ảnh lên</span>
                       <input
@@ -956,7 +1513,9 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                             setSelectedPresetAvatar(av.id);
                           }}
                           className={`w-11 h-11 rounded-full flex items-center justify-center text-base transition-transform cursor-pointer ${
-                            active ? 'ring-2 ring-[#111111] ring-offset-2' : ''
+                            active
+                              ? 'ring-2 ring-[#111111] dark:ring-[#F5F5F5] ring-offset-2 dark:ring-offset-[#0B0B0B]'
+                              : ''
                           }`}
                           style={{ backgroundColor: av.bg, color: av.fg }}
                           aria-label={`Chọn avatar ${av.label}`}
@@ -969,7 +1528,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
 
                   {uploadedAvatar && (
                     <div className="flex items-center gap-3 pt-1">
-                      <span className="text-xs text-neutral-400 whitespace-nowrap">
+                      <span className="text-xs text-neutral-400 dark:text-neutral-500 whitespace-nowrap">
                         Thu phóng avatar
                       </span>
                       <input
@@ -979,7 +1538,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                         step={0.05}
                         value={avatarScale}
                         onChange={(e) => setAvatarScale(Number(e.target.value))}
-                        className="w-full accent-[#111111]"
+                        className="w-full accent-[#111111] dark:accent-[#F5F5F5]"
                       />
                     </div>
                   )}
@@ -988,10 +1547,10 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                 {/* Cover Photo Controls */}
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium text-neutral-500">
+                    <span className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
                       Ảnh bìa (Cover Photo)
                     </span>
-                    <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[#111111] underline underline-offset-4 cursor-pointer">
+                    <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[#111111] dark:text-[#F5F5F5] underline underline-offset-4 cursor-pointer">
                       <ImageIcon className="w-3.5 h-3.5" />
                       <span>Tải ảnh bìa</span>
                       <input
@@ -1015,11 +1574,13 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                             setSelectedPresetCover(cv.id);
                           }}
                           className={`h-11 rounded-2xl text-[11px] font-medium transition-all cursor-pointer ${
-                            active ? 'ring-2 ring-[#111111] ring-offset-2' : ''
+                            active
+                              ? 'ring-2 ring-[#111111] dark:ring-[#F5F5F5] ring-offset-2 dark:ring-offset-[#0B0B0B]'
+                              : ''
                           }`}
                           style={{ background: cv.css }}
                         >
-                          <span className="px-2 py-0.5 rounded-full bg-white/80 text-[#111111]">
+                          <span className="px-2 py-0.5 rounded-full bg-white/85 text-[#111111]">
                             {cv.label}
                           </span>
                         </button>
@@ -1029,7 +1590,9 @@ export const AuthGate: React.FC<AuthGateProps> = ({
 
                   {uploadedCover && (
                     <div className="flex items-center gap-2 pt-1">
-                      <span className="text-xs text-neutral-400">Căn vị trí:</span>
+                      <span className="text-xs text-neutral-400 dark:text-neutral-500">
+                        Căn vị trí:
+                      </span>
                       {(
                         [
                           { id: 'top', label: 'Trên' },
@@ -1043,8 +1606,8 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                           onClick={() => setCoverPosition(pos.id)}
                           className={`px-3 py-1 rounded-full text-xs cursor-pointer ${
                             coverPosition === pos.id
-                              ? 'bg-[#111111] text-white'
-                              : 'bg-[#F4F4F4] text-neutral-600'
+                              ? 'bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111]'
+                              : 'bg-[#F4F4F4] text-neutral-600 dark:bg-[#1C1C1C] dark:text-neutral-300'
                           }`}
                         >
                           {pos.label}
@@ -1054,6 +1617,9 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                   )}
                 </div>
 
+                {/* Clerk Bot Protection CAPTCHA slot */}
+                <div id="clerk-captcha" />
+
                 <div className="flex items-center gap-3 pt-2">
                   <button
                     type="button"
@@ -1061,7 +1627,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                       setError(null);
                       setSignUpStep(2);
                     }}
-                    className="min-h-[48px] px-5 py-3 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] text-sm font-medium text-[#111111] inline-flex items-center gap-1.5 cursor-pointer"
+                    className="min-h-[48px] px-5 py-3 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-sm font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <ArrowLeft className="w-4 h-4" />
                     <span>Quay lại</span>
@@ -1070,12 +1636,94 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="flex-1 min-h-[48px] px-6 py-3 rounded-full bg-[#111111] hover:bg-neutral-800 text-white text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
+                    className="flex-1 min-h-[48px] px-6 py-3 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
                   >
                     <span>
-                      {submitting ? 'Đang tạo hồ sơ...' : 'Hoàn tất & Vào ANDRENNA'}
+                      {submitting
+                        ? 'Đang gửi mã xác nhận...'
+                        : mode === 'clerk'
+                          ? 'Tiếp tục xác nhận Email'
+                          : 'Hoàn tất & Vào ANDRENNA'}
                     </span>
                     <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* STEP 4: Email OTP Verification (Clerk) */}
+            {signUpStep === 4 && mode === 'clerk' && (
+              <form onSubmit={handleVerifySignUpOtp} className="space-y-5">
+                <div className="space-y-2">
+                  <div className="w-11 h-11 rounded-2xl bg-[#F5F5F5] dark:bg-[#1C1C1C] flex items-center justify-center">
+                    <MailCheck className="w-5 h-5 text-[#111111] dark:text-[#F5F5F5]" />
+                  </div>
+                  <h1 className="font-display text-3xl font-semibold tracking-tight text-[#111111] dark:text-[#F5F5F5]">
+                    Xác nhận Email
+                  </h1>
+                  <p className="text-sm text-neutral-500 dark:text-neutral-400 leading-relaxed">
+                    ANDRENNA đã gửi mã OTP gồm 6 chữ số tới{' '}
+                    <span className="font-medium text-[#111111] dark:text-[#F5F5F5]">
+                      {signUpEmail}
+                    </span>
+                    . Hãy kiểm tra hộp thư (kể cả mục Spam) và nhập mã bên dưới.
+                  </p>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="signup-otp"
+                    className="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1.5"
+                  >
+                    Mã xác nhận (6 chữ số)
+                  </label>
+                  <input
+                    id="signup-otp"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    required
+                    maxLength={6}
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="••••••"
+                    className="w-full min-h-[54px] rounded-2xl bg-[#F5F5F5] dark:bg-[#1C1C1C] px-4 py-3 text-center text-xl tracking-[0.4em] font-medium text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:bg-[#EFEFEF] dark:focus:bg-[#242424] tabular-nums"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={submitting || otpCode.trim().length < 6}
+                  className="w-full min-h-[50px] rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
+                >
+                  <span>{submitting ? 'Đang xác nhận...' : 'Xác nhận & Vào ANDRENNA'}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+
+                <div className="flex items-center justify-between gap-3 text-xs pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError(null);
+                      setSignUpStep(1);
+                    }}
+                    className="text-neutral-500 dark:text-neutral-400 hover:text-[#111111] dark:hover:text-[#F5F5F5] underline underline-offset-4 cursor-pointer"
+                  >
+                    Đổi email khác
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={submitting || resendCooldown > 0}
+                    onClick={handleResendSignUpOtp}
+                    className="inline-flex items-center gap-1.5 font-medium text-[#111111] dark:text-[#F5F5F5] disabled:text-neutral-400 dark:disabled:text-neutral-600 cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>
+                      {resendCooldown > 0
+                        ? `Gửi lại mã (${resendCooldown}s)`
+                        : 'Gửi lại mã OTP'}
+                    </span>
                   </button>
                 </div>
               </form>
@@ -1097,5 +1745,51 @@ export const AuthGate: React.FC<AuthGateProps> = ({
         />
       )}
     </div>
+  );
+};
+
+const ClerkAuthGateWrapper: React.FC<{
+  initialView: 'signin' | 'signup';
+  onBackToLanding: () => void;
+  onLocalAuthenticated: (profile: Profile) => void;
+}> = ({ initialView, onBackToLanding, onLocalAuthenticated }) => {
+  const clerkSignIn = useSignIn();
+  const clerkSignUp = useSignUp();
+
+  return (
+    <AuthGateInner
+      mode="clerk"
+      initialView={initialView}
+      onBackToLanding={onBackToLanding}
+      onLocalAuthenticated={onLocalAuthenticated}
+      clerkSignIn={clerkSignIn}
+      clerkSignUp={clerkSignUp}
+    />
+  );
+};
+
+export const AuthGate: React.FC<AuthGateProps> = ({
+  clerkEnabled,
+  initialView = 'signup',
+  onBackToLanding,
+  onLocalAuthenticated,
+}) => {
+  if (clerkEnabled) {
+    return (
+      <ClerkAuthGateWrapper
+        initialView={initialView}
+        onBackToLanding={onBackToLanding}
+        onLocalAuthenticated={onLocalAuthenticated}
+      />
+    );
+  }
+
+  return (
+    <AuthGateInner
+      mode="local"
+      initialView={initialView}
+      onBackToLanding={onBackToLanding}
+      onLocalAuthenticated={onLocalAuthenticated}
+    />
   );
 };

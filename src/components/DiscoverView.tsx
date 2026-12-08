@@ -194,10 +194,10 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
             onClick={() => setComposeOpen(true)}
             className="flex flex-col items-center gap-2 shrink-0 group cursor-pointer focus:outline-none"
           >
-            <span className="w-14 h-14 rounded-full bg-[#F2F2F2] group-hover:bg-[#111111] group-hover:text-white text-[#111111] flex items-center justify-center transition-colors">
+            <span className="w-14 h-14 rounded-full bg-[#F2F2F2] group-hover:bg-[#111111] group-hover:text-white dark:bg-[#1C1C1C] dark:group-hover:bg-[#F5F5F5] dark:group-hover:text-[#111111] text-[#111111] dark:text-[#F5F5F5] flex items-center justify-center transition-colors">
               <Plus className="w-5 h-5" />
             </span>
-            <span className="text-[11px] font-medium text-neutral-500 group-hover:text-[#111111] whitespace-nowrap">
+            <span className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400 group-hover:text-[#111111] dark:group-hover:text-[#F5F5F5] whitespace-nowrap">
               Đăng Story
             </span>
           </button>
@@ -225,10 +225,10 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                 }}
                 className="flex flex-col items-center gap-2 shrink-0 max-w-[68px] group cursor-pointer focus:outline-none"
               >
-                <span className="w-14 h-14 rounded-full bg-[#F7F7F7] group-hover:bg-[#111111] group-hover:text-white text-[#111111] flex items-center justify-center text-lg transition-colors">
+                <span className="w-14 h-14 rounded-full bg-[#F7F7F7] group-hover:bg-[#111111] group-hover:text-white dark:bg-[#161616] dark:group-hover:bg-[#F5F5F5] dark:group-hover:text-[#111111] text-[#111111] dark:text-[#F5F5F5] flex items-center justify-center text-lg transition-colors">
                   {sig.symbol || '✦'}
                 </span>
-                <span className="text-[11px] text-neutral-500 group-hover:text-[#111111] truncate w-full text-center">
+                <span className="text-[11px] text-neutral-500 dark:text-neutral-400 group-hover:text-[#111111] dark:group-hover:text-[#F5F5F5] truncate w-full text-center">
                   {sig.user_id === currentUser.id ? 'Bạn' : first}
                 </span>
               </button>
@@ -248,8 +248,8 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
               onClick={() => setFilter(opt.key)}
               className={`text-sm whitespace-nowrap shrink-0 pb-1 transition-colors cursor-pointer ${
                 active
-                  ? 'font-semibold text-[#111111] underline underline-offset-8 decoration-2'
-                  : 'text-neutral-400 hover:text-[#111111]'
+                  ? 'font-semibold text-[#111111] dark:text-[#F5F5F5] underline underline-offset-8 decoration-2'
+                  : 'text-neutral-400 dark:text-neutral-500 hover:text-[#111111] dark:hover:text-[#F5F5F5]'
               }`}
             >
               {opt.label}
@@ -260,18 +260,18 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
 
       {/* Pinterest-Inspired Masonry Canvas */}
       {masonryItems.length === 0 ? (
-        <div className="py-16 px-6 rounded-3xl bg-[#F7F7F7] text-center space-y-4 max-w-xl mx-auto">
-          <h2 className="font-display text-2xl font-semibold text-[#111111]">
+        <div className="py-16 px-6 rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] text-center space-y-4 max-w-xl mx-auto">
+          <h2 className="font-display text-2xl font-semibold text-[#111111] dark:text-[#F5F5F5]">
             Không gian yên tĩnh đang chờ tín hiệu đầu tiên
           </h2>
-          <p className="text-sm text-neutral-500 leading-relaxed">
+          <p className="text-sm text-neutral-500 dark:text-neutral-400 leading-relaxed">
             Đăng một Story 12 giờ, trò chuyện với AI Assistant để tìm người cùng tần số, hoặc tạo 6 thành viên mẫu để khám phá bảng thẻ ngay.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
             <button
               type="button"
               onClick={() => setComposeOpen(true)}
-              className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#111111] text-white text-sm font-medium cursor-pointer"
+              className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-sm font-medium cursor-pointer"
             >
               Đăng Story đầu tiên
             </button>
@@ -279,7 +279,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
               type="button"
               onClick={onSeedDemo}
               disabled={seeding}
-              className="min-h-[44px] px-5 py-2.5 rounded-full bg-white text-[#111111] text-sm font-medium inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
+              className="min-h-[44px] px-5 py-2.5 rounded-full bg-white dark:bg-[#222222] text-[#111111] dark:text-[#F5F5F5] text-sm font-medium inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
             >
               <Users className="w-4 h-4" />
               <span>{seeding ? 'Đang tạo...' : 'Tạo 6 thành viên mẫu'}</span>
@@ -294,16 +294,18 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
             role="button"
             tabIndex={0}
             onKeyDown={(e) => e.key === 'Enter' && onOpenAssistant()}
-            className="break-inside-avoid mb-5 rounded-3xl bg-[#111111] text-white p-6 space-y-4 cursor-pointer hover:bg-neutral-900 transition-colors"
+            className="break-inside-avoid mb-5 rounded-3xl bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] p-6 space-y-4 cursor-pointer hover:bg-neutral-900 dark:hover:bg-neutral-200 transition-colors"
           >
-            <div className="text-xs text-neutral-400">AI Assistant</div>
+            <div className="text-xs text-neutral-400 dark:text-neutral-500">
+              AI Assistant
+            </div>
             <h3 className="font-display text-xl font-semibold leading-snug">
               Muốn tìm ai đó lắng nghe mà không vội vã?
             </h3>
-            <p className="text-sm text-neutral-300 leading-relaxed">
+            <p className="text-sm text-neutral-300 dark:text-neutral-600 leading-relaxed">
               Chia sẻ điều bạn đang nghĩ—AI sẽ hiểu Intent và gợi ý những người đang cùng tần số với bạn.
             </p>
-            <div className="inline-flex items-center gap-1.5 text-xs font-medium text-white pt-1">
+            <div className="inline-flex items-center gap-1.5 text-xs font-medium text-white dark:text-[#111111] pt-1">
               <span>Mở AI Assistant</span>
               <ArrowUpRight className="w-3.5 h-3.5" />
             </div>
@@ -345,7 +347,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                   });
                 }
               }}
-              className="break-inside-avoid mb-5 rounded-3xl bg-[#F7F7F7] hover:bg-[#EFEFEF] p-5 space-y-3.5 transition-colors cursor-pointer"
+              className="break-inside-avoid mb-5 rounded-3xl bg-[#F7F7F7] hover:bg-[#EFEFEF] dark:bg-[#161616] dark:hover:bg-[#1F1F1F] p-5 space-y-3.5 transition-colors cursor-pointer"
             >
               {item.artVariant !== null && (
                 <div className="overflow-hidden rounded-2xl">
@@ -353,32 +355,34 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                 </div>
               )}
 
-              <div className="flex items-center justify-between gap-2 text-xs text-neutral-400">
+              <div className="flex items-center justify-between gap-2 text-xs text-neutral-400 dark:text-neutral-500">
                 <span>{item.meta}</span>
                 {item.symbol && (
-                  <span className="text-sm text-[#111111]">{item.symbol}</span>
+                  <span className="text-sm text-[#111111] dark:text-[#F5F5F5]">
+                    {item.symbol}
+                  </span>
                 )}
               </div>
 
               {item.title && (
-                <h3 className="font-display text-lg font-semibold leading-snug text-[#111111]">
+                <h3 className="font-display text-lg font-semibold leading-snug text-[#111111] dark:text-[#F5F5F5]">
                   {item.title}
                 </h3>
               )}
 
-              <p className="text-sm leading-relaxed text-neutral-700">
+              <p className="text-sm leading-relaxed text-neutral-700 dark:text-neutral-300">
                 {item.body}
               </p>
 
               <div className="pt-1 space-y-1">
-                <div className="text-xs font-medium text-[#111111]">
+                <div className="text-xs font-medium text-[#111111] dark:text-[#F5F5F5]">
                   {item.displayName}{' '}
-                  <span className="font-normal text-neutral-400">
+                  <span className="font-normal text-neutral-400 dark:text-neutral-500">
                     @{item.handle}
                   </span>
                 </div>
                 {item.tags.length > 0 && (
-                  <div className="text-[11px] text-neutral-400 leading-relaxed">
+                  <div className="text-[11px] text-neutral-400 dark:text-neutral-500 leading-relaxed">
                     {item.tags.slice(0, 3).join(' · ')}
                   </div>
                 )}
@@ -391,27 +395,27 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
       {/* Compose 12h Story Modal */}
       {composeOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-50 bg-black/35 dark:bg-black/70 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Đăng Story 12 giờ"
         >
-          <div className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-6 sm:p-8 space-y-5">
+          <div className="w-full sm:max-w-md bg-white dark:bg-[#141414] rounded-t-3xl sm:rounded-3xl p-6 sm:p-8 space-y-5">
             <div className="flex items-center justify-between">
-              <h3 className="font-display text-xl font-semibold text-[#111111]">
+              <h3 className="font-display text-xl font-semibold text-[#111111] dark:text-[#F5F5F5]">
                 Chia sẻ Story 12 giờ
               </h3>
               <button
                 type="button"
                 onClick={() => setComposeOpen(false)}
                 aria-label="Đóng"
-                className="w-10 h-10 rounded-full bg-[#F4F4F4] flex items-center justify-center text-[#111111] cursor-pointer"
+                className="w-10 h-10 rounded-full bg-[#F4F4F4] dark:bg-[#1C1C1C] flex items-center justify-center text-[#111111] dark:text-[#F5F5F5] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <p className="text-sm text-neutral-500">
+            <p className="text-sm text-neutral-500 dark:text-neutral-400">
               Một dòng trạng thái nhẹ nhàng sẽ tự biến mất sau 12 giờ. Không lượt thích, không đếm người xem.
             </p>
 
@@ -424,8 +428,8 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                     onClick={() => setSymbol(sym)}
                     className={`w-11 h-11 rounded-full text-base flex items-center justify-center transition-colors cursor-pointer ${
                       symbol === sym
-                        ? 'bg-[#111111] text-white'
-                        : 'bg-[#F4F4F4] text-[#111111] hover:bg-[#E8E8E8]'
+                        ? 'bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111]'
+                        : 'bg-[#F4F4F4] text-[#111111] hover:bg-[#E8E8E8] dark:bg-[#1C1C1C] dark:text-[#F5F5F5] dark:hover:bg-[#262626]'
                     }`}
                   >
                     {sym}
@@ -440,21 +444,21 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                 value={caption}
                 onChange={(e) => setCaption(e.target.value)}
                 placeholder="Đang uống trà và đọc sách yên tĩnh. Ai muốn nhắn nhẹ nhàng cứ ghé nhé..."
-                className="w-full rounded-2xl bg-[#F4F4F4] px-4 py-3 text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:bg-[#EFEFEF] resize-none"
+                className="w-full rounded-2xl bg-[#F4F4F4] dark:bg-[#1C1C1C] px-4 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:bg-[#EFEFEF] dark:focus:bg-[#242424] resize-none"
               />
 
               <div className="flex items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setComposeOpen(false)}
-                  className="min-h-[44px] px-4 py-2 rounded-full text-sm text-neutral-500 hover:text-[#111111] cursor-pointer"
+                  className="min-h-[44px] px-4 py-2 rounded-full text-sm text-neutral-500 dark:text-neutral-400 hover:text-[#111111] dark:hover:text-[#F5F5F5] cursor-pointer"
                 >
                   Hủy
                 </button>
                 <button
                   type="submit"
                   disabled={posting || !caption.trim()}
-                  className="min-h-[44px] px-6 py-2 rounded-full bg-[#111111] text-white text-sm font-medium disabled:opacity-40 cursor-pointer"
+                  className="min-h-[44px] px-6 py-2 rounded-full bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-sm font-medium disabled:opacity-40 cursor-pointer"
                 >
                   {posting ? 'Đang đăng...' : 'Chia sẻ Story'}
                 </button>
@@ -467,23 +471,25 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
       {/* Card Detail Lightbox */}
       {inspectedCard && (
         <div
-          className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-50 bg-black/35 dark:bg-black/70 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Chi tiết thẻ"
         >
-          <div className="w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-3xl p-6 sm:p-8 space-y-5">
+          <div className="w-full sm:max-w-lg bg-white dark:bg-[#141414] rounded-t-3xl sm:rounded-3xl p-6 sm:p-8 space-y-5">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <div className="text-xs text-neutral-400">{inspectedCard.meta}</div>
-                <h3 className="mt-1 font-display text-xl font-semibold text-[#111111]">
+                <div className="text-xs text-neutral-400 dark:text-neutral-500">
+                  {inspectedCard.meta}
+                </div>
+                <h3 className="mt-1 font-display text-xl font-semibold text-[#111111] dark:text-[#F5F5F5]">
                   {inspectedCard.displayName}{' '}
-                  <span className="text-sm font-normal text-neutral-400">
+                  <span className="text-sm font-normal text-neutral-400 dark:text-neutral-500">
                     @{inspectedCard.handle}
                   </span>
                 </h3>
                 {inspectedCard.tags.length > 0 && (
-                  <div className="mt-1 text-xs text-neutral-500">
+                  <div className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
                     {inspectedCard.tags.join(' · ')}
                   </div>
                 )}
@@ -493,19 +499,19 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                 type="button"
                 onClick={() => setInspectedCard(null)}
                 aria-label="Đóng"
-                className="w-10 h-10 rounded-full bg-[#F4F4F4] flex items-center justify-center text-[#111111] shrink-0 cursor-pointer"
+                className="w-10 h-10 rounded-full bg-[#F4F4F4] dark:bg-[#1C1C1C] flex items-center justify-center text-[#111111] dark:text-[#F5F5F5] shrink-0 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {inspectedCard.title && (
-              <div className="font-display text-lg font-medium text-[#111111]">
+              <div className="font-display text-lg font-medium text-[#111111] dark:text-[#F5F5F5]">
                 {inspectedCard.title}
               </div>
             )}
 
-            <div className="rounded-2xl bg-[#F7F7F7] p-5 text-[15px] leading-relaxed text-[#111111]">
+            <div className="rounded-2xl bg-[#F7F7F7] dark:bg-[#1C1C1C] p-5 text-[15px] leading-relaxed text-[#111111] dark:text-[#F5F5F5]">
               {inspectedCard.symbol && (
                 <span className="mr-2 text-base">{inspectedCard.symbol}</span>
               )}
@@ -513,7 +519,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
             </div>
 
             {inspectedCard.icebreaker && (
-              <p className="text-xs text-neutral-500">
+              <p className="text-xs text-neutral-500 dark:text-neutral-400">
                 Gợi ý mở lời: “{inspectedCard.icebreaker}”
               </p>
             )}
@@ -526,12 +532,12 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                     value={directReply}
                     onChange={(e) => setDirectReply(e.target.value)}
                     placeholder="Gửi lời chào nhẹ (hoặc để trống để mở phòng)..."
-                    className="flex-1 min-h-[46px] rounded-full bg-[#F4F4F4] px-4 py-2 text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:bg-[#ECECEC]"
+                    className="flex-1 min-h-[46px] rounded-full bg-[#F4F4F4] dark:bg-[#1C1C1C] px-4 py-2 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:bg-[#ECECEC] dark:focus:bg-[#242424]"
                   />
                   <button
                     type="submit"
                     disabled={sendingChat}
-                    className="min-h-[46px] px-5 py-2 rounded-full bg-[#111111] text-white text-sm font-medium inline-flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50"
+                    className="min-h-[46px] px-5 py-2 rounded-full bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-sm font-medium inline-flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50"
                   >
                     <Send className="w-3.5 h-3.5" />
                     <span>{sendingChat ? 'Đang mở...' : 'Nhắn 1-1'}</span>
@@ -539,7 +545,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                 </div>
               </form>
             ) : (
-              <div className="text-xs text-neutral-400">
+              <div className="text-xs text-neutral-400 dark:text-neutral-500">
                 Đây là Story đang hiển thị của bạn. Ở đây không theo dõi lượt xem hay thả tim.
               </div>
             )}

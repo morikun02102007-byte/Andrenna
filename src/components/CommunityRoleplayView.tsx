@@ -179,8 +179,8 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
             onClick={() => setSubMode('community')}
             className={`text-lg font-display font-semibold pb-1 transition-colors cursor-pointer ${
               subMode === 'community'
-                ? 'text-[#111111] underline underline-offset-8 decoration-2'
-                : 'text-neutral-400 hover:text-[#111111]'
+                ? 'text-[#111111] dark:text-[#F5F5F5] underline underline-offset-8 decoration-2'
+                : 'text-neutral-400 dark:text-neutral-500 hover:text-[#111111] dark:hover:text-[#F5F5F5]'
             }`}
           >
             Community
@@ -190,8 +190,8 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
             onClick={() => setSubMode('roleplay')}
             className={`text-lg font-display font-semibold pb-1 transition-colors cursor-pointer ${
               subMode === 'roleplay'
-                ? 'text-[#111111] underline underline-offset-8 decoration-2'
-                : 'text-neutral-400 hover:text-[#111111]'
+                ? 'text-[#111111] dark:text-[#F5F5F5] underline underline-offset-8 decoration-2'
+                : 'text-neutral-400 dark:text-neutral-500 hover:text-[#111111] dark:hover:text-[#F5F5F5]'
             }`}
           >
             Role-play
@@ -202,7 +202,7 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
           <button
             type="button"
             onClick={() => setSelectedCircleTag(null)}
-            className="text-xs text-neutral-500 hover:text-[#111111] underline underline-offset-4 cursor-pointer"
+            className="text-xs text-neutral-500 dark:text-neutral-400 hover:text-[#111111] dark:hover:text-[#F5F5F5] underline underline-offset-4 cursor-pointer"
           >
             Đang lọc: {selectedCircleTag} · Xem tất cả
           </button>
@@ -224,8 +224,8 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
                   }
                   className={`text-left rounded-3xl p-5 space-y-3 transition-colors cursor-pointer ${
                     active
-                      ? 'bg-[#111111] text-white'
-                      : 'bg-[#F7F7F7] hover:bg-[#EFEFEF] text-[#111111]'
+                      ? 'bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111]'
+                      : 'bg-[#F7F7F7] hover:bg-[#EFEFEF] dark:bg-[#161616] dark:hover:bg-[#1F1F1F] text-[#111111] dark:text-[#F5F5F5]'
                   }`}
                 >
                   <div className="overflow-hidden rounded-2xl">
@@ -236,7 +236,9 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
                   </div>
                   <p
                     className={`text-xs leading-relaxed ${
-                      active ? 'text-neutral-300' : 'text-neutral-500'
+                      active
+                        ? 'text-neutral-300 dark:text-neutral-600'
+                        : 'text-neutral-500 dark:text-neutral-400'
                     }`}
                   >
                     {circle.note}
@@ -248,18 +250,18 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
 
           {/* Members Masonry */}
           {filteredMembers.length === 0 ? (
-            <div className="rounded-3xl bg-[#F7F7F7] p-8 max-w-lg space-y-4">
-              <div className="font-display text-xl font-semibold text-[#111111]">
+            <div className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-8 max-w-lg space-y-4">
+              <div className="font-display text-xl font-semibold text-[#111111] dark:text-[#F5F5F5]">
                 Chưa có thành viên nào trong vòng tròn này
               </div>
-              <p className="text-sm text-neutral-500">
+              <p className="text-sm text-neutral-500 dark:text-neutral-400">
                 Tạo 6 thành viên mẫu để xem các hồ sơ cộng đồng đa dạng và bắt đầu nhắn tin.
               </p>
               <button
                 type="button"
                 onClick={onSeedDemo}
                 disabled={seeding}
-                className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#111111] text-white text-sm font-medium inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-sm font-medium inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 <Users className="w-4 h-4" />
                 <span>{seeding ? 'Đang tạo...' : 'Tạo 6 thành viên mẫu'}</span>
@@ -270,27 +272,27 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
               {filteredMembers.map((member) => (
                 <div
                   key={member.id}
-                  className="break-inside-avoid mb-5 rounded-3xl bg-[#F7F7F7] p-6 space-y-3.5"
+                  className="break-inside-avoid mb-5 rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-6 space-y-3.5"
                 >
                   <div className="flex items-baseline justify-between gap-2">
-                    <h3 className="font-display text-lg font-semibold text-[#111111]">
+                    <h3 className="font-display text-lg font-semibold text-[#111111] dark:text-[#F5F5F5]">
                       {member.display_name}
                     </h3>
-                    <span className="text-xs text-neutral-400 tabular-nums">
+                    <span className="text-xs text-neutral-400 dark:text-neutral-500 tabular-nums">
                       {member.completed_connections} phiên
                     </span>
                   </div>
 
-                  <div className="text-xs text-neutral-400">
+                  <div className="text-xs text-neutral-400 dark:text-neutral-500">
                     @{member.handle}
                   </div>
 
-                  <p className="text-sm text-neutral-600 leading-relaxed">
+                  <p className="text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
                     {member.bio || 'Thành viên yêu sự yên tĩnh và giao tiếp qua chữ.'}
                   </p>
 
                   {member.comfort_tags.length > 0 && (
-                    <div className="text-xs text-neutral-400">
+                    <div className="text-xs text-neutral-400 dark:text-neutral-500">
                       {member.comfort_tags.join(' · ')}
                     </div>
                   )}
@@ -309,7 +311,7 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
                         setStartingId(null);
                       }
                     }}
-                    className="mt-1 min-h-[42px] px-4 py-2 rounded-full bg-[#111111] hover:bg-neutral-800 text-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                    className="mt-1 min-h-[42px] px-4 py-2 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
                   >
                     <span>
                       {startingId === member.id ? 'Đang mở...' : 'Nhắn 1-1'}
@@ -329,13 +331,15 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
               type="button"
               onClick={() => setActiveScenario(null)}
               aria-label="Quay lại danh sách kịch bản"
-              className="w-10 h-10 rounded-full bg-[#F4F4F4] flex items-center justify-center text-[#111111] cursor-pointer"
+              className="w-10 h-10 rounded-full bg-[#F4F4F4] dark:bg-[#1C1C1C] flex items-center justify-center text-[#111111] dark:text-[#F5F5F5] cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
             <div>
-              <div className="text-xs text-neutral-400">Role-play nhẹ nhàng</div>
-              <h2 className="font-display text-xl font-semibold text-[#111111]">
+              <div className="text-xs text-neutral-400 dark:text-neutral-500">
+                Role-play nhẹ nhàng
+              </div>
+              <h2 className="font-display text-xl font-semibold text-[#111111] dark:text-[#F5F5F5]">
                 {activeScenario.title}
               </h2>
             </div>
@@ -352,8 +356,8 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
                 <div
                   className={`max-w-[85%] rounded-3xl px-5 py-3.5 text-sm leading-relaxed ${
                     m.role === 'user'
-                      ? 'bg-[#111111] text-white'
-                      : 'bg-[#F6F6F6] text-[#111111]'
+                      ? 'bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111]'
+                      : 'bg-[#F6F6F6] text-[#111111] dark:bg-[#161616] dark:text-[#F5F5F5]'
                   }`}
                 >
                   {m.content}
@@ -362,7 +366,7 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
             ))}
             {rpLoading && (
               <div className="flex justify-start">
-                <div className="rounded-3xl bg-[#F6F6F6] px-5 py-3.5 text-sm text-neutral-400">
+                <div className="rounded-3xl bg-[#F6F6F6] dark:bg-[#161616] px-5 py-3.5 text-sm text-neutral-400 dark:text-neutral-500">
                   Đang phản hồi dịu dàng...
                 </div>
               </div>
@@ -375,13 +379,13 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
               value={rpDraft}
               onChange={(e) => setRpDraft(e.target.value)}
               placeholder="Viết câu trả lời thử của bạn..."
-              className="flex-1 min-h-[48px] rounded-full bg-[#F4F4F4] px-5 py-3 text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:bg-[#ECECEC]"
+              className="flex-1 min-h-[48px] rounded-full bg-[#F4F4F4] dark:bg-[#1C1C1C] px-5 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:bg-[#ECECEC] dark:focus:bg-[#242424]"
             />
             <button
               type="submit"
               disabled={rpLoading || !rpDraft.trim()}
               aria-label="Gửi câu trả lời Role-play"
-              className="w-12 h-12 rounded-full bg-[#111111] text-white flex items-center justify-center disabled:opacity-30 shrink-0 cursor-pointer"
+              className="w-12 h-12 rounded-full bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] flex items-center justify-center disabled:opacity-30 shrink-0 cursor-pointer"
             >
               <Send className="w-4 h-4" />
             </button>
@@ -390,7 +394,7 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
       ) : (
         /* Role-play Scenarios Masonry Grid */
         <div className="space-y-6">
-          <p className="text-sm text-neutral-500 max-w-xl">
+          <p className="text-sm text-neutral-500 dark:text-neutral-400 max-w-xl">
             Thực hành những cuộc trò chuyện thường ngày bằng chữ trong không gian riêng tư, không phán xét trước khi nhắn tin thật.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
@@ -401,20 +405,20 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
                 role="button"
                 tabIndex={0}
                 onKeyDown={(e) => e.key === 'Enter' && handleOpenScenario(sc)}
-                className="rounded-3xl bg-[#F7F7F7] hover:bg-[#EFEFEF] p-6 space-y-4 transition-colors cursor-pointer flex flex-col justify-between"
+                className="rounded-3xl bg-[#F7F7F7] hover:bg-[#EFEFEF] dark:bg-[#161616] dark:hover:bg-[#1F1F1F] p-6 space-y-4 transition-colors cursor-pointer flex flex-col justify-between"
               >
                 <div className="space-y-3">
                   <div className="overflow-hidden rounded-2xl">
                     <MinimalArt variant={((idx + 1) % 4) as 0 | 1 | 2 | 3} />
                   </div>
-                  <h3 className="font-display text-lg font-semibold text-[#111111]">
+                  <h3 className="font-display text-lg font-semibold text-[#111111] dark:text-[#F5F5F5]">
                     {sc.title}
                   </h3>
-                  <p className="text-sm text-neutral-500 leading-relaxed">
+                  <p className="text-sm text-neutral-500 dark:text-neutral-400 leading-relaxed">
                     {sc.subtitle}
                   </p>
                 </div>
-                <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[#111111] pt-2">
+                <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[#111111] dark:text-[#F5F5F5] pt-2">
                   <span>Bắt đầu tập thử</span>
                   <ArrowUpRight className="w-3.5 h-3.5" />
                 </div>

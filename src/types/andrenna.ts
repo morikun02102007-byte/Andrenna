@@ -50,6 +50,7 @@ export interface ExtendedProfileMeta {
   onboarding_completed?: boolean;
   legal_consent?: LegalConsentRecord;
   legal_consent_history?: LegalConsentRecord[];
+  updated_at?: string;
 }
 
 export interface Profile extends ExtendedProfileMeta {

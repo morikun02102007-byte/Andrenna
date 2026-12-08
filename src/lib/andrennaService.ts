@@ -18,7 +18,44 @@ const LOCAL_STORE_KEY = 'andrenna_local_store_v1';
 const LOCAL_SESSION_KEY = 'andrenna_local_auth_v1';
 const EXTENDED_META_KEY = 'andrenna_profile_meta_v1';
 const CONSENT_AUDIT_KEY = 'andrenna_consent_audit_v1';
+const PENDING_CLERK_SIGNUP_KEY = 'andrenna_pending_clerk_signup_v1';
 const BROADCAST_CHANNEL_NAME = 'andrenna_realtime_channel';
+
+export interface PublicAppConfig {
+  supabaseUrl: string;
+  supabasePublishableKey: string;
+  clerkPublishableKey: string;
+}
+
+export interface ClerkUserLike {
+  id: string;
+  firstName?: string | null;
+  lastName?: string | null;
+  fullName?: string | null;
+  imageUrl?: string;
+  primaryEmailAddress?: { emailAddress?: string } | null;
+  unsafeMetadata?: Record<string, unknown>;
+  update?: (params: {
+    firstName?: string;
+    lastName?: string;
+    unsafeMetadata?: Record<string, unknown>;
+  }) => Promise<unknown>;
+}
+
+export interface PendingClerkSignupPayload {
+  email: string;
+  firstName: string;
+  lastName: string;
+  birthDate: string;
+  gender: string;
+  avatarUrl: string;
+  coverUrl: string;
+  coverPosition: string;
+  consentAccepted: boolean;
+  termsVersion: string;
+  privacyVersion: string;
+  acceptedAt: string;
+}
 
 interface LocalUserAccount {
   id: string;
@@ -111,37 +148,91 @@ export function getConsentAuditLog(userId?: string): ConsentAuditEntry[] {
   }
 }
 
+export function savePendingClerkSignup(payload: PendingClerkSignupPayload): void {
+  try {
+    sessionStorage.setItem(PENDING_CLERK_SIGNUP_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function consumePendingClerkSignup(email?: string): PendingClerkSignupPayload | null {
+  try {
+    const raw = sessionStorage.getItem(PENDING_CLERK_SIGNUP_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as PendingClerkSignupPayload;
+    if (email && parsed.email && parsed.email.toLowerCase() !== email.toLowerCase()) {
+      return null;
+    }
+    sessionStorage.removeItem(PENDING_CLERK_SIGNUP_KEY);
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function extractRemoteMeta(authMeta?: Record<string, unknown>): ExtendedProfileMeta {
+  if (!authMeta) return {};
+  return {
+    first_name: authMeta.first_name as string | undefined,
+    last_name: authMeta.last_name as string | undefined,
+    birth_date: authMeta.birth_date as string | undefined,
+    gender: authMeta.gender as string | undefined,
+    avatar_url: authMeta.avatar_url as string | undefined,
+    cover_url: authMeta.cover_url as string | undefined,
+    cover_position: authMeta.cover_position as string | undefined,
+    onboarding_completed:
+      typeof authMeta.onboarding_completed === 'boolean'
+        ? authMeta.onboarding_completed
+        : undefined,
+    legal_consent: authMeta.legal_consent as LegalConsentRecord | undefined,
+    legal_consent_history: authMeta.legal_consent_history as
+      | LegalConsentRecord[]
+      | undefined,
+  };
+}
+
+function pickNonEmpty(primary?: string | null, secondary?: string | null, tertiary?: string | null): string {
+  if (primary && primary.trim().length > 0) return primary;
+  if (secondary && secondary.trim().length > 0) return secondary;
+  if (tertiary && tertiary.trim().length > 0) return tertiary;
+  return '';
+}
+
 function mergeProfileWithMeta(
   profile: Profile,
   authMeta?: Record<string, unknown>
 ): Profile {
   const localMeta = loadMetaMap()[profile.id] || {};
-  const remoteMeta: ExtendedProfileMeta = authMeta
-    ? {
-        first_name: authMeta.first_name as string | undefined,
-        last_name: authMeta.last_name as string | undefined,
-        birth_date: authMeta.birth_date as string | undefined,
-        gender: authMeta.gender as string | undefined,
-        avatar_url: authMeta.avatar_url as string | undefined,
-        cover_url: authMeta.cover_url as string | undefined,
-        cover_position: authMeta.cover_position as string | undefined,
-        onboarding_completed: authMeta.onboarding_completed as boolean | undefined,
-        legal_consent: authMeta.legal_consent as LegalConsentRecord | undefined,
-        legal_consent_history: authMeta.legal_consent_history as
-          | LegalConsentRecord[]
-          | undefined,
-      }
-    : {};
+  const remoteMeta = extractRemoteMeta(authMeta);
+
+  // Supabase DB columns on `profile` are primary source of truth when present,
+  // falling back to local cache and Clerk metadata only when DB columns are empty.
+  const onboardingDone =
+    profile.onboarding_completed === true ||
+    localMeta.onboarding_completed === true ||
+    remoteMeta.onboarding_completed === true;
 
   return {
     ...profile,
-    ...remoteMeta,
-    ...localMeta,
-    legal_consent: localMeta.legal_consent ?? remoteMeta.legal_consent,
+    first_name: pickNonEmpty(profile.first_name, localMeta.first_name, remoteMeta.first_name),
+    last_name: pickNonEmpty(profile.last_name, localMeta.last_name, remoteMeta.last_name),
+    birth_date: pickNonEmpty(profile.birth_date, localMeta.birth_date, remoteMeta.birth_date),
+    gender: pickNonEmpty(profile.gender, localMeta.gender, remoteMeta.gender) || 'prefer_not_to_say',
+    avatar_url: pickNonEmpty(profile.avatar_url, localMeta.avatar_url, remoteMeta.avatar_url),
+    cover_url: pickNonEmpty(profile.cover_url, localMeta.cover_url, remoteMeta.cover_url),
+    cover_position:
+      pickNonEmpty(profile.cover_position, localMeta.cover_position, remoteMeta.cover_position) ||
+      'center',
+    legal_consent:
+      profile.legal_consent ?? localMeta.legal_consent ?? remoteMeta.legal_consent,
     legal_consent_history:
-      localMeta.legal_consent_history ?? remoteMeta.legal_consent_history,
-    onboarding_completed:
-      localMeta.onboarding_completed ?? remoteMeta.onboarding_completed ?? true,
+      (profile.legal_consent_history && profile.legal_consent_history.length > 0
+        ? profile.legal_consent_history
+        : undefined) ??
+      localMeta.legal_consent_history ??
+      remoteMeta.legal_consent_history,
+    onboarding_completed: onboardingDone,
   };
 }
 
@@ -165,7 +256,7 @@ function makeUuid(): string {
   });
 }
 
-function slugifyVietnameseHandle(firstName: string, lastName: string): string {
+function slugifyVietnameseHandle(firstName: string, lastName: string, seed?: string): string {
   const raw = `${firstName}${lastName}`.trim() || 'banmoi';
   const normalized = raw
     .normalize('NFD')
@@ -175,59 +266,122 @@ function slugifyVietnameseHandle(firstName: string, lastName: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]/g, '');
   const base = (normalized || 'banmoi').slice(0, 14);
-  const suffix = Math.floor(100 + Math.random() * 900);
+  const suffix = seed
+    ? seed.replace(/[^a-zA-Z0-9]/g, '').slice(-4).toLowerCase()
+    : String(Math.floor(100 + Math.random() * 900));
   return `${base}_${suffix}`;
 }
 
+export function mapClerkError(err: unknown): string {
+  const anyErr = err as {
+    code?: string;
+    message?: string;
+    longMessage?: string;
+    errors?: Array<{ code?: string; message?: string; longMessage?: string }>;
+  };
+  const first = anyErr?.errors?.[0];
+  const code = (first?.code || anyErr?.code || '').toLowerCase();
+  const rawLong = first?.longMessage || anyErr?.longMessage;
+  const rawMsg = first?.message || anyErr?.message;
+  const msg = (rawLong || rawMsg || '').toLowerCase();
+
+  if (code === 'form_identifier_exists' || msg.includes('already exists') || msg.includes('is taken')) {
+    return 'Email này đã được đăng ký. Bạn thử đăng nhập hoặc dùng email khác nhé.';
+  }
+  if (code === 'form_identifier_not_found' || msg.includes("couldn't find your account")) {
+    return 'Không tìm thấy tài khoản với email này.';
+  }
+  if (code === 'form_password_incorrect' || msg.includes('password is incorrect')) {
+    return 'Mật khẩu chưa đúng. Bạn kiểm tra lại nhé.';
+  }
+  if (code === 'form_password_pwned') {
+    return 'Mật khẩu này từng bị lộ trên internet và không an toàn. Hãy chọn mật khẩu khác mạnh hơn nhé.';
+  }
+  if (code === 'form_password_length_too_short') {
+    return 'Mật khẩu cần tối thiểu 8 ký tự.';
+  }
+  if (code === 'form_code_incorrect' || msg.includes('incorrect code')) {
+    return 'Mã xác nhận chưa đúng. Bạn kiểm tra lại 6 chữ số trong email nhé.';
+  }
+  if (code === 'verification_expired' || msg.includes('expired')) {
+    return 'Mã xác nhận đã hết hạn. Hãy bấm "Gửi lại mã" để nhận mã mới.';
+  }
+  if (code === 'too_many_requests' || msg.includes('too many requests') || msg.includes('rate limit')) {
+    return 'Bạn thao tác hơi nhanh rồi. Đợi vài giây rồi thử lại nhé.';
+  }
+  if (code === 'form_param_format_invalid' && msg.includes('email')) {
+    return 'Địa chỉ email chưa đúng định dạng.';
+  }
+  return rawLong || rawMsg || 'Đã có lỗi xảy ra. Vui lòng thử lại.';
+}
+
 let supabaseInstance: SupabaseClient | null = null;
-let configLoaded = false;
+let cachedPublicConfig: PublicAppConfig | null = null;
 let resolvedMode: 'supabase' | 'local' = 'local';
 
-export async function initBackendClient(): Promise<'supabase' | 'local'> {
-  if (configLoaded) return resolvedMode;
+export async function fetchPublicConfig(): Promise<PublicAppConfig> {
+  if (cachedPublicConfig) return cachedPublicConfig;
 
-  let url =
+  let supabaseUrl =
     (import.meta.env.NEXT_PUBLIC_SUPABASE_URL as string | undefined) ||
     (import.meta.env.VITE_SUPABASE_URL as string | undefined) ||
     '';
-  let key =
+  let supabasePublishableKey =
     (import.meta.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY as string | undefined) ||
     (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined) ||
     (import.meta.env.NEXT_PUBLIC_SUPABASE_ANON_KEY as string | undefined) ||
     (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) ||
     '';
+  let clerkPublishableKey =
+    (import.meta.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY as string | undefined) ||
+    (import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined) ||
+    '';
 
-  if (!url || !key) {
-    try {
-      const res = await fetch('/api/public-config');
-      if (res.ok) {
-        const cfg = (await res.json()) as {
-          supabaseUrl?: string;
-          supabasePublishableKey?: string;
-        };
-        url = cfg.supabaseUrl || '';
-        key = cfg.supabasePublishableKey || '';
+  try {
+    const res = await fetch('/api/public-config');
+    if (res.ok) {
+      const cfg = (await res.json()) as Partial<PublicAppConfig>;
+      if (!supabaseUrl && cfg.supabaseUrl) supabaseUrl = cfg.supabaseUrl;
+      if (!supabasePublishableKey && cfg.supabasePublishableKey) {
+        supabasePublishableKey = cfg.supabasePublishableKey;
       }
-    } catch {
-      // Fallback sang chế độ cục bộ
+      if (!clerkPublishableKey && cfg.clerkPublishableKey) {
+        clerkPublishableKey = cfg.clerkPublishableKey;
+      }
     }
+  } catch {
+    // Use env fallback
   }
 
+  cachedPublicConfig = {
+    supabaseUrl: supabaseUrl !== 'MY_SUPABASE_URL' ? supabaseUrl : '',
+    supabasePublishableKey:
+      supabasePublishableKey !== 'MY_SUPABASE_PUBLISHABLE_KEY' &&
+      supabasePublishableKey !== 'MY_SUPABASE_ANON_KEY'
+        ? supabasePublishableKey
+        : '',
+    clerkPublishableKey:
+      clerkPublishableKey !== 'MY_CLERK_PUBLISHABLE_KEY' ? clerkPublishableKey : '',
+  };
+
+  return cachedPublicConfig;
+}
+
+export async function initBackendClient(): Promise<'supabase' | 'local'> {
+  if (supabaseInstance) return resolvedMode;
+
+  const cfg = await fetchPublicConfig();
   if (
-    url &&
-    key &&
-    url !== 'MY_SUPABASE_URL' &&
-    key !== 'MY_SUPABASE_PUBLISHABLE_KEY' &&
-    key !== 'MY_SUPABASE_ANON_KEY' &&
-    url.startsWith('http')
+    cfg.supabaseUrl &&
+    cfg.supabasePublishableKey &&
+    cfg.supabaseUrl.startsWith('http')
   ) {
-    supabaseInstance = createClient(url, key);
+    supabaseInstance = createClient(cfg.supabaseUrl, cfg.supabasePublishableKey);
     resolvedMode = 'supabase';
   } else {
     resolvedMode = 'local';
   }
 
-  configLoaded = true;
   return resolvedMode;
 }
 
@@ -235,59 +389,291 @@ export function getBackendMode(): 'supabase' | 'local' {
   return resolvedMode;
 }
 
-export async function checkEmailDuplicate(email: string): Promise<boolean> {
-  await initBackendClient();
-  const cleanEmail = email.trim().toLowerCase();
-  if (!supabaseInstance) {
-    const store = loadLocalStore();
-    return store.accounts.some((a) => a.email === cleanEmail);
+function buildCompactClerkMetadata(meta: ExtendedProfileMeta): Record<string, unknown> {
+  // Clerk unsafeMetadata is capped at 8KB, so never put base64 data:image strings in it.
+  const compact: Record<string, unknown> = {
+    first_name: meta.first_name || '',
+    last_name: meta.last_name || '',
+    birth_date: meta.birth_date || '',
+    gender: meta.gender || 'prefer_not_to_say',
+    cover_position: meta.cover_position || 'center',
+    onboarding_completed: Boolean(meta.onboarding_completed),
+    legal_consent: meta.legal_consent || null,
+    legal_consent_history: (meta.legal_consent_history || []).slice(-5),
+  };
+  if (meta.avatar_url && !meta.avatar_url.startsWith('data:')) {
+    compact.avatar_url = meta.avatar_url;
   }
-  return false;
+  if (meta.cover_url && !meta.cover_url.startsWith('data:')) {
+    compact.cover_url = meta.cover_url;
+  }
+  return compact;
 }
 
-export async function getCurrentSessionProfile(): Promise<Profile | null> {
+/**
+ * Loads the authenticated Clerk user's profile from Supabase (or local fallback),
+ * merges pending sign-up profile details if just verified, and persists any missing fields.
+ */
+export async function syncClerkUserProfile(
+  clerkUser: ClerkUserLike
+): Promise<{ profile: Profile; schemaError?: string }> {
   await initBackendClient();
 
-  if (supabaseInstance) {
-    const {
-      data: { session },
-    } = await supabaseInstance.auth.getSession();
-    if (!session?.user) return null;
+  const email = clerkUser.primaryEmailAddress?.emailAddress || '';
+  const pending = consumePendingClerkSignup(email);
+  const clerkMeta = extractRemoteMeta(clerkUser.unsafeMetadata);
+  const localMeta = loadMetaMap()[clerkUser.id] || {};
 
-    const { data: profile } = await supabaseInstance
+  const firstName =
+    pending?.firstName ||
+    clerkUser.firstName ||
+    localMeta.first_name ||
+    clerkMeta.first_name ||
+    '';
+  const lastName =
+    pending?.lastName ||
+    clerkUser.lastName ||
+    localMeta.last_name ||
+    clerkMeta.last_name ||
+    '';
+  const fullNameFromParts = `${firstName} ${lastName}`.trim();
+  const defaultDisplayName =
+    fullNameFromParts || clerkUser.fullName || 'Thành viên mới';
+
+  const pendingConsent: LegalConsentRecord | undefined = pending?.consentAccepted
+    ? {
+        terms_version: pending.termsVersion || CURRENT_TERMS_VERSION,
+        privacy_version: pending.privacyVersion || CURRENT_PRIVACY_VERSION,
+        accepted_at: pending.acceptedAt || new Date().toISOString(),
+        source: 'signup',
+      }
+    : undefined;
+
+  if (supabaseInstance) {
+    const { data: existingRow, error: fetchErr } = await supabaseInstance
       .from('profiles')
       .select('*')
-      .eq('id', session.user.id)
+      .eq('id', clerkUser.id)
       .maybeSingle();
 
-    const meta = session.user.user_metadata || {};
-
-    if (profile) {
-      return mergeProfileWithMeta(profile as Profile, meta);
+    if (fetchErr) {
+      if (
+        fetchErr.message.includes('schema cache') ||
+        fetchErr.message.includes('public.profiles') ||
+        fetchErr.message.includes('invalid input syntax for type uuid')
+      ) {
+        const fallbackProfile = mergeProfileWithMeta(
+          {
+            id: clerkUser.id,
+            display_name: defaultDisplayName,
+            handle: slugifyVietnameseHandle(firstName, lastName, clerkUser.id),
+            bio: '',
+            comfort_tags: ['Ưu tiên nhắn tin', 'Không gian an toàn'],
+            completed_connections: 0,
+            created_at: new Date().toISOString(),
+            first_name: firstName,
+            last_name: lastName,
+            birth_date: pending?.birthDate || localMeta.birth_date || clerkMeta.birth_date || '',
+            gender: pending?.gender || localMeta.gender || clerkMeta.gender || 'prefer_not_to_say',
+            avatar_url:
+              pending?.avatarUrl ||
+              localMeta.avatar_url ||
+              clerkMeta.avatar_url ||
+              clerkUser.imageUrl ||
+              'preset:mono-1',
+            cover_url:
+              pending?.coverUrl || localMeta.cover_url || clerkMeta.cover_url || 'preset:cover-1',
+            cover_position:
+              pending?.coverPosition ||
+              localMeta.cover_position ||
+              clerkMeta.cover_position ||
+              'center',
+            onboarding_completed: pending
+              ? false
+              : Boolean(localMeta.onboarding_completed ?? clerkMeta.onboarding_completed ?? false),
+            legal_consent: pendingConsent ?? localMeta.legal_consent ?? clerkMeta.legal_consent,
+            legal_consent_history:
+              (pendingConsent ? [pendingConsent] : undefined) ??
+              localMeta.legal_consent_history ??
+              clerkMeta.legal_consent_history,
+          },
+          clerkUser.unsafeMetadata
+        );
+        saveUserMeta(clerkUser.id, fallbackProfile);
+        return {
+          profile: fallbackProfile,
+          schemaError:
+            'Database Supabase cần chạy bản cập nhật supabase/schema.sql mới (chuyển ID sang text và thêm cột hồ sơ) để lưu dữ liệu lên đám mây.',
+        };
+      }
     }
 
-    const fallbackHandle =
-      (meta.handle as string | undefined) ||
-      `quiet_${session.user.id.slice(0, 6)}`;
-    const newProfile = {
-      id: session.user.id,
-      display_name: (meta.display_name as string | undefined) || 'Thành viên mới',
-      handle: fallbackHandle.replace(/^@/, ''),
+    if (existingRow) {
+      // Existing DB user: preserve DB edits first, backfill only if empty
+      const merged = mergeProfileWithMeta(existingRow as Profile, clerkUser.unsafeMetadata);
+      if (pending) {
+        // Rare case: user re-ran signup flow; apply missing fields cleanly
+        const patch: Partial<Profile> = {};
+        if (!merged.avatar_url && pending.avatarUrl) patch.avatar_url = pending.avatarUrl;
+        if (!merged.cover_url && pending.coverUrl) patch.cover_url = pending.coverUrl;
+        if (!merged.birth_date && pending.birthDate) patch.birth_date = pending.birthDate;
+        if (!merged.legal_consent && pendingConsent) {
+          patch.legal_consent = pendingConsent;
+          patch.legal_consent_history = [pendingConsent];
+        }
+        if (Object.keys(patch).length > 0) {
+          const updated = await updateProfile(clerkUser.id, patch, clerkUser);
+          if (updated) return { profile: updated };
+        }
+      }
+      saveUserMeta(clerkUser.id, merged);
+      return { profile: merged };
+    }
+
+    // New user in Supabase -> create full persistent row
+    const handle = slugifyVietnameseHandle(firstName, lastName, clerkUser.id);
+    const nowIso = new Date().toISOString();
+    const initialAvatar =
+      pending?.avatarUrl ||
+      localMeta.avatar_url ||
+      clerkMeta.avatar_url ||
+      clerkUser.imageUrl ||
+      'preset:mono-1';
+    const initialCover =
+      pending?.coverUrl || localMeta.cover_url || clerkMeta.cover_url || 'preset:cover-1';
+    const initialConsent =
+      pendingConsent ?? localMeta.legal_consent ?? clerkMeta.legal_consent;
+    const initialConsentHistory =
+      (pendingConsent ? [pendingConsent] : undefined) ??
+      localMeta.legal_consent_history ??
+      clerkMeta.legal_consent_history ??
+      (initialConsent ? [initialConsent] : []);
+
+    const fullRow = {
+      id: clerkUser.id,
+      display_name: defaultDisplayName,
+      handle,
       bio: '',
-      comfort_tags: Array.isArray(meta.comfort_tags)
-        ? (meta.comfort_tags as string[])
-        : ['Ưu tiên nhắn tin', 'Không gian an toàn'],
+      comfort_tags: ['Ưu tiên nhắn tin', 'Không gian an toàn'],
       completed_connections: 0,
-      created_at: new Date().toISOString(),
+      first_name: firstName,
+      last_name: lastName,
+      birth_date: pending?.birthDate || localMeta.birth_date || clerkMeta.birth_date || '',
+      gender:
+        pending?.gender || localMeta.gender || clerkMeta.gender || 'prefer_not_to_say',
+      avatar_url: initialAvatar,
+      cover_url: initialCover,
+      cover_position:
+        pending?.coverPosition ||
+        localMeta.cover_position ||
+        clerkMeta.cover_position ||
+        'center',
+      onboarding_completed: pending
+        ? false
+        : Boolean(localMeta.onboarding_completed ?? clerkMeta.onboarding_completed ?? false),
+      legal_consent: initialConsent,
+      legal_consent_history: initialConsentHistory,
+      updated_at: nowIso,
+      created_at: nowIso,
     };
-    const { data: inserted } = await supabaseInstance
+
+    if (initialConsent) {
+      appendConsentAudit({
+        user_id: clerkUser.id,
+        email,
+        ...initialConsent,
+      });
+    }
+
+    saveUserMeta(clerkUser.id, fullRow);
+
+    const { data: inserted, error: insertErr } = await supabaseInstance
       .from('profiles')
-      .upsert(newProfile)
+      .upsert(fullRow)
       .select()
       .single();
-    return mergeProfileWithMeta((inserted as Profile) || newProfile, meta);
+
+    if (insertErr) {
+      // Try core columns if DB hasn't run new schema migration yet
+      if (insertErr.message.includes('column') || insertErr.code === 'PGRST204') {
+        await supabaseInstance.from('profiles').upsert({
+          id: fullRow.id,
+          display_name: fullRow.display_name,
+          handle: fullRow.handle,
+          bio: fullRow.bio,
+          comfort_tags: fullRow.comfort_tags,
+          completed_connections: fullRow.completed_connections,
+          created_at: fullRow.created_at,
+        });
+      }
+      return {
+        profile: mergeProfileWithMeta(fullRow as Profile, clerkUser.unsafeMetadata),
+        schemaError:
+          insertErr.message.includes('invalid input syntax for type uuid') ||
+          insertErr.message.includes('column')
+            ? 'Hãy chạy bản cập nhật supabase/schema.sql trong Supabase SQL Editor để đồng bộ đầy đủ dữ liệu hồ sơ.'
+            : undefined,
+      };
+    }
+
+    if (clerkUser.update) {
+      clerkUser
+        .update({
+          unsafeMetadata: buildCompactClerkMetadata(fullRow),
+        })
+        .catch(() => undefined);
+    }
+
+    return {
+      profile: mergeProfileWithMeta(inserted as Profile, clerkUser.unsafeMetadata),
+    };
   }
 
+  // Local fallback store when Supabase is not configured
+  const store = loadLocalStore();
+  let found = store.profiles.find((p) => p.id === clerkUser.id);
+  if (!found) {
+    const nowIso = new Date().toISOString();
+    found = {
+      id: clerkUser.id,
+      display_name: defaultDisplayName,
+      handle: slugifyVietnameseHandle(firstName, lastName, clerkUser.id),
+      bio: '',
+      comfort_tags: ['Ưu tiên nhắn tin', 'Không gian an toàn'],
+      completed_connections: 0,
+      created_at: nowIso,
+      first_name: firstName,
+      last_name: lastName,
+      birth_date: pending?.birthDate || clerkMeta.birth_date || '',
+      gender: pending?.gender || clerkMeta.gender || 'prefer_not_to_say',
+      avatar_url: pending?.avatarUrl || clerkMeta.avatar_url || clerkUser.imageUrl || 'preset:mono-1',
+      cover_url: pending?.coverUrl || clerkMeta.cover_url || 'preset:cover-1',
+      cover_position: pending?.coverPosition || clerkMeta.cover_position || 'center',
+      onboarding_completed: pending ? false : Boolean(clerkMeta.onboarding_completed ?? false),
+      legal_consent: pendingConsent ?? clerkMeta.legal_consent,
+      legal_consent_history:
+        (pendingConsent ? [pendingConsent] : undefined) ??
+        clerkMeta.legal_consent_history ??
+        [],
+    };
+    store.profiles.push(found);
+    saveLocalStore(store);
+    saveUserMeta(clerkUser.id, found);
+  }
+  return { profile: mergeProfileWithMeta(found, clerkUser.unsafeMetadata) };
+}
+
+// --- Local-only fallback auth (only used when Clerk key is not configured yet) ---
+
+export async function checkLocalEmailDuplicate(email: string): Promise<boolean> {
+  await initBackendClient();
+  const cleanEmail = email.trim().toLowerCase();
+  const store = loadLocalStore();
+  return store.accounts.some((a) => a.email === cleanEmail);
+}
+
+export async function getLocalSessionProfile(): Promise<Profile | null> {
+  await initBackendClient();
   const userId = localStorage.getItem(LOCAL_SESSION_KEY);
   if (!userId) return null;
   const store = loadLocalStore();
@@ -295,7 +681,7 @@ export async function getCurrentSessionProfile(): Promise<Profile | null> {
   return found ? mergeProfileWithMeta(found) : null;
 }
 
-export async function signUpMember(params: {
+export interface LocalSignUpParams {
   firstName: string;
   lastName: string;
   email: string;
@@ -305,34 +691,27 @@ export async function signUpMember(params: {
   avatarUrl?: string;
   coverUrl?: string;
   coverPosition?: string;
-  comfortTags?: string[];
   consentAccepted?: boolean;
   termsVersion?: string;
   privacyVersion?: string;
-}): Promise<{ profile?: Profile; error?: string }> {
-  await initBackendClient();
-  const first = params.firstName.trim();
-  const last = params.lastName.trim();
-  const displayName = `${first} ${last}`.trim();
-  const cleanEmail = params.email.trim().toLowerCase();
-  const handle = slugifyVietnameseHandle(first, last);
-  const comfortTags =
-    params.comfortTags && params.comfortTags.length > 0
-      ? params.comfortTags
-      : ['Ưu tiên nhắn tin', 'Không gian an toàn'];
+}
 
+export async function signUpLocalFallback(
+  params: LocalSignUpParams
+): Promise<{ profile?: Profile; error?: string }> {
+  await initBackendClient();
   if (!params.consentAccepted) {
     return {
       error:
         'Bạn cần đồng ý với Điều khoản sử dụng và Chính sách quyền riêng tư trước khi tạo tài khoản.',
     };
   }
-
-  if (!first || !last || !cleanEmail || params.password.length < 6) {
-    return {
-      error: 'Vui lòng điền đầy đủ họ tên, email hợp lệ và mật khẩu từ 6 ký tự.',
-    };
-  }
+  const first = params.firstName.trim();
+  const last = params.lastName.trim();
+  const displayName = `${first} ${last}`.trim();
+  const cleanEmail = params.email.trim().toLowerCase();
+  const handle = slugifyVietnameseHandle(first, last);
+  const comfortTags = ['Ưu tiên nhắn tin', 'Không gian an toàn'];
 
   const consentRecord: LegalConsentRecord = {
     terms_version: params.termsVersion || CURRENT_TERMS_VERSION,
@@ -354,80 +733,6 @@ export async function signUpMember(params: {
     legal_consent_history: [consentRecord],
   };
 
-  if (supabaseInstance) {
-    const { data, error } = await supabaseInstance.auth.signUp({
-      email: cleanEmail,
-      password: params.password,
-      options: {
-        data: {
-          display_name: displayName,
-          handle,
-          comfort_tags: comfortTags,
-          ...extendedMeta,
-        },
-      },
-    });
-
-    if (error) {
-      if (error.message.toLowerCase().includes('already registered')) {
-        return { error: 'Email này đã được đăng ký. Bạn thử đăng nhập nhé.' };
-      }
-      return { error: error.message };
-    }
-
-    if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-      return { error: 'Email này đã tồn tại trên hệ thống. Hãy đăng nhập hoặc dùng email khác.' };
-    }
-
-    if (!data.user) {
-      return {
-        error: 'Tài khoản đã được tạo. Vui lòng kiểm tra email để xác nhận trước khi đăng nhập.',
-      };
-    }
-
-    saveUserMeta(data.user.id, extendedMeta);
-    appendConsentAudit({
-      user_id: data.user.id,
-      email: cleanEmail,
-      ...consentRecord,
-    });
-
-    const profileRow = {
-      id: data.user.id,
-      display_name: displayName,
-      handle,
-      bio: '',
-      comfort_tags: comfortTags,
-      completed_connections: 0,
-      created_at: new Date().toISOString(),
-    };
-
-    const { data: upserted, error: profileErr } = await supabaseInstance
-      .from('profiles')
-      .upsert(profileRow)
-      .select()
-      .single();
-
-    if (profileErr) {
-      if (
-        profileErr.message.includes('schema cache') ||
-        profileErr.message.includes('public.profiles')
-      ) {
-        return {
-          error:
-            "Supabase chưa tìm thấy bảng 'public.profiles'. Hãy chạy toàn bộ supabase/schema.sql trong Supabase SQL Editor rồi thử lại.",
-        };
-      }
-      return { error: profileErr.message };
-    }
-
-    return {
-      profile: mergeProfileWithMeta(upserted as Profile, {
-        ...extendedMeta,
-      }),
-    };
-  }
-
   const store = loadLocalStore();
   if (store.accounts.some((a) => a.email === cleanEmail)) {
     return { error: 'Email này đã được đăng ký. Bạn thử đăng nhập nhé.' };
@@ -443,6 +748,7 @@ export async function signUpMember(params: {
     comfort_tags: comfortTags,
     completed_connections: 0,
     created_at: new Date().toISOString(),
+    ...extendedMeta,
   };
   store.profiles.push(profile);
   saveLocalStore(store);
@@ -456,31 +762,12 @@ export async function signUpMember(params: {
   return { profile: mergeProfileWithMeta(profile) };
 }
 
-export async function signInMember(params: {
+export async function signInLocalFallback(params: {
   email: string;
   password: string;
 }): Promise<{ profile?: Profile; error?: string }> {
   await initBackendClient();
   const cleanEmail = params.email.trim().toLowerCase();
-
-  if (supabaseInstance) {
-    const { data, error } = await supabaseInstance.auth.signInWithPassword({
-      email: cleanEmail,
-      password: params.password,
-    });
-    if (error) {
-      if (error.message.toLowerCase().includes('invalid login credentials')) {
-        return { error: 'Email hoặc mật khẩu chưa đúng. Bạn kiểm tra lại nhé.' };
-      }
-      return { error: error.message };
-    }
-    if (!data.user) return { error: 'Không thể đăng nhập lúc này.' };
-
-    const profile = await getCurrentSessionProfile();
-    if (!profile) return { error: 'Không tìm thấy hồ sơ người dùng.' };
-    return { profile };
-  }
-
   const store = loadLocalStore();
   const account = store.accounts.find(
     (a) => a.email === cleanEmail && a.password === params.password
@@ -494,55 +781,39 @@ export async function signInMember(params: {
   return { profile: mergeProfileWithMeta(profile) };
 }
 
-export async function requestPasswordReset(
-  email: string
-): Promise<{ message?: string; error?: string }> {
-  await initBackendClient();
-  const cleanEmail = email.trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-    return { error: 'Vui lòng nhập địa chỉ email hợp lệ.' };
-  }
-
-  if (supabaseInstance) {
-    const { error } = await supabaseInstance.auth.resetPasswordForEmail(cleanEmail, {
-      redirectTo: window.location.origin,
-    });
-    if (error) return { error: error.message };
-    return {
-      message: `Liên kết đặt lại mật khẩu đã được gửi tới ${cleanEmail}. Hãy kiểm tra hộp thư của bạn.`,
-    };
-  }
-
-  const store = loadLocalStore();
-  const exists = store.accounts.some((a) => a.email === cleanEmail);
-  if (!exists) {
-    return { error: 'Chưa có tài khoản nào đăng ký với email này.' };
-  }
-  return {
-    message: `Yêu cầu khôi phục mật khẩu cho ${cleanEmail} đã được ghi nhận. (Trong chế độ dùng thử cục bộ, hãy tạo tài khoản mới hoặc dùng mật khẩu đã lưu.)`,
-  };
-}
-
-export async function signOutMember(): Promise<void> {
-  await initBackendClient();
-  if (supabaseInstance) {
-    await supabaseInstance.auth.signOut();
-    return;
-  }
+export async function signOutLocalFallback(): Promise<void> {
   localStorage.removeItem(LOCAL_SESSION_KEY);
 }
+
+// --- Persistent Profile Updates (Supabase + Clerk metadata + local cache) ---
 
 export async function updateProfile(
   profileId: string,
   updates: Partial<Pick<Profile, 'display_name' | 'bio' | 'comfort_tags'>> &
-    ExtendedProfileMeta
+    ExtendedProfileMeta,
+  clerkUser?: ClerkUserLike | null
 ): Promise<Profile | null> {
   await initBackendClient();
 
-  const dbFields: Partial<Pick<Profile, 'display_name' | 'bio' | 'comfort_tags'>> = {};
+  const nowIso = new Date().toISOString();
+  const dbFields: Record<string, unknown> = { updated_at: nowIso };
   if (updates.display_name !== undefined) dbFields.display_name = updates.display_name;
   if (updates.bio !== undefined) dbFields.bio = updates.bio;
   if (updates.comfort_tags !== undefined) dbFields.comfort_tags = updates.comfort_tags;
+  if (updates.first_name !== undefined) dbFields.first_name = updates.first_name;
+  if (updates.last_name !== undefined) dbFields.last_name = updates.last_name;
+  if (updates.birth_date !== undefined) dbFields.birth_date = updates.birth_date;
+  if (updates.gender !== undefined) dbFields.gender = updates.gender;
+  if (updates.avatar_url !== undefined) dbFields.avatar_url = updates.avatar_url;
+  if (updates.cover_url !== undefined) dbFields.cover_url = updates.cover_url;
+  if (updates.cover_position !== undefined) dbFields.cover_position = updates.cover_position;
+  if (updates.onboarding_completed !== undefined) {
+    dbFields.onboarding_completed = updates.onboarding_completed;
+  }
+  if (updates.legal_consent !== undefined) dbFields.legal_consent = updates.legal_consent;
+  if (updates.legal_consent_history !== undefined) {
+    dbFields.legal_consent_history = updates.legal_consent_history;
+  }
 
   const metaFields: ExtendedProfileMeta = {};
   if (updates.first_name !== undefined) metaFields.first_name = updates.first_name;
@@ -551,46 +822,111 @@ export async function updateProfile(
   if (updates.gender !== undefined) metaFields.gender = updates.gender;
   if (updates.avatar_url !== undefined) metaFields.avatar_url = updates.avatar_url;
   if (updates.cover_url !== undefined) metaFields.cover_url = updates.cover_url;
-  if (updates.cover_position !== undefined)
-    metaFields.cover_position = updates.cover_position;
-  if (updates.onboarding_completed !== undefined)
+  if (updates.cover_position !== undefined) metaFields.cover_position = updates.cover_position;
+  if (updates.onboarding_completed !== undefined) {
     metaFields.onboarding_completed = updates.onboarding_completed;
-  if (updates.legal_consent !== undefined)
-    metaFields.legal_consent = updates.legal_consent;
-  if (updates.legal_consent_history !== undefined)
+  }
+  if (updates.legal_consent !== undefined) metaFields.legal_consent = updates.legal_consent;
+  if (updates.legal_consent_history !== undefined) {
     metaFields.legal_consent_history = updates.legal_consent_history;
+  }
+  metaFields.updated_at = nowIso;
 
-  if (Object.keys(metaFields).length > 0) {
-    saveUserMeta(profileId, metaFields);
+  const mergedMeta = saveUserMeta(profileId, metaFields);
+
+  if (clerkUser?.update) {
+    const clerkPatch: {
+      firstName?: string;
+      lastName?: string;
+      unsafeMetadata?: Record<string, unknown>;
+    } = {
+      unsafeMetadata: buildCompactClerkMetadata(mergedMeta),
+    };
+    if (updates.first_name !== undefined) clerkPatch.firstName = updates.first_name;
+    if (updates.last_name !== undefined) clerkPatch.lastName = updates.last_name;
+    clerkUser.update(clerkPatch).catch(() => undefined);
   }
 
   if (supabaseInstance) {
-    if (Object.keys(metaFields).length > 0) {
-      await supabaseInstance.auth.updateUser({ data: metaFields });
+    const { data, error } = await supabaseInstance
+      .from('profiles')
+      .update(dbFields)
+      .eq('id', profileId)
+      .select()
+      .single();
+
+    if (data) {
+      return mergeProfileWithMeta(data as Profile, clerkUser?.unsafeMetadata);
     }
-    if (Object.keys(dbFields).length > 0) {
-      const { data } = await supabaseInstance
+
+    // Fallback if older Supabase table doesn't have the new columns yet
+    if (error) {
+      const coreFields: Record<string, unknown> = {};
+      if (updates.display_name !== undefined) coreFields.display_name = updates.display_name;
+      if (updates.bio !== undefined) coreFields.bio = updates.bio;
+      if (updates.comfort_tags !== undefined) coreFields.comfort_tags = updates.comfort_tags;
+
+      if (Object.keys(coreFields).length > 0) {
+        const { data: coreUpdated } = await supabaseInstance
+          .from('profiles')
+          .update(coreFields)
+          .eq('id', profileId)
+          .select()
+          .single();
+        if (coreUpdated) {
+          return mergeProfileWithMeta(coreUpdated as Profile, clerkUser?.unsafeMetadata);
+        }
+      }
+
+      const { data: current } = await supabaseInstance
         .from('profiles')
-        .update(dbFields)
+        .select('*')
         .eq('id', profileId)
-        .select()
-        .single();
-      if (data) return mergeProfileWithMeta(data as Profile);
+        .maybeSingle();
+      if (current) {
+        return mergeProfileWithMeta(current as Profile, clerkUser?.unsafeMetadata);
+      }
     }
-    return await getCurrentSessionProfile();
   }
 
   const store = loadLocalStore();
   const idx = store.profiles.findIndex((p) => p.id === profileId);
-  if (idx === -1) return null;
-  store.profiles[idx] = { ...store.profiles[idx], ...dbFields };
-  saveLocalStore(store);
-  return mergeProfileWithMeta(store.profiles[idx]);
+  if (idx !== -1) {
+    store.profiles[idx] = { ...store.profiles[idx], ...dbFields };
+    saveLocalStore(store);
+    return mergeProfileWithMeta(store.profiles[idx], clerkUser?.unsafeMetadata);
+  }
+
+  if (clerkUser) {
+    return mergeProfileWithMeta(
+      {
+        id: profileId,
+        display_name:
+          updates.display_name ||
+          `${mergedMeta.first_name || ''} ${mergedMeta.last_name || ''}`.trim() ||
+          clerkUser.fullName ||
+          'Thành viên',
+        handle: slugifyVietnameseHandle(
+          mergedMeta.first_name || '',
+          mergedMeta.last_name || '',
+          profileId
+        ),
+        bio: updates.bio || '',
+        comfort_tags: updates.comfort_tags || ['Ưu tiên nhắn tin', 'Không gian an toàn'],
+        completed_connections: 0,
+        created_at: nowIso,
+      },
+      clerkUser.unsafeMetadata
+    );
+  }
+
+  return null;
 }
 
 export async function recordLegalReconsent(
   profileId: string,
-  source: 'reconsent' | 'signup' = 'reconsent'
+  source: 'reconsent' | 'signup' = 'reconsent',
+  clerkUser?: ClerkUserLike | null
 ): Promise<Profile | null> {
   const existingMeta = loadMetaMap()[profileId];
   const record: LegalConsentRecord = {
@@ -606,11 +942,17 @@ export async function recordLegalReconsent(
     ...record,
   });
 
-  return updateProfile(profileId, {
-    legal_consent: record,
-    legal_consent_history: history,
-  });
+  return updateProfile(
+    profileId,
+    {
+      legal_consent: record,
+      legal_consent_history: history,
+    },
+    clerkUser
+  );
 }
+
+// --- Signals, Intents, Matching & Realtime Messages ---
 
 export async function fetchActiveSignals(): Promise<Signal[]> {
   await initBackendClient();
@@ -623,17 +965,23 @@ export async function fetchActiveSignals(): Promise<Signal[]> {
       .gt('expires_at', nowIso)
       .order('created_at', { ascending: false })
       .limit(24);
-    return (data as Signal[]) || [];
+    return ((data as Signal[]) || []).map((s) => ({
+      ...s,
+      profile: s.profile ? mergeProfileWithMeta(s.profile) : undefined,
+    }));
   }
 
   const store = loadLocalStore();
   return store.signals
     .filter((s) => s.expires_at > nowIso)
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
-    .map((s) => ({
-      ...s,
-      profile: store.profiles.find((p) => p.id === s.user_id),
-    }));
+    .map((s) => {
+      const p = store.profiles.find((prof) => prof.id === s.user_id);
+      return {
+        ...s,
+        profile: p ? mergeProfileWithMeta(p) : undefined,
+      };
+    });
 }
 
 export async function createSignal(params: {
@@ -658,7 +1006,12 @@ export async function createSignal(params: {
       })
       .select('*, profile:profiles(*)')
       .single();
-    return (data as Signal) || null;
+    if (!data) return null;
+    const sig = data as Signal;
+    return {
+      ...sig,
+      profile: sig.profile ? mergeProfileWithMeta(sig.profile) : undefined,
+    };
   }
 
   const store = loadLocalStore();
@@ -673,9 +1026,10 @@ export async function createSignal(params: {
   };
   store.signals.unshift(signal);
   saveLocalStore(store);
+  const p = store.profiles.find((prof) => prof.id === params.userId);
   return {
     ...signal,
-    profile: store.profiles.find((p) => p.id === params.userId),
+    profile: p ? mergeProfileWithMeta(p) : undefined,
   };
 }
 
@@ -839,15 +1193,21 @@ export async function findKindredMatches(
       .eq('status', 'active')
       .order('created_at', { ascending: false })
       .limit(20);
-    otherIntents = (data as Intent[]) || [];
+    otherIntents = ((data as Intent[]) || []).map((i) => ({
+      ...i,
+      profile: i.profile ? mergeProfileWithMeta(i.profile) : undefined,
+    }));
   } else {
     const store = loadLocalStore();
     otherIntents = store.intents
       .filter((i) => i.user_id !== userProfile.id && i.status === 'active')
-      .map((i) => ({
-        ...i,
-        profile: store.profiles.find((p) => p.id === i.user_id),
-      }));
+      .map((i) => {
+        const p = store.profiles.find((prof) => prof.id === i.user_id);
+        return {
+          ...i,
+          profile: p ? mergeProfileWithMeta(p) : undefined,
+        };
+      });
   }
 
   const seenUsers = new Set<string>();
@@ -956,7 +1316,11 @@ export async function startOrOpenChatSession(params: {
   const partnerIntent = store.intents.find(
     (i) => i.user_id === params.partnerId && i.status === 'active'
   );
-  return { ...match, partner, partner_intent: partnerIntent || null };
+  return {
+    ...match,
+    partner: partner ? mergeProfileWithMeta(partner) : undefined,
+    partner_intent: partnerIntent || null,
+  };
 }
 
 export async function fetchUserSessions(userId: string): Promise<IntentMatch[]> {
@@ -989,7 +1353,7 @@ export async function fetchUserSessions(userId: string): Promise<IntentMatch[]> 
       .eq('status', 'active');
 
     const profileMap = new Map<string, Profile>(
-      ((partners as Profile[]) || []).map((p) => [p.id, p])
+      ((partners as Profile[]) || []).map((p) => [p.id, mergeProfileWithMeta(p)])
     );
     const intentMap = new Map<string, Intent>(
       ((partnerIntents as Intent[]) || []).map((i) => [i.user_id, i])
@@ -1014,9 +1378,10 @@ export async function fetchUserSessions(userId: string): Promise<IntentMatch[]> 
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
     .map((m) => {
       const partnerId = m.user_a_id === userId ? m.user_b_id : m.user_a_id;
+      const partner = store.profiles.find((p) => p.id === partnerId);
       return {
         ...m,
-        partner: store.profiles.find((p) => p.id === partnerId),
+        partner: partner ? mergeProfileWithMeta(partner) : undefined,
         partner_intent:
           store.intents.find((i) => i.user_id === partnerId && i.status === 'active') ||
           null,
@@ -1151,7 +1516,7 @@ export async function closeChatSession(
 
     await supabaseInstance
       .from('profiles')
-      .update({ completed_connections: nextCount })
+      .update({ completed_connections: nextCount, updated_at: new Date().toISOString() })
       .eq('id', userId);
 
     return nextCount;
@@ -1421,17 +1786,23 @@ export async function fetchActiveIntentsWithProfiles(
       query = query.neq('user_id', excludeUserId);
     }
     const { data } = await query;
-    return (data as Intent[]) || [];
+    return ((data as Intent[]) || []).map((i) => ({
+      ...i,
+      profile: i.profile ? mergeProfileWithMeta(i.profile) : undefined,
+    }));
   }
 
   const store = loadLocalStore();
   return store.intents
     .filter((i) => i.status === 'active' && (!excludeUserId || i.user_id !== excludeUserId))
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
-    .map((i) => ({
-      ...i,
-      profile: store.profiles.find((p) => p.id === i.user_id),
-    }));
+    .map((i) => {
+      const p = store.profiles.find((prof) => prof.id === i.user_id);
+      return {
+        ...i,
+        profile: p ? mergeProfileWithMeta(p) : undefined,
+      };
+    });
 }
 
 export async function fetchCommunityProfiles(excludeUserId?: string): Promise<Profile[]> {
@@ -1447,11 +1818,12 @@ export async function fetchCommunityProfiles(excludeUserId?: string): Promise<Pr
       query = query.neq('id', excludeUserId);
     }
     const { data } = await query;
-    return (data as Profile[]) || [];
+    return ((data as Profile[]) || []).map((p) => mergeProfileWithMeta(p));
   }
 
   const store = loadLocalStore();
   return store.profiles
     .filter((p) => !excludeUserId || p.id !== excludeUserId)
-    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .map((p) => mergeProfileWithMeta(p));
 }

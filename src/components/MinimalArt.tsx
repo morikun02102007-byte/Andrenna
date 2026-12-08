@@ -14,10 +14,15 @@ export const MinimalArt: React.FC<MinimalArtProps> = ({ variant }) => {
         className="w-full h-auto block"
         aria-hidden="true"
       >
-        <rect width="320" height="200" rx="20" fill="#EFEFEF" />
-        <circle cx="160" cy="100" r="54" stroke="#111111" strokeWidth="1.5" />
-        <circle cx="160" cy="100" r="24" fill="#111111" />
-        <path d="M56 100H106M214 100H264" stroke="#111111" strokeWidth="1.2" strokeLinecap="round" />
+        <rect width="320" height="200" rx="20" className="fill-[#EFEFEF] dark:fill-[#1F1F1F]" />
+        <circle cx="160" cy="100" r="54" className="stroke-[#111111] dark:stroke-[#F5F5F5]" strokeWidth="1.5" />
+        <circle cx="160" cy="100" r="24" className="fill-[#111111] dark:fill-[#F5F5F5]" />
+        <path
+          d="M56 100H106M214 100H264"
+          className="stroke-[#111111] dark:stroke-[#F5F5F5]"
+          strokeWidth="1.2"
+          strokeLinecap="round"
+        />
       </svg>
     );
   }
@@ -30,7 +35,7 @@ export const MinimalArt: React.FC<MinimalArtProps> = ({ variant }) => {
         className="w-full h-auto block"
         aria-hidden="true"
       >
-        <rect width="320" height="240" rx="20" fill="#111111" />
+        <rect width="320" height="240" rx="20" className="fill-[#111111] dark:fill-[#1A1A1A]" />
         <path
           d="M84 180C84 120 130 74 190 74C214 74 236 81 252 94"
           stroke="#FFFFFF"
@@ -51,10 +56,18 @@ export const MinimalArt: React.FC<MinimalArtProps> = ({ variant }) => {
         className="w-full h-auto block"
         aria-hidden="true"
       >
-        <rect width="320" height="180" rx="20" fill="#F1F1F1" />
-        <rect x="64" y="42" width="84" height="96" rx="42" fill="#E2E2E2" />
-        <rect x="172" y="42" width="84" height="96" rx="42" stroke="#111111" strokeWidth="1.5" />
-        <circle cx="214" cy="90" r="6" fill="#111111" />
+        <rect width="320" height="180" rx="20" className="fill-[#F1F1F1] dark:fill-[#1F1F1F]" />
+        <rect x="64" y="42" width="84" height="96" rx="42" className="fill-[#E2E2E2] dark:fill-[#2B2B2B]" />
+        <rect
+          x="172"
+          y="42"
+          width="84"
+          height="96"
+          rx="42"
+          className="stroke-[#111111] dark:stroke-[#F5F5F5]"
+          strokeWidth="1.5"
+        />
+        <circle cx="214" cy="90" r="6" className="fill-[#111111] dark:fill-[#F5F5F5]" />
       </svg>
     );
   }
@@ -66,14 +79,14 @@ export const MinimalArt: React.FC<MinimalArtProps> = ({ variant }) => {
       className="w-full h-auto block"
       aria-hidden="true"
     >
-      <rect width="320" height="220" rx="20" fill="#EDEDED" />
+      <rect width="320" height="220" rx="20" className="fill-[#EDEDED] dark:fill-[#1F1F1F]" />
       <path
         d="M60 165C95 110 130 110 160 138C190 166 225 90 260 60"
-        stroke="#111111"
+        className="stroke-[#111111] dark:stroke-[#F5F5F5]"
         strokeWidth="1.6"
         strokeLinecap="round"
       />
-      <circle cx="260" cy="60" r="7" fill="#111111" />
+      <circle cx="260" cy="60" r="7" className="fill-[#111111] dark:fill-[#F5F5F5]" />
       <circle cx="60" cy="165" r="5" fill="#737373" />
     </svg>
   );
