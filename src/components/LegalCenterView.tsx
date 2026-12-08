@@ -119,7 +119,7 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
             className="inline-flex items-center gap-2 min-h-[40px] px-3 py-1.5 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-xs sm:text-sm font-medium text-[#111111] dark:text-[#F5F5F5] transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>{activeDoc ? 'Tất cả tài liệu Legal Center' : 'Quay lại'}</span>
+            <span>{activeDoc ? 'Tất cả tài liệu pháp lý' : 'Quay lại'}</span>
           </button>
 
           <div className="flex items-center gap-2">
@@ -132,7 +132,7 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
                   : 'bg-[#F4F4F4] text-neutral-600 hover:text-[#111111] dark:bg-[#1C1C1C] dark:text-neutral-300 dark:hover:text-[#F5F5F5]'
               }`}
             >
-              Legal Center
+              Trung tâm Pháp lý
             </button>
             <button
               type="button"
@@ -143,7 +143,7 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
                   : 'bg-[#F4F4F4] text-neutral-600 hover:text-[#111111] dark:bg-[#1C1C1C] dark:text-neutral-300 dark:hover:text-[#F5F5F5]'
               }`}
             >
-              About
+              Giới thiệu
             </button>
             <button
               type="button"
@@ -154,7 +154,7 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
                   : 'bg-[#F4F4F4] text-neutral-600 hover:text-[#111111] dark:bg-[#1C1C1C] dark:text-neutral-300 dark:hover:text-[#F5F5F5]'
               }`}
             >
-              Contact
+              Liên hệ
             </button>
             <ThemeSwitcher variant="icon" />
             {embeddedInModal && (
@@ -178,7 +178,7 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
           <div className="space-y-10">
             <div className="max-w-2xl space-y-3">
               <div className="text-xs font-medium text-neutral-400 dark:text-neutral-500">
-                ANDRENNA · Legal Center · Cập nhật {LEGAL_LAST_UPDATED} · Phiên bản 1.0.0
+                ANDRENNA · Trung tâm Pháp lý · Cập nhật {LEGAL_LAST_UPDATED} · Phiên bản 1.0.0
               </div>
               <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-[#111111] dark:text-[#F5F5F5]">
                 Trung tâm Pháp lý & Quyền riêng tư
@@ -220,14 +220,9 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
                     </span>
                     <ArrowUpRight className="w-4 h-4 text-neutral-400 group-hover:text-[#111111] dark:group-hover:text-[#F5F5F5] transition-colors" />
                   </div>
-                  <div className="space-y-1">
-                    <h2 className="font-display text-lg font-semibold text-[#111111] dark:text-[#F5F5F5]">
-                      {doc.title}
-                    </h2>
-                    <div className="text-xs text-neutral-400 dark:text-neutral-500">
-                      {doc.englishTitle}
-                    </div>
-                  </div>
+                  <h2 className="font-display text-lg font-semibold text-[#111111] dark:text-[#F5F5F5]">
+                    {doc.title}
+                  </h2>
                   <p className="text-xs sm:text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
                     {doc.summary}
                   </p>
@@ -274,8 +269,6 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
             <article className="lg:col-span-8 max-w-3xl space-y-8">
               <header className="space-y-3 pb-4">
                 <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-400 dark:text-neutral-500">
-                  <span>{activeDoc.englishTitle}</span>
-                  <span>·</span>
                   <span>Phiên bản {activeDoc.version}</span>
                   <span>·</span>
                   <span>Cập nhật {activeDoc.updatedAt}</span>
@@ -318,10 +311,10 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
           <div className="max-w-3xl space-y-10">
             <div className="space-y-3">
               <div className="text-xs font-medium text-neutral-400 dark:text-neutral-500">
-                ANDRENNA – Made in Vietnam 🇻🇳
+                ANDRENNA – Phát triển tại Việt Nam 🇻🇳
               </div>
               <h1 className="font-display text-3xl sm:text-5xl font-semibold tracking-tight leading-[1.08] text-[#111111] dark:text-[#F5F5F5]">
-                A social universe for people who share the same frequency.
+                Một không gian xã hội dành cho những người cùng tần số.
               </h1>
               <p className="text-base sm:text-lg text-neutral-600 dark:text-neutral-300 leading-relaxed">
                 ANDRENNA là sản phẩm công nghệ được thiết kế và phát triển tại Việt Nam, với mong muốn tạo ra một không gian mạng dịu nhẹ cho những người thấy mệt mỏi trước newsfeed ồn ào.
@@ -386,7 +379,7 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
             <div className="lg:col-span-5 space-y-6">
               <div className="space-y-3">
                 <div className="text-xs font-medium text-neutral-400 dark:text-neutral-500">
-                  Liên hệ ANDRENNA · Made in Vietnam 🇻🇳
+                  Liên hệ ANDRENNA · Phát triển tại Việt Nam 🇻🇳
                 </div>
                 <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-[#111111] dark:text-[#F5F5F5]">
                   Chúng tôi luôn lắng nghe bạn

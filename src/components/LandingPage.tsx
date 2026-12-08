@@ -13,14 +13,14 @@ interface LandingPageProps {
 const HIGHLIGHTS = [
   {
     index: '01',
-    title: 'Everyday Social',
+    title: 'Chia sẻ thường ngày',
     description:
       'Chia sẻ khoảnh khắc thường ngày qua Stories 12 giờ nhẹ nhàng. Không lượt thích, không đếm lượt xem, không áp lực thể hiện.',
     art: 0 as const,
   },
   {
     index: '02',
-    title: 'Discover People',
+    title: 'Khám phá mọi người',
     description:
       'Khám phá những con người cùng tần số trên bảng thẻ tự nhiên lấy cảm hứng từ Pinterest, đọc chậm và kết nối thật.',
     art: 2 as const,
@@ -34,7 +34,7 @@ const HIGHLIGHTS = [
   },
   {
     index: '04',
-    title: 'Communities',
+    title: 'Cộng đồng',
     description:
       'Những vòng tròn dịu nhẹ dành riêng cho người hướng nội, LGBTQ+, người khiếm thính / câm và những cú đêm thích bình yên.',
     art: 1 as const,
@@ -167,7 +167,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 05
               </div>
               <h3 className="font-display text-2xl font-semibold">
-                AI Assistant & Intent Connections
+                AI Assistant & Kết nối Intent
               </h3>
               <p className="text-sm sm:text-base text-neutral-300 dark:text-neutral-600 leading-relaxed">
                 Không cần điền hồ sơ phô trương. Chỉ cần viết ra cảm xúc hiện tại bằng tiếng Việt hoặc tiếng Anh, AI Assistant sẽ lắng nghe và kết nối bạn với những người đang cùng tần số.

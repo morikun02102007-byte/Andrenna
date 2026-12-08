@@ -23,9 +23,6 @@ interface ProfileContentProps {
   profile: Profile;
   activeIntent: Intent | null;
   onUpdateProfile: (updates: ProfileUpdateInput) => Promise<void>;
-  onSeedDemo: () => Promise<void>;
-  seeding: boolean;
-  seedFeedback: string | null;
   onSignOut: () => Promise<void>;
   onReplayOnboarding: () => void;
   onOpenInfo: (route: InfoRoute) => void;
@@ -65,9 +62,6 @@ const ProfileCore: React.FC<ProfileContentProps> = ({
   profile,
   activeIntent,
   onUpdateProfile,
-  onSeedDemo,
-  seeding,
-  seedFeedback,
   onSignOut,
   onReplayOnboarding,
   onOpenInfo,
@@ -418,7 +412,7 @@ const ProfileCore: React.FC<ProfileContentProps> = ({
               onClick={() => onOpenInfo('hub')}
               className="px-3 py-1.5 rounded-full bg-white hover:bg-neutral-100 dark:bg-[#222222] dark:hover:bg-[#2A2A2A] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] transition-colors cursor-pointer"
             >
-              Legal Center
+              Trung tâm Pháp lý
             </button>
             <button
               type="button"
@@ -432,14 +426,14 @@ const ProfileCore: React.FC<ProfileContentProps> = ({
               onClick={() => onOpenInfo('about')}
               className="px-3 py-1.5 rounded-full bg-white hover:bg-neutral-100 dark:bg-[#222222] dark:hover:bg-[#2A2A2A] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] transition-colors cursor-pointer"
             >
-              About
+              Giới thiệu
             </button>
             <button
               type="button"
               onClick={() => onOpenInfo('contact')}
               className="px-3 py-1.5 rounded-full bg-white hover:bg-neutral-100 dark:bg-[#222222] dark:hover:bg-[#2A2A2A] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] transition-colors cursor-pointer"
             >
-              Contact
+              Liên hệ
             </button>
           </div>
         </div>
@@ -456,21 +450,7 @@ const ProfileCore: React.FC<ProfileContentProps> = ({
           <span>Xem lại hướng dẫn sử dụng</span>
         </button>
 
-        <button
-          type="button"
-          onClick={onSeedDemo}
-          disabled={seeding}
-          className="w-full min-h-[46px] px-5 py-2.5 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-sm font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
-        >
-          <Users className="w-4 h-4" />
-          <span>{seeding ? 'Đang tạo...' : 'Tạo 6 thành viên mẫu'}</span>
-        </button>
 
-        {seedFeedback && (
-          <p className="text-xs text-neutral-500 dark:text-neutral-400 text-center">
-            {seedFeedback}
-          </p>
-        )}
 
         <button
           type="button"

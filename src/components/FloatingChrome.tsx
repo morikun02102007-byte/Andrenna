@@ -36,8 +36,6 @@ interface FloatingChromeProps {
   signals: Signal[];
   sessions: IntentMatch[];
   onOpenSession: (matchId: string) => void;
-  onSeedDemo: () => Promise<void>;
-  seeding: boolean;
   onSignOut: () => Promise<void>;
   onOpenProfileDrawer: () => void;
 }
@@ -50,7 +48,7 @@ const NAV_ITEMS: Array<{
   { id: 'discover', label: 'Khám phá & Stories', icon: LayoutGrid },
   { id: 'assistant', label: 'AI Assistant', icon: Feather },
   { id: 'intents', label: 'Kết nối Intent', icon: Waypoints },
-  { id: 'community', label: 'Community & Role-play', icon: Users },
+  { id: 'community', label: 'Cộng đồng & Role-play', icon: Users },
   { id: 'messages', label: 'Tin nhắn', icon: MessageCircle },
 ];
 
@@ -102,8 +100,6 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
   signals,
   sessions,
   onOpenSession,
-  onSeedDemo,
-  seeding,
   onSignOut,
   onOpenProfileDrawer,
 }) => {
@@ -201,7 +197,7 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
                     Hoạt động gần đây
                   </span>
                   <span className="text-xs text-neutral-400 dark:text-neutral-500 tabular-nums">
-                    {sessions.length} chat · {signals.length} story
+                    {sessions.length} đoạn chat · {signals.length} Story
                   </span>
                 </div>
 
@@ -225,7 +221,7 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
                           Nhắn 1-1 với {s.partner?.display_name || 'Thành viên'}
                         </div>
                         <div className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
-                          @{s.partner?.handle || 'member'} · {s.match_score}% phù hợp
+                          @{s.partner?.handle || 'thanhvien'} · {s.match_score}% phù hợp
                         </div>
                       </button>
                     ))}
@@ -297,18 +293,6 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
                   <span>Hồ sơ & Tùy chỉnh</span>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await onSeedDemo();
-                    setProfileMenuOpen(false);
-                  }}
-                  disabled={seeding}
-                  className="w-full text-left rounded-2xl px-3 py-2.5 text-sm text-[#111111] dark:text-[#F5F5F5] hover:bg-white dark:hover:bg-[#222222] flex items-center gap-2.5 transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  <Users className="w-4 h-4 text-neutral-500 dark:text-neutral-400" />
-                  <span>{seeding ? 'Đang tạo...' : 'Tạo 6 thành viên mẫu'}</span>
-                </button>
 
                 <button
                   type="button"

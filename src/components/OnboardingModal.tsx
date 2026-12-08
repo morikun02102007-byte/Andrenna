@@ -18,9 +18,9 @@ const ONBOARDING_STEPS = [
   },
   {
     step: '02',
-    title: 'Stories 12h, Explore & Community',
+    title: 'Stories 12h, Khám phá & Cộng đồng',
     description:
-      'Chia sẻ một Story ngắn tồn tại trong 12 giờ rồi biến mất dịu dàng, lướt bảng thẻ tự nhiên như Pinterest và tham gia các vòng tròn Community an toàn.',
+      'Chia sẻ một Story ngắn tồn tại trong 12 giờ rồi biến mất dịu dàng, lướt bảng thẻ tự nhiên như Pinterest và tham gia các vòng tròn Cộng đồng an toàn.',
     icon: Users,
     art: 2 as const,
   },

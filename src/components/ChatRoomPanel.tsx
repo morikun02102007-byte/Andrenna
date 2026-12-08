@@ -173,7 +173,7 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
                     : 'text-neutral-500 dark:text-neutral-400'
                 }`}
               >
-                @{session.partner?.handle || 'member'}
+                @{session.partner?.handle || 'thanhvien'}
               </div>
             </button>
           );
@@ -203,7 +203,7 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
                   {resolvedActive.partner?.display_name || 'Thành viên'}
                 </div>
                 <div className="text-xs text-neutral-400 dark:text-neutral-500 truncate">
-                  @{resolvedActive.partner?.handle || 'member'}
+                  @{resolvedActive.partner?.handle || 'thanhvien'}
                   {resolvedActive.partner?.comfort_tags?.length
                     ? ` · ${resolvedActive.partner.comfort_tags.slice(0, 2).join(' · ')}`
                     : ''}

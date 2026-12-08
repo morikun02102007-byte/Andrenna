@@ -21,8 +21,6 @@ interface DiscoverViewProps {
     initialMessage?: string
   ) => Promise<void>;
   onOpenAssistant: () => void;
-  onSeedDemo: () => Promise<void>;
-  seeding: boolean;
 }
 
 type FilterKey =
@@ -48,8 +46,6 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
   onSignalCreated,
   onStartChatWithMember,
   onOpenAssistant,
-  onSeedDemo,
-  seeding,
 }) => {
   const [filter, setFilter] = useState<FilterKey>('all');
   const [composeOpen, setComposeOpen] = useState(false);
@@ -121,7 +117,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
       kind: 'signal' as const,
       userId: s.user_id,
       displayName: s.profile?.display_name || 'Thành viên',
-      handle: s.profile?.handle || 'member',
+      handle: s.profile?.handle || 'thanhvien',
       symbol: s.symbol || '✦',
       title: undefined,
       body: s.caption,
@@ -136,7 +132,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
       kind: 'intent' as const,
       userId: i.user_id,
       displayName: i.profile?.display_name || 'Thành viên',
-      handle: i.profile?.handle || 'member',
+      handle: i.profile?.handle || 'thanhvien',
       symbol: undefined,
       title: i.inferred_topic || 'Kết nối nhẹ nhàng',
       body: i.implicit_need || i.raw_input,
@@ -214,7 +210,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                     kind: 'signal',
                     userId: sig.user_id,
                     displayName: name,
-                    handle: sig.profile?.handle || 'member',
+                    handle: sig.profile?.handle || 'thanhvien',
                     symbol: sig.symbol || '✦',
                     body: sig.caption,
                     tags: sig.profile?.comfort_tags || [],
@@ -265,7 +261,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
             Không gian yên tĩnh đang chờ tín hiệu đầu tiên
           </h2>
           <p className="text-sm text-neutral-500 dark:text-neutral-400 leading-relaxed">
-            Đăng một Story 12 giờ, trò chuyện với AI Assistant để tìm người cùng tần số, hoặc tạo 6 thành viên mẫu để khám phá bảng thẻ ngay.
+            Đăng một Story 12 giờ hoặc trò chuyện với AI Assistant để tìm người cùng tần số.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
             <button
@@ -274,15 +270,6 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
               className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-sm font-medium cursor-pointer"
             >
               Đăng Story đầu tiên
-            </button>
-            <button
-              type="button"
-              onClick={onSeedDemo}
-              disabled={seeding}
-              className="min-h-[44px] px-5 py-2.5 rounded-full bg-white dark:bg-[#222222] text-[#111111] dark:text-[#F5F5F5] text-sm font-medium inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
-            >
-              <Users className="w-4 h-4" />
-              <span>{seeding ? 'Đang tạo...' : 'Tạo 6 thành viên mẫu'}</span>
             </button>
           </div>
         </div>

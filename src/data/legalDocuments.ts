@@ -43,7 +43,7 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
       {
         heading: '1. Giới thiệu và phạm vi áp dụng',
         body: [
-          'ANDRENNA là mạng xã hội tối giản, ưu tiên giao tiếp bằng văn bản được phát triển tại Việt Nam, bao gồm các tính năng: Stories 12 giờ, Khám phá (Discover), Community, Role-play bằng văn bản, Kết nối Intent, Nhắn tin 1-1 và AI Assistant.',
+          'ANDRENNA là mạng xã hội tối giản, ưu tiên giao tiếp bằng văn bản được phát triển tại Việt Nam, bao gồm các tính năng: Stories 12 giờ, Khám phá, Cộng đồng, Role-play bằng văn bản, Kết nối Intent, Nhắn tin 1-1 và AI Assistant.',
           'Bằng việc tạo tài khoản hoặc sử dụng ANDRENNA, bạn xác nhận đã đọc, hiểu và đồng ý tuân thủ Điều khoản sử dụng này cùng Chính sách quyền riêng tư của chúng tôi.',
         ],
       },
@@ -85,14 +85,14 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
         heading: '1. Dữ liệu cá nhân chúng tôi thu thập',
         body: [
           'Thông tin tài khoản: Họ, Tên, địa chỉ email, mật khẩu (được băm và bảo vệ bởi hệ thống xác thực), ngày sinh và giới tính (bao gồm lựa chọn "Không muốn tiết lộ").',
-          'Thông tin hồ sơ & tương tác: Tên hiển thị, @handle, giới thiệu bản thân, ảnh đại diện (Avatar), ảnh bìa (Cover Photo), nhãn thoải mái (Comfort Tags), Stories 12 giờ, nội dung Intent, tin nhắn 1-1 trong các phiên kết nối và lịch sử chấp thuận điều khoản (phiên bản và thời điểm đồng ý).',
+          'Thông tin hồ sơ & tương tác: Tên hiển thị, @handle, giới thiệu bản thân, ảnh đại diện (Avatar), ảnh bìa, nhãn thoải mái, Stories 12 giờ, nội dung Intent, tin nhắn 1-1 trong các phiên kết nối và lịch sử chấp thuận điều khoản (phiên bản và thời điểm đồng ý).',
           'ANDRENNA không thu thập dữ liệu sinh trắc học, không yêu cầu ghi âm giọng nói hay gọi video.',
         ],
       },
       {
         heading: '2. Mục đích và cơ sở xử lý dữ liệu',
         body: [
-          'Chúng tôi xử lý dữ liệu trên cơ sở sự đồng ý tự nguyện của bạn để: (a) xác thực tài khoản và hiển thị hồ sơ; (b) vận hành Stories 12 giờ, Community và trò chuyện 1-1 thời gian thực; (c) phân tích Intent khi bạn chủ động nhắn với AI Assistant nhằm gợi ý kết nối cùng tần số; và (d) lưu bằng chứng chấp thuận pháp lý.',
+          'Chúng tôi xử lý dữ liệu trên cơ sở sự đồng ý tự nguyện của bạn để: (a) xác thực tài khoản và hiển thị hồ sơ; (b) vận hành Stories 12 giờ, Cộng đồng và trò chuyện 1-1 thời gian thực; (c) phân tích Intent khi bạn chủ động nhắn với AI Assistant nhằm gợi ý kết nối cùng tần số; và (d) lưu bằng chứng chấp thuận pháp lý.',
           'ANDRENNA không bán dữ liệu cá nhân của bạn cho bên thứ ba và không sử dụng thuật toán quảng cáo theo dõi chéo.',
         ],
       },
@@ -119,13 +119,13 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
     version: '1.0.0',
     updatedAt: LEGAL_LAST_UPDATED,
     summary:
-      'Thông tin về việc sử dụng bộ nhớ trình duyệt thiết yếu (Session/localStorage) trên ANDRENNA.',
+      'Thông tin về việc sử dụng bộ nhớ trình duyệt thiết yếu (phiên đăng nhập / bộ nhớ cục bộ) trên ANDRENNA.',
     sections: [
       {
         heading: '1. Cách ANDRENNA sử dụng lưu trữ trình duyệt',
         body: [
           'ANDRENNA không sử dụng cookie quảng cáo hay cookie theo dõi hành vi từ bên thứ ba.',
-          'Chúng tôi chỉ sử dụng bộ nhớ cục bộ (localStorage / session tokens) của hệ thống xác thực Supabase và trình duyệt để duy trì trạng thái đăng nhập của bạn, lưu tùy chọn hồ sơ mở rộng (avatar, ảnh bìa, trạng thái hướng dẫn lần đầu) và ghi nhận lịch sử chấp thuận điều khoản.',
+          'Chúng tôi chỉ sử dụng bộ nhớ cục bộ (localStorage / token phiên đăng nhập) của hệ thống xác thực và trình duyệt để duy trì trạng thái đăng nhập của bạn, lưu tùy chọn hồ sơ mở rộng (avatar, ảnh bìa, trạng thái hướng dẫn lần đầu) và ghi nhận lịch sử chấp thuận điều khoản.',
         ],
       },
       {
@@ -174,7 +174,7 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
     version: '1.0.0',
     updatedAt: LEGAL_LAST_UPDATED,
     summary:
-      'Quy định đối với nội dung do người dùng tạo trên Stories 12h, Intent, Role-play, Community và tin nhắn.',
+      'Quy định đối với nội dung do người dùng tạo trên Stories 12h, Intent, Role-play, Cộng đồng và tin nhắn.',
     sections: [
       {
         heading: '1. Nội dung được khuyến khích',
@@ -241,7 +241,7 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
       {
         heading: '2. Quy trình xem xét và phản hồi',
         body: [
-          'Sau khi tiếp nhận thông báo hợp lệ, ANDRENNA sẽ rà soát, tạm gỡ hoặc vô hiệu hóa quyền truy cập đối với nội dung bị khiếu nại trong thời gian hợp lý và thông báo cho các bên liên quan để phản hồi (counter-notice) nếu có.',
+          'Sau khi tiếp nhận thông báo hợp lệ, ANDRENNA sẽ rà soát, tạm gỡ hoặc vô hiệu hóa quyền truy cập đối với nội dung bị khiếu nại trong thời gian hợp lý và thông báo cho các bên liên quan để phản hồi khiếu nại nếu có.',
         ],
         needsLegalReview: true,
       },
@@ -310,7 +310,7 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
         heading: '1. Cách AI hoạt động trong ANDRENNA',
         body: [
           'ANDRENNA sử dụng mô hình ngôn ngữ Google Gemini thông qua cổng máy chủ riêng (/api/assistant) cho ba mục đích: (a) trò chuyện đồng hành nhẹ nhàng trong AI Assistant; (b) tóm tắt nhu cầu kết nối (Intent) để ghép cặp những thành viên cùng tần số; và (c) đóng vai bạn tập giao tiếp trong mục Role-play.',
-          'Các tin nhắn trò chuyện riêng tư 1-1 giữa hai người dùng thực trong mục Tin nhắn (Messages) không được gửi tới AI.',
+          'Các tin nhắn trò chuyện riêng tư 1-1 giữa hai người dùng thực trong mục Tin nhắn không được gửi tới AI.',
         ],
       },
       {

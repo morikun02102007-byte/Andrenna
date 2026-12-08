@@ -114,7 +114,7 @@ function buildSmartFallback(
           pace: 'gentle',
           seeking,
           offering,
-          comfort_tags: comfortTags.length > 0 ? comfortTags : ['Text-First', 'Safe Space'],
+          comfort_tags: comfortTags.length > 0 ? comfortTags : ['Ưu tiên nhắn tin', 'Không gian an toàn'],
           implicit_need: implicitNeed,
           icebreaker,
         }
@@ -126,11 +126,11 @@ async function generateAssistantReply(body: AssistantRequestBody): Promise<Assis
   const message = (body.message || '').trim();
   const history = Array.isArray(body.history) ? body.history.slice(-8) : [];
   const profileTags = Array.isArray(body.profile?.comfort_tags) ? body.profile!.comfort_tags : [];
-  const displayName = body.profile?.display_name || 'friend';
+  const displayName = body.profile?.display_name || 'bạn';
   const forceMatch = Boolean(body.forceMatch);
 
   const effectiveMessage =
-    message || (forceMatch ? 'Please help me find a calm, kindred 1-on-1 connection based on my comfort tags.' : 'Hello');
+    message || (forceMatch ? 'Giúp mình tìm một kết nối 1-1 nhẹ nhàng, cùng tần số dựa trên nhãn thoải mái của mình.' : 'Xin chào');
 
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
@@ -222,6 +222,7 @@ Member context: Display name "${displayName}", comfort tags: [${profileTags.join
       const paceValue: 'gentle' | 'slow' | 'open' =
         parsed.intent?.pace === 'slow' || parsed.intent?.pace === 'open' ? parsed.intent.pace : 'gentle';
 
+      const isVi = isVietnameseText(effectiveMessage);
       return {
         reply:
           parsed.reply ||
@@ -231,22 +232,32 @@ Member context: Display name "${displayName}", comfort tags: [${profileTags.join
           ? {
               inferred_topic:
                 parsed.intent?.inferred_topic ||
-                (isVietnameseText(effectiveMessage) ? 'Kết nối 1-1 nhẹ nhàng' : 'Calm 1-on-1 connection'),
+                (isVi ? 'Kết nối 1-1 nhẹ nhàng' : 'Calm 1-on-1 connection'),
               pace: paceValue,
-              seeking: Array.isArray(parsed.intent?.seeking) ? parsed.intent!.seeking.slice(0, 4) : ['gentle listening'],
-              offering: Array.isArray(parsed.intent?.offering) ? parsed.intent!.offering.slice(0, 4) : ['calm presence'],
+              seeking: Array.isArray(parsed.intent?.seeking)
+                ? parsed.intent!.seeking.slice(0, 4)
+                : isVi
+                  ? ['lắng nghe dịu dàng']
+                  : ['gentle listening'],
+              offering: Array.isArray(parsed.intent?.offering)
+                ? parsed.intent!.offering.slice(0, 4)
+                : isVi
+                  ? ['sự hiện diện bình tĩnh']
+                  : ['calm presence'],
               comfort_tags:
                 Array.isArray(parsed.intent?.comfort_tags) && parsed.intent!.comfort_tags.length > 0
                   ? parsed.intent!.comfort_tags.slice(0, 4)
                   : profileTags.length > 0
                     ? profileTags
-                    : ['Text-First', 'Safe Space'],
+                    : ['Ưu tiên nhắn tin', 'Không gian an toàn'],
               implicit_need:
                 parsed.intent?.implicit_need ||
-                'Seeking an unhurried, judgment-free text conversation.',
+                (isVi
+                  ? 'Tìm kiếm một cuộc trò chuyện qua chữ nhẹ nhàng, không phán xét.'
+                  : 'Seeking an unhurried, judgment-free text conversation.'),
               icebreaker:
                 parsed.intent?.icebreaker ||
-                (isVietnameseText(effectiveMessage)
+                (isVi
                   ? 'Chào bạn, cảm ơn vì đã mở lòng kết nối. Hôm nay của bạn thế nào?'
                   : 'Hi there, thank you for connecting. How has your day been feeling?'),
             }

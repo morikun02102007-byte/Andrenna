@@ -8,8 +8,6 @@ interface CompanionPanelProps {
   loadingReply: boolean;
   onSendMessage: (text: string, forceMatch?: boolean) => Promise<void>;
   onStartChat: (candidate: MatchCandidate) => Promise<void>;
-  onSeedDemo: () => Promise<void>;
-  seeding: boolean;
 }
 
 export const CompanionPanel: React.FC<CompanionPanelProps> = ({
@@ -18,8 +16,6 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
   loadingReply,
   onSendMessage,
   onStartChat,
-  onSeedDemo,
-  seeding,
 }) => {
   const [input, setInput] = useState('');
   const [startingId, setStartingId] = useState<string | null>(null);
@@ -134,17 +130,8 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
             {msg.matches && msg.matches.length === 0 && msg.inferred_topic && (
               <div className="rounded-3xl bg-[#F6F6F6] dark:bg-[#161616] p-5 space-y-3">
                 <p className="text-sm text-neutral-600 dark:text-neutral-300">
-                  Hiện chưa có thành viên nào khác mở Intent. Bạn có thể tạo 6 thành viên mẫu để thử tính năng gợi ý cùng tần số ngay.
+                  Hiện chưa có thành viên nào khác mở Intent cùng lúc. Bạn có thể mời bạn bè cùng tham gia hoặc thử lại sau nhé.
                 </p>
-                <button
-                  type="button"
-                  onClick={onSeedDemo}
-                  disabled={seeding}
-                  className="min-h-[42px] px-4 py-2 rounded-full bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-xs font-medium inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
-                >
-                  <Users className="w-3.5 h-3.5" />
-                  <span>{seeding ? 'Đang tạo...' : 'Tạo 6 thành viên mẫu'}</span>
-                </button>
               </div>
             )}
           </div>
@@ -164,7 +151,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
       <div className="pt-4 shrink-0 space-y-3 bg-white dark:bg-[#0B0B0B]">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs text-neutral-400 dark:text-neutral-500 truncate">
-            {currentUser.display_name} · Tiếng Việt hoặc English
+            {currentUser.display_name} · Tiếng Việt hoặc tiếng Anh
           </span>
           <button
             type="button"

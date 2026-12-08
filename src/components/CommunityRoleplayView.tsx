@@ -8,8 +8,6 @@ interface CommunityRoleplayViewProps {
   communityProfiles: Profile[];
   searchQuery: string;
   onStartChatWithMember: (partnerId: string, reason: string) => Promise<void>;
-  onSeedDemo: () => Promise<void>;
-  seeding: boolean;
 }
 
 const COMMUNITY_CIRCLES = [
@@ -68,8 +66,6 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
   communityProfiles,
   searchQuery,
   onStartChatWithMember,
-  onSeedDemo,
-  seeding,
 }) => {
   const [subMode, setSubMode] = useState<'community' | 'roleplay'>('community');
   const [selectedCircleTag, setSelectedCircleTag] = useState<string | null>(null);
@@ -183,7 +179,7 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
                 : 'text-neutral-400 dark:text-neutral-500 hover:text-[#111111] dark:hover:text-[#F5F5F5]'
             }`}
           >
-            Community
+            Cộng đồng
           </button>
           <button
             type="button"
@@ -255,17 +251,8 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
                 Chưa có thành viên nào trong vòng tròn này
               </div>
               <p className="text-sm text-neutral-500 dark:text-neutral-400">
-                Tạo 6 thành viên mẫu để xem các hồ sơ cộng đồng đa dạng và bắt đầu nhắn tin.
+                Hãy chờ thêm thành viên gia nhập hoặc mời bạn bè cùng tham gia nhé.
               </p>
-              <button
-                type="button"
-                onClick={onSeedDemo}
-                disabled={seeding}
-                className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-sm font-medium inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
-              >
-                <Users className="w-4 h-4" />
-                <span>{seeding ? 'Đang tạo...' : 'Tạo 6 thành viên mẫu'}</span>
-              </button>
             </div>
           ) : (
             <div className="columns-1 sm:columns-2 lg:columns-3 gap-5">
@@ -305,7 +292,7 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
                       try {
                         await onStartChatWithMember(
                           member.id,
-                          'Kết nối từ vòng tròn Community.'
+                          'Kết nối từ vòng tròn Cộng đồng.'
                         );
                       } finally {
                         setStartingId(null);

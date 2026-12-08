@@ -29,7 +29,6 @@ import {
   needsLegalReconsent,
   recordLegalReconsent,
   saveActiveIntent,
-  seedSixDemoMembers,
   signOutLocalFallback,
   startOrOpenChatSession,
   syncClerkUserProfile,
@@ -92,9 +91,6 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
 
   const [companionMessages, setCompanionMessages] = useState<CompanionMessage[]>([]);
   const [loadingReply, setLoadingReply] = useState(false);
-
-  const [seeding, setSeeding] = useState(false);
-  const [seedFeedback, setSeedFeedback] = useState<string | null>(null);
 
   const initializedForIdRef = useRef<string | null>(null);
 
@@ -175,26 +171,10 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     setSessions([]);
     setActiveSessionId(null);
     setCompanionMessages([]);
-    setSeedFeedback(null);
     setMobileDrawerOpen(false);
   };
 
-  const handleSeedDemo = async () => {
-    if (!profile || seeding) return;
-    setSeeding(true);
-    setSeedFeedback(null);
-    try {
-      const res = await seedSixDemoMembers();
-      if (res.error) {
-        setSeedFeedback(`Không thể tạo thành viên mẫu: ${res.error}`);
-      } else {
-        await loadWorkspaceData(profile);
-        setSeedFeedback('Đã thêm 6 thành viên mẫu vào Stories, Khám phá và Intent.');
-      }
-    } finally {
-      setSeeding(false);
-    }
-  };
+
 
   const handleSendCompanion = async (text: string, forceMatch = false) => {
     if (!profile) return;
@@ -402,8 +382,6 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
           setActiveSessionId(matchId);
           setActiveSection('messages');
         }}
-        onSeedDemo={handleSeedDemo}
-        seeding={seeding}
         onSignOut={handleSignOut}
         onOpenProfileDrawer={() => setMobileDrawerOpen(true)}
       />
@@ -414,9 +392,6 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
         profile={profile}
         activeIntent={activeIntent}
         onUpdateProfile={handleUpdateProfile}
-        onSeedDemo={handleSeedDemo}
-        seeding={seeding}
-        seedFeedback={seedFeedback}
         onSignOut={handleSignOut}
         onReplayOnboarding={() => {
           setMobileDrawerOpen(false);
@@ -469,8 +444,6 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
             onSignalCreated={(sig) => setSignals((prev) => [sig, ...prev])}
             onStartChatWithMember={handleStartChatWithMember}
             onOpenAssistant={() => setActiveSection('assistant')}
-            onSeedDemo={handleSeedDemo}
-            seeding={seeding}
           />
         )}
 
@@ -481,8 +454,6 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
             loadingReply={loadingReply}
             onSendMessage={handleSendCompanion}
             onStartChat={handleStartChatFromCandidate}
-            onSeedDemo={handleSeedDemo}
-            seeding={seeding}
           />
         )}
 
@@ -493,8 +464,6 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
             searchQuery={searchQuery}
             onStartChat={handleStartChatFromCandidate}
             onOpenAssistant={() => setActiveSection('assistant')}
-            onSeedDemo={handleSeedDemo}
-            seeding={seeding}
           />
         )}
 
@@ -504,8 +473,6 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
             communityProfiles={communityProfiles}
             searchQuery={searchQuery}
             onStartChatWithMember={handleStartChatWithMember}
-            onSeedDemo={handleSeedDemo}
-            seeding={seeding}
           />
         )}
 
@@ -524,9 +491,6 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
             profile={profile}
             activeIntent={activeIntent}
             onUpdateProfile={handleUpdateProfile}
-            onSeedDemo={handleSeedDemo}
-            seeding={seeding}
-            seedFeedback={seedFeedback}
             onSignOut={handleSignOut}
             onReplayOnboarding={() => setShowOnboarding(true)}
             onOpenInfo={setInfoRoute}

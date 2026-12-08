@@ -1128,7 +1128,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                       htmlFor="last-name"
                       className="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1.5"
                     >
-                      Họ (Last Name)
+                      Họ
                     </label>
                     <input
                       id="last-name"
@@ -1145,7 +1145,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                       htmlFor="first-name"
                       className="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1.5"
                     >
-                      Tên (First Name)
+                      Tên
                     </label>
                     <input
                       id="first-name"
@@ -1548,7 +1548,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
-                      Ảnh bìa (Cover Photo)
+                      Ảnh bìa
                     </span>
                     <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[#111111] dark:text-[#F5F5F5] underline underline-offset-4 cursor-pointer">
                       <ImageIcon className="w-3.5 h-3.5" />

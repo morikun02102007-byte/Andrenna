@@ -9,8 +9,6 @@ interface IntentConnectionsViewProps {
   searchQuery: string;
   onStartChat: (candidate: MatchCandidate) => Promise<void>;
   onOpenAssistant: () => void;
-  onSeedDemo: () => Promise<void>;
-  seeding: boolean;
 }
 
 export const IntentConnectionsView: React.FC<IntentConnectionsViewProps> = ({
@@ -19,8 +17,6 @@ export const IntentConnectionsView: React.FC<IntentConnectionsViewProps> = ({
   searchQuery,
   onStartChat,
   onOpenAssistant,
-  onSeedDemo,
-  seeding,
 }) => {
   const [matches, setMatches] = useState<MatchCandidate[]>([]);
   const [loading, setLoading] = useState(true);
@@ -104,17 +100,8 @@ export const IntentConnectionsView: React.FC<IntentConnectionsViewProps> = ({
             Chưa có kết nối Intent nào
           </div>
           <p className="text-sm text-neutral-500 dark:text-neutral-400">
-            Tạo 6 thành viên mẫu để xem cách AI Intent Graph gợi ý những người phù hợp với bạn.
+            Hãy trò chuyện với AI Assistant để thiết lập Intent và tìm những người cùng tần số nhé.
           </p>
-          <button
-            type="button"
-            onClick={onSeedDemo}
-            disabled={seeding}
-            className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-sm font-medium inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
-          >
-            <Users className="w-4 h-4" />
-            <span>{seeding ? 'Đang tạo...' : 'Tạo 6 thành viên mẫu'}</span>
-          </button>
         </div>
       ) : (
         <div className="columns-1 sm:columns-2 lg:columns-3 gap-5">
