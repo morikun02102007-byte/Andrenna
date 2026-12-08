@@ -512,14 +512,14 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
   const renderModelDropdown = (placement: 'up' | 'down') => (
     <div
       role="listbox"
-      aria-label="Chọn model Groq"
+      aria-label="Chọn chế độ Dify AI"
       className={`absolute ${
         placement === 'up' ? 'left-0 bottom-full mb-2' : 'right-0 top-full mt-2'
       } w-80 max-w-[90vw] rounded-2xl bg-white dark:bg-[#191919] border border-black/10 dark:border-white/10 shadow-2xl p-2 space-y-2 z-50`}
     >
       <div className="px-2 pt-1 pb-0.5 flex items-center justify-between">
         <span className="text-[11px] font-semibold text-neutral-400 dark:text-neutral-500 uppercase tracking-wider">
-          Groq Models ({allAvailableModels.length})
+          Dify Intelligence Modes ({allAvailableModels.length})
         </span>
         {userGroqKey && (
           <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
@@ -639,7 +639,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
         )}
       </div>
 
-      {/* Groq API Key Section */}
+      {/* Dify API Key Section */}
       <div className="pt-1.5 border-t border-black/[0.06] dark:border-white/[0.08]">
         <div className="flex items-center justify-between px-2 py-1 text-xs">
           <button
@@ -648,7 +648,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
             className="inline-flex items-center gap-1.5 font-medium text-neutral-700 dark:text-neutral-300 hover:text-[#111111] dark:hover:text-[#F5F5F5] cursor-pointer"
           >
             <Key className="w-3.5 h-3.5 text-neutral-500" />
-            <span>Cài đặt Groq API Key</span>
+            <span>Cài đặt Dify API Key</span>
             {userGroqKey && (
               <span className="w-2 h-2 rounded-full bg-emerald-500" title="Đang dùng Key cá nhân" />
             )}
@@ -670,7 +670,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                   ✓ Đang kết nối bằng Key cá nhân ({userGroqKey.slice(0, 6)}...{userGroqKey.slice(-4)})
                 </span>
               ) : (
-                'Nhập Groq API Key (gsk_...) của bạn để AI phản hồi tự nhiên và suy luận sâu không giới hạn.'
+                'Nhập Dify API Key của bạn để kết nối với Dify.ai Workflow & Chat Messages API.'
               )}
             </p>
 

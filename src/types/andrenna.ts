@@ -239,42 +239,23 @@ export interface GroqModelOption {
 
 export const GROQ_MODEL_OPTIONS: GroqModelOption[] = [
   {
-    id: 'llama-3.3-70b-versatile',
-    label: 'Llama 3.3 70B',
-    shortLabel: 'Llama 3.3 70B',
-    description: 'Mặc định · Cân bằng, thấu cảm & hiểu ý định sâu',
+    id: 'companion',
+    label: 'Andrenna Đồng Hành',
+    shortLabel: 'Đồng Hành',
+    description: 'Mặc định · Lắng nghe nhẹ nhàng, thấu cảm & kết nối đời sống',
   },
   {
-    id: 'llama-3.1-8b-instant',
-    label: 'Llama 3.1 8B',
-    shortLabel: 'Llama 3.1 8B',
-    description: 'Phản hồi siêu nhanh cho trò chuyện nhẹ nhàng',
-  },
-  {
-    id: 'deepseek-r1-distill-llama-70b',
-    label: 'DeepSeek R1 Distill 70B',
-    shortLabel: 'DeepSeek R1 70B',
-    description: 'Chuyên suy luận sâu & phân tích đa chiều',
+    id: 'deep_reasoning',
+    label: 'Andrenna Suy Luận Sâu',
+    shortLabel: 'Suy Luận Sâu',
+    description: 'Phân tích đa chiều tâm lý, hoàn cảnh & ý định phức tạp',
     isReasoningNative: true,
   },
   {
-    id: 'qwen-2.5-32b',
-    label: 'Qwen 2.5 32B',
-    shortLabel: 'Qwen 2.5 32B',
-    description: 'Ngôn ngữ tự nhiên, sáng tạo & tinh tế',
-  },
-  {
-    id: 'qwen-qwq-32b',
-    label: 'Qwen QwQ 32B',
-    shortLabel: 'Qwen QwQ 32B',
-    description: 'Chuyên suy luận logic & phân tích sâu',
-    isReasoningNative: true,
-  },
-  {
-    id: 'mistral-saba-24b',
-    label: 'Mistral Saba 24B',
-    shortLabel: 'Mistral Saba',
-    description: 'Mượt mà, nhanh nhạy và tối ưu hội thoại',
+    id: 'intent_iseo',
+    label: 'Andrenna Intent & ISEO',
+    shortLabel: 'Intent & ISEO',
+    description: 'Tìm kiếm theo ý định & tối ưu hồ sơ ISEO cho cá nhân, nhà sáng tạo, thương hiệu',
   },
 ];
 

@@ -101,7 +101,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   const [loadingReply, setLoadingReply] = useState(false);
 
   const [selectedGroqModel, setSelectedGroqModel] = useState<GroqModelId>(
-    'llama-3.3-70b-versatile'
+    'companion'
   );
   const [reasoningEnabled, setReasoningEnabled] = useState(false);
   const [incognitoMode, setIncognitoMode] = useState(false);
@@ -294,10 +294,13 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
               comfort_tags: profile.comfort_tags,
             },
             forceMatch,
-            stream: true,
+            stream: false,
             model: selectedGroqModel,
             reasoningEnabled,
             groqApiKey: savedGroqKey || undefined,
+            difyApiKey: savedGroqKey || undefined,
+            conversation_id: activeConversationId,
+            user: profile.id,
           }),
         });
 

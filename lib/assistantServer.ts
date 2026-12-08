@@ -36,6 +36,9 @@ export interface AssistantRequestBody {
   model?: GroqModelId | string;
   reasoningEnabled?: boolean;
   groqApiKey?: string;
+  difyApiKey?: string;
+  conversation_id?: string;
+  user?: string;
 }
 
 export type AssistantStreamEvent =
@@ -594,61 +597,74 @@ function buildResponseFromNaturalTextOrJson(
   };
 }
 
-async function callGroqAssistant(params: {
-  models: string[];
-  systemPrompt: string;
-  userPrompt: string;
-  history: HistoryMessage[];
+const DIFY_DEFAULT_ENDPOINT = 'https://api.dify.ai/v1';
+
+export function resolveDifyKey(customKey?: string): string {
+  const candidate = (customKey || process.env.DIFY_API_KEY || process.env.GROQ_API_KEY || '').trim();
+  if (!candidate || candidate === 'MY_DIFY_API_KEY' || candidate === 'MY_GROQ_API_KEY') return '';
+  return candidate;
+}
+
+export function resolveDifyEndpoint(): string {
+  const url = (process.env.DIFY_API_URL || '').trim();
+  if (!url || url === 'MY_DIFY_API_URL') return DIFY_DEFAULT_ENDPOINT;
+  return url.replace(/\/+$/, '');
+}
+
+async function callDifyAssistant(params: {
+  message: string;
+  mode: string;
   wantsThinking: boolean;
-  groqKey: string;
-}): Promise<{ content: string; reasoning: string; modelUsed: string } | null> {
-  const groqKey = params.groqKey;
-  if (!groqKey) return null;
+  difyKey: string;
+  conversationId?: string;
+  userIdentifier?: string;
+}): Promise<{ content: string; reasoning: string; modelUsed: string; conversationId?: string } | null> {
+  const difyKey = params.difyKey;
+  if (!difyKey) return null;
 
-  const messages = [
-    { role: 'system', content: params.systemPrompt },
-    ...params.history.map((h) => ({ role: h.role, content: h.content })),
-    { role: 'user', content: params.userPrompt },
-  ];
+  const endpoint = `${resolveDifyEndpoint()}/chat-messages`;
 
-  for (const model of params.models) {
-    try {
-      const isReasoning =
-        params.wantsThinking ||
-        KNOWN_REASONING_MODELS.has(model) ||
-        /r1|qwq|reasoning|deepseek/i.test(model);
-      const useJsonObjectFormat = !isReasoning;
-
-      const response = await fetch(GROQ_ENDPOINT, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${groqKey}`,
-          'Content-Type': 'application/json',
+  try {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${difyKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        inputs: {
+          mode: params.mode || 'companion',
+          deep_reasoning: Boolean(params.wantsThinking),
+          platform_context: 'Andrenna Intent Social Native Platform',
         },
-        body: JSON.stringify({
-          model,
-          messages,
-          temperature: isReasoning ? 0.6 : 0.65,
-          ...(useJsonObjectFormat ? { response_format: { type: 'json_object' } } : {}),
-        }),
-      });
-      if (!response.ok) continue;
+        query: params.message,
+        response_mode: 'blocking',
+        conversation_id: params.conversationId || '',
+        user: params.userIdentifier || 'andrenna-local-user',
+      }),
+    });
 
-      const data = (await response.json()) as {
-        choices?: Array<{
-          message?: { content?: string; reasoning?: string };
-        }>;
-      };
-      const content = data.choices?.[0]?.message?.content?.trim() || '';
-      const reasoning = data.choices?.[0]?.message?.reasoning?.trim() || '';
-      if (content || reasoning) {
-        return { content, reasoning, modelUsed: model };
-      }
-    } catch {
-      // Fallback to next Groq model in chain
-    }
+    if (!response.ok) return null;
+
+    const data = (await response.json()) as {
+      answer?: string;
+      conversation_id?: string;
+    };
+
+    const answer = data.answer?.trim() || '';
+    if (!answer) return null;
+
+    const { thinking } = extractThinkAndRest(answer);
+
+    return {
+      content: answer,
+      reasoning: thinking,
+      modelUsed: `dify-${params.mode || 'companion'}`,
+      conversationId: data.conversation_id,
+    };
+  } catch {
+    return null;
   }
-  return null;
 }
 
 async function callGroqText(
@@ -901,29 +917,29 @@ export async function generateAssistantReply(
     history,
   } = buildAssistantPromptContext(body);
 
-  const groqKey = resolveGroqKey(body.groqApiKey);
+  const difyKey = resolveDifyKey(body.difyApiKey || body.groqApiKey);
 
-  // 1. Primary: Groq Direct API with chosen model + automatic fallback chain
-  if (groqKey) {
-    const groqResult = await callGroqAssistant({
-      models: getGroqModelChain(requestedModel),
-      systemPrompt: systemInstruction,
-      userPrompt: effectiveMessage,
-      history,
+  // 1. Primary: Dify Chat Messages API
+  if (difyKey) {
+    const difyResult = await callDifyAssistant({
+      message: effectiveMessage,
+      mode: requestedModel || 'companion',
       wantsThinking,
-      groqKey,
+      difyKey,
+      conversationId: body.conversation_id,
+      userIdentifier: body.user,
     });
 
-    if (groqResult) {
+    if (difyResult) {
       return buildResponseFromNaturalTextOrJson(
-        groqResult.content,
-        groqResult.reasoning,
+        difyResult.content,
+        difyResult.reasoning,
         effectiveMessage,
         profileTags,
         forceMatch,
         {
           wantsThinking,
-          modelUsed: groqResult.modelUsed,
+          modelUsed: difyResult.modelUsed,
         }
       );
     }
