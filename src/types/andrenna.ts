@@ -226,18 +226,15 @@ export interface ConnectTarget {
   comfortTags: string[];
 }
 
-export type GroqModelId =
-  | 'llama-3.3-70b-versatile'
-  | 'llama-3.1-8b-instant'
-  | 'deepseek-r1-distill-llama-70b'
-  | 'qwen/qwen3-32b';
+export type GroqModelId = string;
 
 export interface GroqModelOption {
-  id: GroqModelId;
+  id: string;
   label: string;
   shortLabel: string;
   description: string;
   isReasoningNative?: boolean;
+  isCustom?: boolean;
 }
 
 export const GROQ_MODEL_OPTIONS: GroqModelOption[] = [
@@ -261,11 +258,23 @@ export const GROQ_MODEL_OPTIONS: GroqModelOption[] = [
     isReasoningNative: true,
   },
   {
-    id: 'qwen/qwen3-32b',
-    label: 'Qwen 3 32B',
-    shortLabel: 'Qwen 3 32B',
-    description: 'Sáng tạo, tinh tế & ngôn ngữ tự nhiên',
+    id: 'qwen-2.5-32b',
+    label: 'Qwen 2.5 32B',
+    shortLabel: 'Qwen 2.5 32B',
+    description: 'Ngôn ngữ tự nhiên, sáng tạo & tinh tế',
+  },
+  {
+    id: 'qwen-qwq-32b',
+    label: 'Qwen QwQ 32B',
+    shortLabel: 'Qwen QwQ 32B',
+    description: 'Chuyên suy luận logic & phân tích sâu',
     isReasoningNative: true,
+  },
+  {
+    id: 'mistral-saba-24b',
+    label: 'Mistral Saba 24B',
+    shortLabel: 'Mistral Saba',
+    description: 'Mượt mà, nhanh nhạy và tối ưu hội thoại',
   },
 ];
 

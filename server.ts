@@ -35,6 +35,11 @@ async function startServer() {
 
   app.post('/api/assistant', async (req, res) => {
     const body = (req.body || {}) as AssistantRequestBody;
+    const headerGroqKey = req.headers['x-groq-api-key'];
+    if (headerGroqKey && typeof headerGroqKey === 'string' && !body.groqApiKey) {
+      body.groqApiKey = headerGroqKey.trim();
+    }
+
     const wantsStream =
       Boolean(body.stream) ||
       Boolean(req.headers.accept?.includes('application/x-ndjson'));
@@ -89,7 +94,12 @@ async function startServer() {
         displayName?: string;
         comfortTags?: string[];
         hour?: number;
+        groqApiKey?: string;
       };
+      const headerGroqKey = req.headers['x-groq-api-key'];
+      if (headerGroqKey && typeof headerGroqKey === 'string' && !body.groqApiKey) {
+        body.groqApiKey = headerGroqKey.trim();
+      }
       const title = await generateHomeTitle(body);
       res.json({ title });
     } catch {
@@ -101,6 +111,10 @@ async function startServer() {
   app.post('/api/assistant/greetings', async (req, res) => {
     try {
       const body = (req.body || {}) as GreetingRequestBody;
+      const headerGroqKey = req.headers['x-groq-api-key'];
+      if (headerGroqKey && typeof headerGroqKey === 'string' && !body.groqApiKey) {
+        body.groqApiKey = headerGroqKey.trim();
+      }
       const drafts = await generateGreetingDrafts(body);
       res.json({ drafts });
     } catch (error) {

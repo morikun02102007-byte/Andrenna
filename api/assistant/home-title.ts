@@ -4,6 +4,7 @@ import { generateHomeTitle } from '../../lib/assistantServer.ts';
 interface ApiRequest {
   method?: string;
   body?: unknown;
+  headers?: Record<string, string | string[] | undefined>;
 }
 
 interface ApiResponse {
@@ -22,7 +23,13 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     displayName?: string;
     comfortTags?: string[];
     hour?: number;
+    groqApiKey?: string;
   };
+
+  const headerGroqKey = req.headers?.['x-groq-api-key'];
+  if (headerGroqKey && typeof headerGroqKey === 'string' && !body.groqApiKey) {
+    body.groqApiKey = headerGroqKey.trim();
+  }
 
   try {
     const title = await generateHomeTitle(body);

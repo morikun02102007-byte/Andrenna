@@ -12,6 +12,7 @@ import {
   EyeOff,
   Feather,
   History,
+  Key,
   Mail,
   PenLine,
   Plus,
@@ -28,6 +29,7 @@ import {
   type ConnectTarget,
   type GreetingDraft,
   type GroqModelId,
+  type GroqModelOption,
   type IntentDomainCategory,
   type LifeNeedSuggestion,
   type MatchCandidate,
@@ -37,6 +39,15 @@ import {
   type SpaceSuggestion,
 } from '../types/andrenna';
 import { formatConversationDate } from '../lib/privateChatHistory';
+import {
+  addCustomGroqModel,
+  clearUserGroqKey,
+  getAllGroqModelOptions,
+  loadCustomGroqModels,
+  loadUserGroqKey,
+  removeCustomGroqModel,
+  saveUserGroqKey,
+} from '../lib/groqSettings';
 import {
   AssistantFeatureDrawers,
   type AssistantDrawerKind,
@@ -201,10 +212,70 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
   const modelMenuRef = useRef<HTMLDivElement>(null);
 
   const isChatStarted = messages.length > 0 || loadingReply;
+
+  // Custom Groq models & personal API key state
+  const [customModels, setCustomModels] = useState<GroqModelOption[]>(() =>
+    loadCustomGroqModels()
+  );
+  const [userGroqKey, setUserGroqKey] = useState<string>(() => loadUserGroqKey());
+  const [keyInputDraft, setKeyInputDraft] = useState('');
+  const [showKeySection, setShowKeySection] = useState(false);
+  const [keySaveSuccess, setKeySaveSuccess] = useState(false);
+  const [newModelDraft, setNewModelDraft] = useState('');
+  const [newModelReasoning, setNewModelReasoning] = useState(false);
+  const [showNewModelSection, setShowNewModelSection] = useState(false);
+
+  const allAvailableModels = getAllGroqModelOptions(customModels);
   const activeModelMeta =
-    GROQ_MODEL_OPTIONS.find((m) => m.id === selectedModel) || GROQ_MODEL_OPTIONS[0];
+    allAvailableModels.find((m) => m.id === selectedModel) || {
+      id: selectedModel,
+      label: selectedModel,
+      shortLabel:
+        selectedModel.length > 18 ? `${selectedModel.slice(0, 16)}…` : selectedModel,
+      description: `Model: ${selectedModel}`,
+      isReasoningNative: /r1|qwq|reasoning|deepseek/i.test(selectedModel),
+    };
   const isEffectiveReasoning =
     reasoningEnabled || Boolean(activeModelMeta.isReasoningNative);
+
+  const handleAddCustomModel = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const trimmed = newModelDraft.trim();
+    if (!trimmed) return;
+    const added = addCustomGroqModel(trimmed, newModelReasoning);
+    if (added) {
+      setCustomModels(loadCustomGroqModels());
+      onSelectModel(added.id);
+      setNewModelDraft('');
+      setNewModelReasoning(false);
+      setShowNewModelSection(false);
+    }
+  };
+
+  const handleRemoveCustomModel = (modelId: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    removeCustomGroqModel(modelId);
+    setCustomModels(loadCustomGroqModels());
+    if (selectedModel === modelId) {
+      onSelectModel('llama-3.3-70b-versatile');
+    }
+  };
+
+  const handleSaveGroqKey = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const trimmed = keyInputDraft.trim();
+    saveUserGroqKey(trimmed);
+    setUserGroqKey(trimmed);
+    setKeyInputDraft('');
+    setKeySaveSuccess(true);
+    setTimeout(() => setKeySaveSuccess(false), 2500);
+  };
+
+  const handleClearGroqKey = () => {
+    clearUserGroqKey();
+    setUserGroqKey('');
+    setKeyInputDraft('');
+  };
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -228,13 +299,18 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
 
   useEffect(() => {
     let active = true;
+    const savedKey = loadUserGroqKey();
     fetch('/api/assistant/home-title', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(savedKey ? { 'x-groq-api-key': savedKey } : {}),
+      },
       body: JSON.stringify({
         displayName: currentUser.display_name,
         comfortTags: currentUser.comfort_tags,
         hour: new Date().getHours(),
+        groqApiKey: savedKey || undefined,
       }),
     })
       .then((r) => (r.ok ? r.json() : null))
@@ -350,9 +426,13 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
     setLoadingDrafts(true);
 
     try {
+      const savedKey = loadUserGroqKey();
       const res = await fetch('/api/assistant/greetings', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(savedKey ? { 'x-groq-api-key': savedKey } : {}),
+        },
         body: JSON.stringify({
           target: {
             displayName: connectTarget.displayName,
@@ -366,6 +446,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
             display_name: currentUser.display_name,
             comfort_tags: currentUser.comfort_tags,
           },
+          groqApiKey: savedKey || undefined,
         }),
       });
       if (!res.ok) throw new Error('Draft request failed');
@@ -420,6 +501,212 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
     connectTarget && isCollabCategory(connectTarget.category)
       ? COLLAB_QUICK_CONDITIONS
       : PERSONAL_QUICK_CONDITIONS;
+
+  const renderModelDropdown = (placement: 'up' | 'down') => (
+    <div
+      role="listbox"
+      aria-label="Chọn model Groq"
+      className={`absolute ${
+        placement === 'up' ? 'left-0 bottom-full mb-2' : 'right-0 top-full mt-2'
+      } w-80 max-w-[90vw] rounded-2xl bg-white dark:bg-[#191919] border border-black/10 dark:border-white/10 shadow-2xl p-2 space-y-2 z-50`}
+    >
+      <div className="px-2 pt-1 pb-0.5 flex items-center justify-between">
+        <span className="text-[11px] font-semibold text-neutral-400 dark:text-neutral-500 uppercase tracking-wider">
+          Groq Models ({allAvailableModels.length})
+        </span>
+        {userGroqKey && (
+          <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
+            Key riêng đang bật
+          </span>
+        )}
+      </div>
+
+      {/* Model list */}
+      <div className="max-h-52 overflow-y-auto calm-scroll space-y-1 pr-0.5">
+        {allAvailableModels.map((m) => {
+          const selected = m.id === selectedModel;
+          return (
+            <div
+              key={m.id}
+              onClick={() => {
+                onSelectModel(m.id);
+                setModelMenuOpen(false);
+              }}
+              className={`w-full text-left rounded-xl px-2.5 py-2 transition-colors cursor-pointer flex items-start justify-between gap-2 group ${
+                selected
+                  ? 'bg-[#FEF9C3] text-[#111111] dark:bg-[#2A2410] dark:text-[#F5F5F5]'
+                  : 'hover:bg-[#F5F5F5] dark:hover:bg-[#242424] text-[#111111] dark:text-[#F5F5F5]'
+              }`}
+            >
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-semibold flex items-center gap-1.5 flex-wrap">
+                  <span>{m.label}</span>
+                  {m.isReasoningNative && (
+                    <span className="text-[10px] font-normal px-1.5 py-0.2 rounded-full bg-[#FACC15]/40 text-[#111111] dark:bg-[#FACC15]/30 dark:text-[#FACC15]">
+                      Suy luận
+                    </span>
+                  )}
+                  {m.isCustom && (
+                    <span className="text-[10px] font-normal px-1.5 py-0.2 rounded-full bg-neutral-200 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300">
+                      Tùy chỉnh
+                    </span>
+                  )}
+                </div>
+                <div className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5 leading-snug truncate">
+                  {m.description}
+                </div>
+              </div>
+              <div className="flex items-center gap-1 shrink-0 mt-0.5">
+                {m.isCustom && (
+                  <button
+                    type="button"
+                    onClick={(e) => handleRemoveCustomModel(m.id, e)}
+                    title="Xóa model tùy chỉnh này"
+                    className="w-5 h-5 rounded flex items-center justify-center text-neutral-400 hover:text-red-500 opacity-60 group-hover:opacity-100 transition-opacity"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                )}
+                {selected && (
+                  <Check className="w-3.5 h-3.5 text-[#111111] dark:text-[#FACC15]" />
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Add custom model section */}
+      <div className="pt-1.5 border-t border-black/[0.06] dark:border-white/[0.08]">
+        {!showNewModelSection ? (
+          <button
+            type="button"
+            onClick={() => setShowNewModelSection(true)}
+            className="w-full text-left px-2 py-1.5 rounded-lg text-xs font-medium text-neutral-600 hover:text-[#111111] dark:text-neutral-400 dark:hover:text-[#F5F5F5] hover:bg-neutral-100 dark:hover:bg-[#242424] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Thêm Model ID Groq khác...</span>
+          </button>
+        ) : (
+          <form onSubmit={handleAddCustomModel} className="p-1 space-y-1.5">
+            <div className="text-[11px] font-medium text-[#111111] dark:text-[#F5F5F5]">
+              Nhập Model ID Groq chính xác:
+            </div>
+            <input
+              type="text"
+              autoFocus
+              value={newModelDraft}
+              onChange={(e) => setNewModelDraft(e.target.value)}
+              placeholder="vd: llama-3.2-3b-preview, gemma2-9b-it"
+              className="w-full rounded-xl bg-[#F6F6F6] dark:bg-[#202020] px-3 py-1.5 text-xs text-[#111111] dark:text-[#F5F5F5] border border-black/10 dark:border-white/10 focus:outline-none"
+            />
+            <label className="flex items-center gap-2 text-[11px] text-neutral-600 dark:text-neutral-300 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={newModelReasoning}
+                onChange={(e) => setNewModelReasoning(e.target.checked)}
+                className="rounded border-neutral-300 dark:border-neutral-700"
+              />
+              <span>Model có suy luận native (thẻ &lt;think&gt;)</span>
+            </label>
+            <div className="flex items-center justify-end gap-1.5 pt-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowNewModelSection(false);
+                  setNewModelDraft('');
+                }}
+                className="px-2.5 py-1 rounded-full text-[11px] text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200 cursor-pointer"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                disabled={!newModelDraft.trim()}
+                className="px-3 py-1 rounded-full bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111] text-[11px] font-medium disabled:opacity-40 cursor-pointer"
+              >
+                Thêm &amp; Chọn
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+
+      {/* Groq API Key Section */}
+      <div className="pt-1.5 border-t border-black/[0.06] dark:border-white/[0.08]">
+        <div className="flex items-center justify-between px-2 py-1 text-xs">
+          <button
+            type="button"
+            onClick={() => setShowKeySection((v) => !v)}
+            className="inline-flex items-center gap-1.5 font-medium text-neutral-700 dark:text-neutral-300 hover:text-[#111111] dark:hover:text-[#F5F5F5] cursor-pointer"
+          >
+            <Key className="w-3.5 h-3.5 text-neutral-500" />
+            <span>Cài đặt Groq API Key</span>
+            {userGroqKey && (
+              <span className="w-2 h-2 rounded-full bg-emerald-500" title="Đang dùng Key cá nhân" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowKeySection((v) => !v)}
+            className="text-[11px] text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 cursor-pointer"
+          >
+            {showKeySection ? 'Đóng' : userGroqKey ? 'Xem / Đổi' : 'Nhập key'}
+          </button>
+        </div>
+
+        {showKeySection && (
+          <div className="p-2 space-y-2 rounded-xl bg-[#F8F8F8] dark:bg-[#151515] mt-1 border border-black/5 dark:border-white/5">
+            <p className="text-[11px] text-neutral-500 dark:text-neutral-400 leading-snug">
+              {userGroqKey ? (
+                <span className="text-emerald-700 dark:text-emerald-400 font-medium">
+                  ✓ Đang kết nối bằng Key cá nhân ({userGroqKey.slice(0, 6)}...{userGroqKey.slice(-4)})
+                </span>
+              ) : (
+                'Nhập Groq API Key (gsk_...) của bạn để AI phản hồi tự nhiên và suy luận sâu không giới hạn.'
+              )}
+            </p>
+
+            <form onSubmit={handleSaveGroqKey} className="space-y-1.5">
+              <input
+                type="password"
+                value={keyInputDraft}
+                onChange={(e) => setKeyInputDraft(e.target.value)}
+                placeholder={userGroqKey ? 'Nhập key mới nếu muốn thay đổi...' : 'gsk_...'}
+                className="w-full rounded-xl bg-white dark:bg-[#202020] px-3 py-1.5 text-xs text-[#111111] dark:text-[#F5F5F5] border border-black/10 dark:border-white/10 focus:outline-none"
+              />
+              <div className="flex items-center justify-between gap-1.5 pt-0.5">
+                {userGroqKey ? (
+                  <button
+                    type="button"
+                    onClick={handleClearGroqKey}
+                    className="text-[11px] text-red-500 hover:text-red-700 dark:hover:text-red-400 cursor-pointer"
+                  >
+                    Xóa key cá nhân
+                  </button>
+                ) : (
+                  <span />
+                )}
+
+                <div className="flex items-center gap-1.5">
+                  {keySaveSuccess && (
+                    <span className="text-[11px] text-emerald-600 font-medium">Đã lưu!</span>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={!keyInputDraft.trim()}
+                    className="px-3 py-1 rounded-full bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111] text-[11px] font-medium disabled:opacity-40 cursor-pointer"
+                  >
+                    Lưu Key
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        )}
+      </div>
+    </div>
+  );
 
   return (
     <div className="w-full max-w-3xl mx-auto flex-1 flex flex-col min-h-0">
@@ -634,9 +921,9 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
       )}
 
       {!isChatStarted ? (
-        /* HOME STATE: Centered vertically & horizontally — ONLY AI title, input + actions + Groq controls, and intent examples */
-        <div className="flex-1 flex flex-col items-center justify-center min-h-0 px-2 py-4">
-          <div className="w-full max-w-2xl flex flex-col items-center text-center space-y-5">
+        /* HOME STATE: Centered on desktop, top-aligned with smooth scroll on mobile so header NEVER overlaps */
+        <div className="flex-1 flex flex-col items-center justify-start sm:justify-center min-h-0 px-2 py-2 sm:py-4 overflow-y-auto calm-scroll">
+          <div className="w-full max-w-2xl flex flex-col items-center text-center space-y-4 my-auto py-2">
             {incognitoMode && (
               <div className="inline-flex items-center gap-2 text-xs text-[#111111] dark:text-[#FACC15] bg-[#FEF9C3] dark:bg-[#2A2410] px-3.5 py-1.5 rounded-full">
                 <EyeOff className="w-3.5 h-3.5" />
@@ -698,46 +985,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                       <ChevronDown className="w-3 h-3 opacity-60" />
                     </button>
 
-                    {modelMenuOpen && (
-                      <div
-                        role="listbox"
-                        aria-label="Chọn model Groq"
-                        className="absolute left-0 bottom-full mb-2 w-72 rounded-2xl bg-white dark:bg-[#191919] border border-black/10 dark:border-white/10 shadow-xl p-1.5 space-y-1 z-50"
-                      >
-                        {GROQ_MODEL_OPTIONS.map((m) => {
-                          const selected = m.id === selectedModel;
-                          return (
-                            <button
-                              key={m.id}
-                              type="button"
-                              role="option"
-                              aria-selected={selected}
-                              onClick={() => {
-                                onSelectModel(m.id);
-                                setModelMenuOpen(false);
-                              }}
-                              className={`w-full text-left rounded-xl px-3 py-2 transition-colors cursor-pointer flex items-start justify-between gap-2 ${
-                                selected
-                                  ? 'bg-[#FEF9C3] text-[#111111] dark:bg-[#2A2410] dark:text-[#F5F5F5]'
-                                  : 'hover:bg-[#F5F5F5] dark:hover:bg-[#242424] text-[#111111] dark:text-[#F5F5F5]'
-                              }`}
-                            >
-                              <div className="min-w-0">
-                                <div className="text-xs font-semibold flex items-center gap-1.5">
-                                  <span>{m.label}</span>
-                                </div>
-                                <div className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5 leading-snug">
-                                  {m.description}
-                                </div>
-                              </div>
-                              {selected && (
-                                <Check className="w-3.5 h-3.5 mt-0.5 shrink-0 text-[#111111] dark:text-[#FACC15]" />
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
+                    {modelMenuOpen && renderModelDropdown('up')}
                   </div>
 
                   <button
@@ -777,11 +1025,12 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                 </button>
               </div>
 
-              <div className="pt-1 flex items-center gap-1.5 flex-wrap">
+              {/* Action chips: Single horizontal scroll strip on mobile to save vertical space */}
+              <div className="pt-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 max-w-full shrink-0">
                 <button
                   type="button"
                   onClick={() => setDrawerKind('short-signal')}
-                  className="min-h-[30px] px-2.5 py-1 rounded-full bg-white/80 hover:bg-[#111111] hover:text-white dark:bg-[#222222] dark:hover:bg-[#F5F5F5] dark:hover:text-[#111111] text-[11px] font-medium text-neutral-600 dark:text-neutral-300 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  className="min-h-[30px] px-2.5 py-1 rounded-full bg-white/80 hover:bg-[#111111] hover:text-white dark:bg-[#222222] dark:hover:bg-[#F5F5F5] dark:hover:text-[#111111] text-[11px] font-medium text-neutral-600 dark:text-neutral-300 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <Feather className="w-3 h-3" />
                   <span>Signals 12h</span>
@@ -792,7 +1041,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                     setDrawerRoomId(undefined);
                     setDrawerKind('small-group');
                   }}
-                  className="min-h-[30px] px-2.5 py-1 rounded-full bg-white/80 hover:bg-[#111111] hover:text-white dark:bg-[#222222] dark:hover:bg-[#F5F5F5] dark:hover:text-[#111111] text-[11px] font-medium text-neutral-600 dark:text-neutral-300 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  className="min-h-[30px] px-2.5 py-1 rounded-full bg-white/80 hover:bg-[#111111] hover:text-white dark:bg-[#222222] dark:hover:bg-[#F5F5F5] dark:hover:text-[#111111] text-[11px] font-medium text-neutral-600 dark:text-neutral-300 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <Users className="w-3 h-3" />
                   <span>Phòng nhóm nhỏ</span>
@@ -800,7 +1049,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => setDrawerKind('slow-letter')}
-                  className="min-h-[30px] px-2.5 py-1 rounded-full bg-white/80 hover:bg-[#111111] hover:text-white dark:bg-[#222222] dark:hover:bg-[#F5F5F5] dark:hover:text-[#111111] text-[11px] font-medium text-neutral-600 dark:text-neutral-300 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  className="min-h-[30px] px-2.5 py-1 rounded-full bg-white/80 hover:bg-[#111111] hover:text-white dark:bg-[#222222] dark:hover:bg-[#F5F5F5] dark:hover:text-[#111111] text-[11px] font-medium text-neutral-600 dark:text-neutral-300 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <Mail className="w-3 h-3" />
                   <span>Thư chậm</span>
@@ -808,7 +1057,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => setDrawerKind('saved-space')}
-                  className="min-h-[30px] px-2.5 py-1 rounded-full bg-white/80 hover:bg-[#111111] hover:text-white dark:bg-[#222222] dark:hover:bg-[#F5F5F5] dark:hover:text-[#111111] text-[11px] font-medium text-neutral-600 dark:text-neutral-300 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  className="min-h-[30px] px-2.5 py-1 rounded-full bg-white/80 hover:bg-[#111111] hover:text-white dark:bg-[#222222] dark:hover:bg-[#F5F5F5] dark:hover:text-[#111111] text-[11px] font-medium text-neutral-600 dark:text-neutral-300 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <Bookmark className="w-3 h-3" />
                   <span>Lưu không gian</span>
@@ -816,14 +1065,14 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
               </div>
             </form>
 
-            {/* 3. Intent examples underneath */}
+            {/* 3. Intent examples underneath: 4 compact, high-value chips */}
             <div className="w-full flex flex-wrap items-center justify-center gap-2 pt-1">
-              {STARTER_PROMPTS.map((prompt) => (
+              {STARTER_PROMPTS.slice(0, 4).map((prompt) => (
                 <button
                   key={prompt}
                   type="button"
                   onClick={() => onSendMessage(prompt, true)}
-                  className="text-left rounded-full bg-[#F5F5F5] hover:bg-[#111111] hover:text-white dark:bg-[#161616] dark:hover:bg-[#F5F5F5] dark:hover:text-[#111111] px-4 py-2 text-xs text-neutral-600 dark:text-neutral-300 transition-colors cursor-pointer"
+                  className="text-left rounded-full bg-[#F5F5F5] hover:bg-[#111111] hover:text-white dark:bg-[#161616] dark:hover:bg-[#F5F5F5] dark:hover:text-[#111111] px-3.5 py-1.5 text-xs text-neutral-600 dark:text-neutral-300 transition-colors cursor-pointer"
                 >
                   {prompt}
                 </button>
@@ -909,44 +1158,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                 <ChevronDown className="w-3 h-3 opacity-70" />
               </button>
 
-              {modelMenuOpen && (
-                <div
-                  role="listbox"
-                  aria-label="Chọn model Groq"
-                  className="absolute right-0 top-full mt-2 w-72 rounded-2xl bg-white dark:bg-[#191919] border border-black/10 dark:border-white/10 shadow-xl p-1.5 space-y-1 z-50"
-                >
-                  {GROQ_MODEL_OPTIONS.map((m) => {
-                    const selected = m.id === selectedModel;
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        role="option"
-                        aria-selected={selected}
-                        onClick={() => {
-                          onSelectModel(m.id);
-                          setModelMenuOpen(false);
-                        }}
-                        className={`w-full text-left rounded-xl px-3 py-2 transition-colors cursor-pointer flex items-start justify-between gap-2 ${
-                          selected
-                            ? 'bg-[#FEF9C3] text-[#111111] dark:bg-[#2A2410] dark:text-[#F5F5F5]'
-                            : 'hover:bg-[#F5F5F5] dark:hover:bg-[#242424] text-[#111111] dark:text-[#F5F5F5]'
-                        }`}
-                      >
-                        <div className="min-w-0">
-                          <div className="text-xs font-semibold">{m.label}</div>
-                          <div className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5 leading-snug">
-                            {m.description}
-                          </div>
-                        </div>
-                        {selected && (
-                          <Check className="w-3.5 h-3.5 mt-0.5 shrink-0 text-[#111111] dark:text-[#FACC15]" />
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+              {modelMenuOpen && renderModelDropdown('down')}
             </div>
           </div>
 

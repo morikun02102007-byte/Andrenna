@@ -31,6 +31,7 @@ import {
   applyUserSettingsToDocument,
   loadUserSettings,
 } from './lib/userSettings';
+import { loadUserGroqKey } from './lib/groqSettings';
 import {
   closeChatSession,
   fetchActiveSignals,
@@ -276,12 +277,14 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
 
     try {
       let data: AssistantResponsePayload | null = null;
+      const savedGroqKey = loadUserGroqKey();
       try {
         const response = await fetch('/api/assistant', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             Accept: 'application/x-ndjson, application/json',
+            ...(savedGroqKey ? { 'x-groq-api-key': savedGroqKey } : {}),
           },
           body: JSON.stringify({
             message: text,
@@ -294,6 +297,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
             stream: true,
             model: selectedGroqModel,
             reasoningEnabled,
+            groqApiKey: savedGroqKey || undefined,
           }),
         });
 

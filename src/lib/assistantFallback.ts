@@ -42,6 +42,7 @@ export interface GreetingRequestBody {
     comfort_tags?: string[];
   };
   userMessage?: string;
+  groqApiKey?: string;
 }
 
 export function detectLifeCategory(text: string): IntentDomainCategory {
@@ -465,23 +466,55 @@ export function buildSmartFallback(
       'Muốn có một người bạn cùng tần số để trò chuyện nhẹ nhàng về đời sống hằng ngày.';
   }
 
-  const reply = shouldInferIntent
-    ? `Mình đã lắng nghe điều bạn vừa chia sẻ. Ở ANDRENNA bạn không cần phải vội hay cố gồng mình — mình đã ghi nhận ý định quanh chủ đề "${topic}" và chuẩn bị sẵn các gợi ý kết nối cùng những không gian phù hợp bên dưới để bạn chọn theo nhịp riêng của mình.`
-    : `Mình luôn ở đây lắng nghe bạn bằng tất cả sự dịu dàng. Bạn cứ kể thêm về tâm trạng, công việc, sở thích hay kiểu kết nối đời sống bạn đang mong muốn—mình sẽ gợi ý những người và không gian phù hợp ngay bên dưới nhé.`;
+  let contextualReply = '';
+  switch (category) {
+    case 'collab':
+      contextualReply =
+        'Mình nhận thấy bạn đang muốn tìm người cùng cộng tác hoặc trao đổi ý tưởng rõ ràng, tôn trọng nhịp làm việc. Mình đã chuẩn bị sẵn các bạn đồng hành và không gian phù hợp bên dưới để bạn mở lời nhẹ nhàng nhé.';
+      break;
+    case 'cowork':
+      contextualReply =
+        'Cảm giác có một người bạn cùng ngồi học hoặc làm việc trong yên tĩnh luôn tiếp thêm nhiều động lực mà không gây áp lực. Mình đã gợi ý những người có chung nhịp tập trung và phòng nhóm nhỏ bên dưới cho bạn.';
+      break;
+    case 'hangout':
+      contextualReply =
+        'Những buổi dạo phố hay ngồi cà phê chậm sẽ thoải mái nhất khi cả hai đều tôn trọng sự tĩnh lặng tự nhiên. Mình đã tìm những người bạn có cùng nhịp sống nhẹ nhàng bên dưới nhé.';
+      break;
+    case 'aesthetic':
+      contextualReply =
+        'Tìm được người cùng gu thẩm mỹ và biết góp ý chân thành sẽ giúp bạn có thêm nhiều cảm hứng mới. Mình đã chuẩn bị các gợi ý kết nối tinh tế và không gian lưu trữ bên dưới cho bạn.';
+      break;
+    case 'roleplay':
+      contextualReply =
+        'Luyện tập mở lời hoặc đặt ranh giới qua chữ trong một không gian an toàn sẽ giúp bạn tự tin hơn rất nhiều. Mình đã gợi ý bạn diễn kiên nhẫn và không gian luyện tập bên dưới nhé.';
+      break;
+    case 'support':
+      contextualReply =
+        'Những lúc thấy mệt mỏi hay chông chênh, bạn chỉ cần được lắng nghe chậm rãi mà không bị phán xét. Mình luôn ở đây, và đã chuẩn bị các góc kết nối dịu dàng bên dưới để đồng hành cùng bạn.';
+      break;
+    case 'confide':
+      contextualReply =
+        'Mình lắng nghe bạn. Những câu chuyện đời thường hay suy nghĩ sâu kín khi được nhắn ra bằng chữ một cách chậm rãi sẽ giúp lòng nhẹ đi rất nhiều. Các gợi ý kết nối 1-1 đã sẵn sàng bên dưới để bạn chọn.';
+      break;
+    default:
+      contextualReply = shouldInferIntent
+        ? `Mình đã lắng nghe điều bạn vừa chia sẻ. Ở ANDRENNA bạn không cần phải vội hay cố gồng mình — mình đã ghi nhận ý định quanh "${topic}" và chuẩn bị sẵn các gợi ý kết nối cùng những không gian phù hợp bên dưới.`
+        : 'Mình luôn ở đây lắng nghe bạn bằng tất cả sự dịu dàng. Bạn cứ chia sẻ thêm về tâm trạng, sở thích hay kiểu kết nối bạn mong muốn—mình sẽ gợi ý ngay nhé.';
+      break;
+  }
 
   const needsReasoning =
     Boolean(options?.reasoningEnabled) ||
     options?.modelId === 'deepseek-r1-distill-llama-70b' ||
+    options?.modelId === 'qwen-qwq-32b' ||
     options?.modelId === 'qwen/qwen3-32b';
 
   const thinkingText = needsReasoning
-    ? `Người dùng đang bày tỏ mong muốn xoay quanh nhóm "${category}" (${topic}) với sắc thái cần sự nhẹ nhàng, không áp lực. Nhịp giao tiếp phù hợp nhất là ${
-        isCollab ? 'rõ ràng ngay từ đầu nhưng vẫn ưu tiên nhắn chữ chậm' : 'lắng nghe tôn trọng và giữ khoảng lặng an toàn'
-      }. Cần vừa phản hồi đồng cảm 2–4 câu, vừa chuẩn bị các Card Section kết nối đúng hoàn cảnh và 3 gợi ý tiếp nối ngắn để bạn ấy chạm nhanh nếu ngại gõ.`
+    ? `Thành viên đang bày tỏ nhu cầu thuộc nhóm "${category}" (${topic}) với mong muốn giao tiếp bằng chữ an toàn, không áp lực. Định hướng phù hợp: phản hồi tự nhiên, giữ khoảng lặng tôn trọng, đồng thời chuẩn bị các Card Section người có cùng tần số và 3 gợi ý tiếp nối để bạn ấy chạm nhanh nếu ngại gõ dài.`
     : null;
 
   return {
-    reply,
+    reply: contextualReply,
     thinking: thinkingText,
     follow_ups: buildSmartFollowUps(category, topic, isCollab),
     model_used: options?.modelId || 'llama-3.3-70b-versatile',

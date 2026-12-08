@@ -35,6 +35,7 @@ export interface AssistantRequestBody {
   stream?: boolean;
   model?: GroqModelId | string;
   reasoningEnabled?: boolean;
+  groqApiKey?: string;
 }
 
 export type AssistantStreamEvent =
@@ -72,42 +73,38 @@ const VALID_ACTIONS = new Set([
   'roleplay',
 ]);
 
-const KNOWN_GROQ_MODELS: GroqModelId[] = [
-  'llama-3.3-70b-versatile',
-  'llama-3.1-8b-instant',
+const KNOWN_REASONING_MODELS = new Set<string>([
   'deepseek-r1-distill-llama-70b',
-  'qwen/qwen3-32b',
-];
-
-const REASONING_NATIVE_MODELS = new Set<string>([
-  'deepseek-r1-distill-llama-70b',
+  'qwen-qwq-32b',
   'qwen/qwen3-32b',
 ]);
 
 const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
 
-function getGroqKey(): string {
-  const key = (process.env.GROQ_API_KEY || '').trim();
-  if (!key || key === 'MY_GROQ_API_KEY') return '';
-  return key;
+export function resolveGroqKey(customKey?: string): string {
+  const candidate = (customKey || process.env.GROQ_API_KEY || '').trim();
+  if (!candidate || candidate === 'MY_GROQ_API_KEY') return '';
+  return candidate;
 }
 
-function resolveRequestedGroqModel(requested?: string): GroqModelId {
-  if (requested && (KNOWN_GROQ_MODELS as string[]).includes(requested)) {
-    return requested as GroqModelId;
-  }
+function resolveRequestedGroqModel(requested?: string): string {
+  const trimmed = (requested || '').trim();
+  if (trimmed) return trimmed;
   const envDefault = (process.env.GROQ_MODEL || '').trim();
-  if (envDefault && (KNOWN_GROQ_MODELS as string[]).includes(envDefault)) {
-    return envDefault as GroqModelId;
-  }
+  if (envDefault) return envDefault;
   return 'llama-3.3-70b-versatile';
 }
 
 function getGroqModelChain(requested?: string): string[] {
   const primary = resolveRequestedGroqModel(requested);
-  return Array.from(
-    new Set([primary, 'llama-3.3-70b-versatile', 'llama-3.1-8b-instant'])
-  );
+  const fallbacks = [
+    primary,
+    'llama-3.3-70b-versatile',
+    'llama-3.1-8b-instant',
+    'deepseek-r1-distill-llama-70b',
+    'qwen-2.5-32b',
+  ];
+  return Array.from(new Set(fallbacks.filter(Boolean)));
 }
 
 function getGeminiClient(): GoogleGenAI | null {
@@ -295,7 +292,9 @@ function buildAssistantPromptContext(body: AssistantRequestBody) {
   const forceMatch = Boolean(body.forceMatch);
   const requestedModel = resolveRequestedGroqModel(body.model);
   const wantsThinking =
-    Boolean(body.reasoningEnabled) || REASONING_NATIVE_MODELS.has(requestedModel);
+    Boolean(body.reasoningEnabled) ||
+    KNOWN_REASONING_MODELS.has(requestedModel) ||
+    /r1|qwq|reasoning|deepseek/i.test(requestedModel);
 
   const effectiveMessage =
     message ||
@@ -535,14 +534,75 @@ function normalizeAssistantOutput(
   };
 }
 
+function buildResponseFromNaturalTextOrJson(
+  rawContent: string,
+  rawReasoning: string,
+  effectiveMessage: string,
+  profileTags: string[],
+  forceMatch: boolean,
+  options: {
+    wantsThinking: boolean;
+    modelUsed: string;
+  }
+): AssistantResponsePayload {
+  const { thinking: tagThinking, rest } = extractThinkAndRest(rawContent);
+  const combinedThinking = [rawReasoning.trim(), tagThinking.trim()]
+    .filter(Boolean)
+    .join('\n\n')
+    .trim();
+
+  // 1. Try balanced JSON object parse
+  const parsed = parseJsonSafe<RawAssistantJson>(rest);
+  if (parsed && typeof parsed.reply === 'string' && parsed.reply.trim()) {
+    return normalizeAssistantOutput(parsed, effectiveMessage, profileTags, forceMatch, {
+      extractedThinking: combinedThinking,
+      wantsThinking: options.wantsThinking,
+      modelUsed: options.modelUsed,
+    });
+  }
+
+  // 2. If the model responded in natural text (e.g. DeepSeek R1, Qwen, or direct conversational output)
+  // NEVER discard the model's actual words!
+  const cleanNaturalText = rest
+    .replace(/^```json\s*/i, '')
+    .replace(/^```[a-z]*\s*/i, '')
+    .replace(/```$/g, '')
+    .trim();
+
+  const finalReply =
+    cleanNaturalText ||
+    buildSmartFallback(effectiveMessage, profileTags, forceMatch).reply;
+
+  const category = detectLifeCategory(effectiveMessage);
+  const isCollab = category === 'collab' || category === 'cowork';
+  const hasIntent = forceMatch || effectiveMessage.length > 8 || Boolean(cleanNaturalText);
+
+  const fallback = buildSmartFallback(effectiveMessage, profileTags, forceMatch, {
+    reasoningEnabled: options.wantsThinking,
+    modelId: options.modelUsed,
+  });
+
+  return {
+    reply: finalReply,
+    thinking: combinedThinking || (options.wantsThinking ? fallback.thinking : null),
+    follow_ups: buildSmartFollowUps(category, fallback.intent?.inferred_topic, isCollab),
+    model_used: options.modelUsed,
+    hasIntent,
+    intent: hasIntent ? fallback.intent : null,
+    life_suggestions: hasIntent ? buildLifeSuggestionsForCategory(category, profileTags) : [],
+    space_suggestions: hasIntent ? buildSpaceSuggestions(category) : [],
+  };
+}
+
 async function callGroqAssistant(params: {
   models: string[];
   systemPrompt: string;
   userPrompt: string;
   history: HistoryMessage[];
   wantsThinking: boolean;
+  groqKey: string;
 }): Promise<{ content: string; reasoning: string; modelUsed: string } | null> {
-  const groqKey = getGroqKey();
+  const groqKey = params.groqKey;
   if (!groqKey) return null;
 
   const messages = [
@@ -553,8 +613,11 @@ async function callGroqAssistant(params: {
 
   for (const model of params.models) {
     try {
-      const useJsonObjectFormat =
-        !params.wantsThinking && !REASONING_NATIVE_MODELS.has(model);
+      const isReasoning =
+        params.wantsThinking ||
+        KNOWN_REASONING_MODELS.has(model) ||
+        /r1|qwq|reasoning|deepseek/i.test(model);
+      const useJsonObjectFormat = !isReasoning;
 
       const response = await fetch(GROQ_ENDPOINT, {
         method: 'POST',
@@ -565,7 +628,7 @@ async function callGroqAssistant(params: {
         body: JSON.stringify({
           model,
           messages,
-          temperature: 0.65,
+          temperature: isReasoning ? 0.6 : 0.65,
           ...(useJsonObjectFormat ? { response_format: { type: 'json_object' } } : {}),
         }),
       });
@@ -578,7 +641,7 @@ async function callGroqAssistant(params: {
       };
       const content = data.choices?.[0]?.message?.content?.trim() || '';
       const reasoning = data.choices?.[0]?.message?.reasoning?.trim() || '';
-      if (content) {
+      if (content || reasoning) {
         return { content, reasoning, modelUsed: model };
       }
     } catch {
@@ -588,8 +651,12 @@ async function callGroqAssistant(params: {
   return null;
 }
 
-async function callGroqText(prompt: string, requestedModel?: string): Promise<string | null> {
-  const groqKey = getGroqKey();
+async function callGroqText(
+  prompt: string,
+  requestedModel?: string,
+  customGroqKey?: string
+): Promise<string | null> {
+  const groqKey = resolveGroqKey(customGroqKey);
   if (!groqKey) return null;
 
   for (const model of getGroqModelChain(requestedModel)) {
@@ -627,12 +694,13 @@ async function* streamGroqAssistant(params: {
   userPrompt: string;
   history: HistoryMessage[];
   wantsThinking: boolean;
+  groqKey: string;
 }): AsyncGenerator<{
   partialThinking?: string;
   partialReply?: string;
   done?: { content: string; reasoning: string; modelUsed: string };
 }> {
-  const groqKey = getGroqKey();
+  const groqKey = params.groqKey;
   if (!groqKey) return;
 
   const messages = [
@@ -643,8 +711,11 @@ async function* streamGroqAssistant(params: {
 
   for (const model of params.models) {
     try {
-      const useJsonObjectFormat =
-        !params.wantsThinking && !REASONING_NATIVE_MODELS.has(model);
+      const isReasoning =
+        params.wantsThinking ||
+        KNOWN_REASONING_MODELS.has(model) ||
+        /r1|qwq|reasoning|deepseek/i.test(model);
+      const useJsonObjectFormat = !isReasoning;
 
       const response = await fetch(GROQ_ENDPOINT, {
         method: 'POST',
@@ -655,7 +726,7 @@ async function* streamGroqAssistant(params: {
         body: JSON.stringify({
           model,
           messages,
-          temperature: 0.65,
+          temperature: isReasoning ? 0.6 : 0.65,
           stream: true,
           ...(useJsonObjectFormat ? { response_format: { type: 'json_object' } } : {}),
         }),
@@ -701,7 +772,7 @@ async function* streamGroqAssistant(params: {
             }
 
             const { thinking: tagThinking, rest } = extractThinkAndRest(contentBuffer);
-            const combinedThinking = [reasoningFieldBuffer.trim(), tagThinking]
+            const combinedThinking = [reasoningFieldBuffer.trim(), tagThinking.trim()]
               .filter(Boolean)
               .join('\n\n')
               .trim();
@@ -715,7 +786,13 @@ async function* streamGroqAssistant(params: {
             }
 
             if (rest) {
-              const replySoFar = extractPartialReplyFromJson(rest);
+              const trimmedRest = rest.trim();
+              let replySoFar = '';
+              if (trimmedRest.startsWith('{')) {
+                replySoFar = extractPartialReplyFromJson(trimmedRest) || '';
+              } else {
+                replySoFar = stripAnyThinkTags(rest).trim();
+              }
               if (replySoFar && replySoFar.length > lastEmittedReply.length) {
                 lastEmittedReply = replySoFar;
                 yield { partialReply: replySoFar };
@@ -727,7 +804,7 @@ async function* streamGroqAssistant(params: {
         }
       }
 
-      if (contentBuffer.trim()) {
+      if (contentBuffer.trim() || reasoningFieldBuffer.trim()) {
         yield {
           done: {
             content: contentBuffer,
@@ -824,28 +901,31 @@ export async function generateAssistantReply(
     history,
   } = buildAssistantPromptContext(body);
 
-  // 1. Primary: Groq Direct API with chosen model + automatic fallback chain
-  const groqResult = await callGroqAssistant({
-    models: getGroqModelChain(requestedModel),
-    systemPrompt: systemInstruction,
-    userPrompt: effectiveMessage,
-    history,
-    wantsThinking,
-  });
+  const groqKey = resolveGroqKey(body.groqApiKey);
 
-  if (groqResult) {
-    const { thinking: tagThinking, rest } = extractThinkAndRest(groqResult.content);
-    const parsed = parseJsonSafe<RawAssistantJson>(rest);
-    if (parsed && typeof parsed.reply === 'string') {
-      const combinedThinking = [groqResult.reasoning, tagThinking]
-        .filter(Boolean)
-        .join('\n\n')
-        .trim();
-      return normalizeAssistantOutput(parsed, effectiveMessage, profileTags, forceMatch, {
-        extractedThinking: combinedThinking,
-        wantsThinking,
-        modelUsed: groqResult.modelUsed,
-      });
+  // 1. Primary: Groq Direct API with chosen model + automatic fallback chain
+  if (groqKey) {
+    const groqResult = await callGroqAssistant({
+      models: getGroqModelChain(requestedModel),
+      systemPrompt: systemInstruction,
+      userPrompt: effectiveMessage,
+      history,
+      wantsThinking,
+      groqKey,
+    });
+
+    if (groqResult) {
+      return buildResponseFromNaturalTextOrJson(
+        groqResult.content,
+        groqResult.reasoning,
+        effectiveMessage,
+        profileTags,
+        forceMatch,
+        {
+          wantsThinking,
+          modelUsed: groqResult.modelUsed,
+        }
+      );
     }
   }
 
@@ -863,16 +943,15 @@ export async function generateAssistantReply(
             responseSchema: GEMINI_RESPONSE_SCHEMA,
           },
         });
-        const { thinking: tagThinking, rest } = extractThinkAndRest(response.text ?? '');
-        const parsed = parseJsonSafe<RawAssistantJson>(rest);
-        if (parsed && typeof parsed.reply === 'string') {
-          return normalizeAssistantOutput(
-            parsed,
+        const text = response.text ?? '';
+        if (text) {
+          return buildResponseFromNaturalTextOrJson(
+            text,
+            '',
             effectiveMessage,
             profileTags,
             forceMatch,
             {
-              extractedThinking: tagThinking,
               wantsThinking,
               modelUsed: requestedModel,
             }
@@ -904,43 +983,36 @@ export async function* streamAssistantReply(
     history,
   } = buildAssistantPromptContext(body);
 
+  const groqKey = resolveGroqKey(body.groqApiKey);
+
   // 1. Primary: Groq Direct API SSE streaming with model fallback chain
-  if (getGroqKey()) {
+  if (groqKey) {
     for await (const chunk of streamGroqAssistant({
       models: getGroqModelChain(requestedModel),
       systemPrompt: systemInstruction,
       userPrompt: effectiveMessage,
       history,
       wantsThinking,
+      groqKey,
     })) {
       if (chunk.partialThinking) {
         yield { type: 'thinking', thinking: chunk.partialThinking };
       } else if (chunk.partialReply) {
         yield { type: 'partial', reply: chunk.partialReply };
       } else if (chunk.done) {
-        const { thinking: tagThinking, rest } = extractThinkAndRest(
-          chunk.done.content
+        const normalized = buildResponseFromNaturalTextOrJson(
+          chunk.done.content,
+          chunk.done.reasoning,
+          effectiveMessage,
+          profileTags,
+          forceMatch,
+          {
+            wantsThinking,
+            modelUsed: chunk.done.modelUsed,
+          }
         );
-        const parsed = parseJsonSafe<RawAssistantJson>(rest);
-        if (parsed && typeof parsed.reply === 'string') {
-          const combinedThinking = [chunk.done.reasoning, tagThinking]
-            .filter(Boolean)
-            .join('\n\n')
-            .trim();
-          const normalized = normalizeAssistantOutput(
-            parsed,
-            effectiveMessage,
-            profileTags,
-            forceMatch,
-            {
-              extractedThinking: combinedThinking,
-              wantsThinking,
-              modelUsed: chunk.done.modelUsed,
-            }
-          );
-          yield { type: 'done', payload: normalized };
-          return;
-        }
+        yield { type: 'done', payload: normalized };
+        return;
       }
     }
   }
@@ -979,16 +1051,14 @@ export async function* streamAssistantReply(
           }
         }
 
-        const { thinking: tagThinking, rest } = extractThinkAndRest(rawBuffer);
-        const parsed = parseJsonSafe<RawAssistantJson>(rest);
-        if (parsed && typeof parsed.reply === 'string') {
-          const normalized = normalizeAssistantOutput(
-            parsed,
+        if (rawBuffer.trim()) {
+          const normalized = buildResponseFromNaturalTextOrJson(
+            rawBuffer,
+            '',
             effectiveMessage,
             profileTags,
             forceMatch,
             {
-              extractedThinking: tagThinking,
               wantsThinking,
               modelUsed: requestedModel,
             }
@@ -1057,7 +1127,7 @@ Mỗi câu chào dài 2-3 câu ngắn, tự nhiên như người Việt nhắn t
   };
 
   // 1. Primary: Groq Direct API
-  const groqKey = getGroqKey();
+  const groqKey = resolveGroqKey(body.groqApiKey);
   if (groqKey) {
     for (const model of getGroqModelChain()) {
       try {
@@ -1136,13 +1206,14 @@ export async function generateHomeTitle(params: {
   displayName?: string;
   comfortTags?: string[];
   hour?: number;
+  groqApiKey?: string;
 }): Promise<string> {
   const fallback = buildFallbackHomeTitle(params.displayName, params.hour);
   const hour = typeof params.hour === 'number' ? params.hour : new Date().getHours();
   const prompt = `Viết đúng 1 câu tiêu đề mở đầu thật ngắn (8 đến 14 từ) bằng tiếng Việt tự nhiên, nhẹ nhàng, không phán xét để chào "${params.displayName || 'bạn'}" khi mở trang chủ ANDRENNA AI lúc ${hour} giờ. Nhãn thoải mái của bạn ấy: ${(params.comfortTags || []).join(', ') || 'nhắn chữ nhẹ nhàng'}. Mục đích: khơi gợi bạn ấy gõ ý định, tâm trạng hoặc nhu cầu kết nối hiện tại. Chỉ trả về đúng 1 câu văn bản thuần, không ngoặc kép, không emoji.`;
 
   // 1. Primary: Groq Direct API
-  const groqText = await callGroqText(prompt);
+  const groqText = await callGroqText(prompt, undefined, params.groqApiKey);
   if (groqText) {
     const cleaned = groqText.replace(/^["'“”]+|["'“”]+$/g, '').trim();
     if (cleaned && cleaned.length >= 12 && cleaned.length <= 120) {

@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ArrowUpRight, ChevronLeft, Send, Users } from 'lucide-react';
 import type { Profile } from '../types/andrenna';
 import { MinimalArt } from './MinimalArt';
+import { loadUserGroqKey } from '../lib/groqSettings';
 
 interface CommunityRoleplayViewProps {
   currentUser: Profile;
@@ -123,9 +124,13 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
     setRpLoading(true);
 
     try {
+      const savedGroqKey = loadUserGroqKey();
       const response = await fetch('/api/assistant', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(savedGroqKey ? { 'x-groq-api-key': savedGroqKey } : {}),
+        },
         body: JSON.stringify({
           message: `[Tình huống Role-play bằng văn bản: "${activeScenario.title}"] Thành viên vừa nhắn: "${text}". Hãy phản hồi bằng tiếng Việt thật tự nhiên, dịu dàng, đóng vai người bạn hoặc người đồng hành kiên nhẫn trong 2-3 câu ngắn.`,
           history: nextHistory.slice(-6).map((m) => ({
@@ -137,6 +142,7 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
             comfort_tags: currentUser.comfort_tags,
           },
           forceMatch: false,
+          groqApiKey: savedGroqKey || undefined,
         }),
       });
       const data = (await response.json()) as { reply?: string };

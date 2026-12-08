@@ -7,6 +7,7 @@ import { generateGreetingDrafts } from '../../lib/assistantServer.ts';
 interface ApiRequest {
   method?: string;
   body?: unknown;
+  headers?: Record<string, string | string[] | undefined>;
 }
 
 interface ApiResponse {
@@ -22,6 +23,11 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   const body = (
     typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {}
   ) as GreetingRequestBody;
+
+  const headerGroqKey = req.headers?.['x-groq-api-key'];
+  if (headerGroqKey && typeof headerGroqKey === 'string' && !body.groqApiKey) {
+    body.groqApiKey = headerGroqKey.trim();
+  }
 
   try {
     const drafts = await generateGreetingDrafts(body);
