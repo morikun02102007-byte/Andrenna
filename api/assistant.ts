@@ -52,7 +52,11 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       const fallback = buildSmartFallback(
         body.message || '',
         body.profile?.comfort_tags || [],
-        Boolean(body.forceMatch)
+        Boolean(body.forceMatch),
+        {
+          reasoningEnabled: Boolean(body.reasoningEnabled),
+          modelId: body.model,
+        }
       );
       res.write(`${JSON.stringify({ type: 'done', payload: fallback })}\n`);
     }
@@ -64,14 +68,16 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     const result = await generateAssistantReply(body);
     res.status(200).json(result);
   } catch {
-    res
-      .status(200)
-      .json(
-        buildSmartFallback(
-          body.message || '',
-          body.profile?.comfort_tags || [],
-          Boolean(body.forceMatch)
-        )
-      );
+    res.status(200).json(
+      buildSmartFallback(
+        body.message || '',
+        body.profile?.comfort_tags || [],
+        Boolean(body.forceMatch),
+        {
+          reasoningEnabled: Boolean(body.reasoningEnabled),
+          modelId: body.model,
+        }
+      )
+    );
   }
 }

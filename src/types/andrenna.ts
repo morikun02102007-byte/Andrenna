@@ -226,11 +226,57 @@ export interface ConnectTarget {
   comfortTags: string[];
 }
 
+export type GroqModelId =
+  | 'llama-3.3-70b-versatile'
+  | 'llama-3.1-8b-instant'
+  | 'deepseek-r1-distill-llama-70b'
+  | 'qwen/qwen3-32b';
+
+export interface GroqModelOption {
+  id: GroqModelId;
+  label: string;
+  shortLabel: string;
+  description: string;
+  isReasoningNative?: boolean;
+}
+
+export const GROQ_MODEL_OPTIONS: GroqModelOption[] = [
+  {
+    id: 'llama-3.3-70b-versatile',
+    label: 'Llama 3.3 70B',
+    shortLabel: 'Llama 3.3 70B',
+    description: 'Mặc định · Cân bằng, thấu cảm & hiểu ý định sâu',
+  },
+  {
+    id: 'llama-3.1-8b-instant',
+    label: 'Llama 3.1 8B',
+    shortLabel: 'Llama 3.1 8B',
+    description: 'Phản hồi siêu nhanh cho trò chuyện nhẹ nhàng',
+  },
+  {
+    id: 'deepseek-r1-distill-llama-70b',
+    label: 'DeepSeek R1 Distill 70B',
+    shortLabel: 'DeepSeek R1 70B',
+    description: 'Chuyên suy luận sâu & phân tích đa chiều',
+    isReasoningNative: true,
+  },
+  {
+    id: 'qwen/qwen3-32b',
+    label: 'Qwen 3 32B',
+    shortLabel: 'Qwen 3 32B',
+    description: 'Sáng tạo, tinh tế & ngôn ngữ tự nhiên',
+    isReasoningNative: true,
+  },
+];
+
 export interface CompanionMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   created_at: string;
+  thinking?: string | null;
+  follow_ups?: string[];
+  model_used?: string | null;
   matches?: MatchCandidate[];
   inferred_topic?: string | null;
   intent_category?: IntentDomainCategory;
@@ -238,6 +284,16 @@ export interface CompanionMessage {
   life_suggestions?: LifeNeedSuggestion[];
   space_suggestions?: SpaceSuggestion[];
   connect_status_note?: string;
+}
+
+export interface PrivateConversationSession {
+  id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  model_id: GroqModelId;
+  reasoning_enabled: boolean;
+  messages: CompanionMessage[];
 }
 
 export interface SmallGroupRoom {

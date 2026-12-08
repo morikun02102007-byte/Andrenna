@@ -52,7 +52,11 @@ async function startServer() {
         const fallback = buildSmartFallback(
           body.message || '',
           body.profile?.comfort_tags || [],
-          Boolean(body.forceMatch)
+          Boolean(body.forceMatch),
+          {
+            reasoningEnabled: Boolean(body.reasoningEnabled),
+            modelId: body.model,
+          }
         );
         res.write(`${JSON.stringify({ type: 'done', payload: fallback })}\n`);
       }
@@ -69,7 +73,11 @@ async function startServer() {
         buildSmartFallback(
           body.message || '',
           body.profile?.comfort_tags || [],
-          Boolean(body.forceMatch)
+          Boolean(body.forceMatch),
+          {
+            reasoningEnabled: Boolean(body.reasoningEnabled),
+            modelId: body.model,
+          }
         )
       );
     }

@@ -19,6 +19,9 @@ export interface InferredIntentPayload {
 
 export interface AssistantResponsePayload {
   reply: string;
+  thinking?: string | null;
+  follow_ups: string[];
+  model_used?: string;
   hasIntent: boolean;
   intent: InferredIntentPayload | null;
   life_suggestions: LifeNeedSuggestion[];
@@ -314,10 +317,80 @@ export function buildSpaceSuggestions(category: IntentDomainCategory): SpaceSugg
   return suggestions;
 }
 
+export function buildSmartFollowUps(
+  category: IntentDomainCategory,
+  topic?: string | null,
+  isCollab?: boolean
+): string[] {
+  switch (category) {
+    case 'collab':
+      return [
+        'Mình muốn giữ nhịp làm việc chậm, ưu tiên nhắn chữ',
+        'Giúp mình liệt kê tiêu chí tìm cộng sự phù hợp',
+        'Gợi ý giúp mình lời chào mở đầu rõ ràng để collab',
+      ];
+    case 'cowork':
+      return [
+        'Mình thích cùng học im lặng, chỉ check-in ngắn cuối buổi',
+        'Tìm giúp mình phòng nhóm nhỏ để ngồi tập trung',
+        'Mình thường rảnh vào buổi tối muộn',
+      ];
+    case 'hangout':
+      return [
+        'Mình muốn nhắn tin làm quen chậm trước khi gặp',
+        'Ưu tiên quán yên tĩnh, không ồn ào',
+        'Gợi ý giúp mình câu mở lời đi cà phê nhẹ nhàng',
+      ];
+    case 'aesthetic':
+      return [
+        'Mình thích phong cách tối giản và góp ý chân thành',
+        'Cho mình mở phòng nhóm nhỏ để trao đổi gu thẩm mỹ',
+        'Tìm người có cùng gu nhìn tinh tế giúp mình nhé',
+      ];
+    case 'roleplay':
+      return [
+        'Cho mình thử tập một tình huống mở lời nhẹ nhàng',
+        'Mình muốn luyện cách từ chối khéo mà không áy náy',
+        'Tìm bạn diễn Role-play kiên nhẫn, nhịp chậm',
+      ];
+    case 'support':
+      return [
+        'Lúc này mình chỉ muốn có người lắng nghe, chưa cần lời khuyên',
+        'Mình muốn viết một lá thư chậm để giải tỏa bớt',
+        'Tìm giúp mình một không gian thật an toàn, không phán xét',
+      ];
+    case 'confide':
+      return [
+        'Mình muốn tâm sự chậm qua vài dòng tin nhắn',
+        'Gợi ý giúp mình người cũng thích nhắn chữ nhẹ nhàng',
+        'Hoặc cho mình ghé góc nhỏ cùng nhịp sống trước nhé',
+      ];
+    default:
+      if (isCollab) {
+        return [
+          'Mình ưu tiên nhắn chữ và rõ ranh giới ngay từ đầu',
+          'Tìm giúp mình cộng sự hợp nhịp độ chậm',
+          'Gợi ý lời chào mở đầu giúp mình nhé',
+        ];
+      }
+      return [
+        topic
+          ? `Tìm giúp mình người cùng ý định quanh "${topic}"`
+          : 'Tìm giúp mình người có cùng nhịp sống lúc này',
+        'Mình ưu tiên nhắn tin chậm, không gọi thoại',
+        'Gợi ý cho mình một không gian nhỏ bình yên để ghé qua',
+      ];
+  }
+}
+
 export function buildSmartFallback(
   message: string,
   comfortTags: string[],
-  forceMatch: boolean
+  forceMatch: boolean,
+  options?: {
+    reasoningEnabled?: boolean;
+    modelId?: string;
+  }
 ): AssistantResponsePayload {
   const lower = message.toLowerCase();
   const category = detectLifeCategory(message);
@@ -396,8 +469,22 @@ export function buildSmartFallback(
     ? `Mình đã lắng nghe điều bạn vừa chia sẻ. Ở ANDRENNA bạn không cần phải vội hay cố gồng mình — mình đã ghi nhận ý định quanh chủ đề "${topic}" và chuẩn bị sẵn các gợi ý kết nối cùng những không gian phù hợp bên dưới để bạn chọn theo nhịp riêng của mình.`
     : `Mình luôn ở đây lắng nghe bạn bằng tất cả sự dịu dàng. Bạn cứ kể thêm về tâm trạng, công việc, sở thích hay kiểu kết nối đời sống bạn đang mong muốn—mình sẽ gợi ý những người và không gian phù hợp ngay bên dưới nhé.`;
 
+  const needsReasoning =
+    Boolean(options?.reasoningEnabled) ||
+    options?.modelId === 'deepseek-r1-distill-llama-70b' ||
+    options?.modelId === 'qwen/qwen3-32b';
+
+  const thinkingText = needsReasoning
+    ? `Người dùng đang bày tỏ mong muốn xoay quanh nhóm "${category}" (${topic}) với sắc thái cần sự nhẹ nhàng, không áp lực. Nhịp giao tiếp phù hợp nhất là ${
+        isCollab ? 'rõ ràng ngay từ đầu nhưng vẫn ưu tiên nhắn chữ chậm' : 'lắng nghe tôn trọng và giữ khoảng lặng an toàn'
+      }. Cần vừa phản hồi đồng cảm 2–4 câu, vừa chuẩn bị các Card Section kết nối đúng hoàn cảnh và 3 gợi ý tiếp nối ngắn để bạn ấy chạm nhanh nếu ngại gõ.`
+    : null;
+
   return {
     reply,
+    thinking: thinkingText,
+    follow_ups: buildSmartFollowUps(category, topic, isCollab),
+    model_used: options?.modelId || 'llama-3.3-70b-versatile',
     hasIntent: shouldInferIntent,
     intent: shouldInferIntent
       ? {

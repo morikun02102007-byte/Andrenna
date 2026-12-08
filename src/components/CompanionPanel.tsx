@@ -3,27 +3,40 @@ import {
   ArrowLeft,
   ArrowUpRight,
   Bookmark,
+  Brain,
   Check,
+  ChevronDown,
+  ChevronUp,
   Compass,
+  CornerDownRight,
+  EyeOff,
   Feather,
+  History,
   Mail,
   PenLine,
+  Plus,
   RotateCcw,
   Send,
+  SlidersHorizontal,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
-import type {
-  CompanionMessage,
-  ConnectTarget,
-  GreetingDraft,
-  IntentDomainCategory,
-  LifeNeedSuggestion,
-  MatchCandidate,
-  Profile,
-  Signal,
-  SpaceSuggestion,
+import {
+  GROQ_MODEL_OPTIONS,
+  type CompanionMessage,
+  type ConnectTarget,
+  type GreetingDraft,
+  type GroqModelId,
+  type IntentDomainCategory,
+  type LifeNeedSuggestion,
+  type MatchCandidate,
+  type PrivateConversationSession,
+  type Profile,
+  type Signal,
+  type SpaceSuggestion,
 } from '../types/andrenna';
+import { formatConversationDate } from '../lib/privateChatHistory';
 import {
   AssistantFeatureDrawers,
   type AssistantDrawerKind,
@@ -40,6 +53,17 @@ interface CompanionPanelProps {
   currentUser: Profile;
   messages: CompanionMessage[];
   loadingReply: boolean;
+  selectedModel: GroqModelId;
+  onSelectModel: (model: GroqModelId) => void;
+  reasoningEnabled: boolean;
+  onToggleReasoning: (enabled: boolean) => void;
+  incognitoMode: boolean;
+  onToggleIncognito: (enabled: boolean) => void;
+  conversations: PrivateConversationSession[];
+  activeConversationId: string;
+  onSelectConversation: (conversationId: string) => void;
+  onRenameConversation: (conversationId: string, newTitle: string) => void;
+  onDeleteConversation: (conversationId: string) => void;
   onSendMessage: (text: string, forceMatch?: boolean) => Promise<void>;
   onCompleteConnect: (payload: CompleteConnectPayload) => Promise<void>;
   onSignalCreated: (signal: Signal) => void;
@@ -130,6 +154,17 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
   currentUser,
   messages,
   loadingReply,
+  selectedModel,
+  onSelectModel,
+  reasoningEnabled,
+  onToggleReasoning,
+  incognitoMode,
+  onToggleIncognito,
+  conversations,
+  activeConversationId,
+  onSelectConversation,
+  onRenameConversation,
+  onDeleteConversation,
   onSendMessage,
   onCompleteConnect,
   onSignalCreated,
@@ -142,6 +177,13 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
   const [homeTitle, setHomeTitle] = useState(() =>
     getInitialTimeTitle(currentUser.display_name)
   );
+
+  // Model Switcher, Thinking Box, & Private History Drawer state
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [expandedThinking, setExpandedThinking] = useState<Record<string, boolean>>({});
 
   // Connect flow (Step A -> Step B) state
   const [connectTarget, setConnectTarget] = useState<ConnectTarget | null>(null);
@@ -156,8 +198,33 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const connectPanelRef = useRef<HTMLDivElement>(null);
+  const modelMenuRef = useRef<HTMLDivElement>(null);
 
   const isChatStarted = messages.length > 0 || loadingReply;
+  const activeModelMeta =
+    GROQ_MODEL_OPTIONS.find((m) => m.id === selectedModel) || GROQ_MODEL_OPTIONS[0];
+  const isEffectiveReasoning =
+    reasoningEnabled || Boolean(activeModelMeta.isReasoningNative);
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (modelMenuRef.current && !modelMenuRef.current.contains(e.target as Node)) {
+        setModelMenuOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setModelMenuOpen(false);
+        setHistoryOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -367,19 +434,225 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
         onSignalCreated={onSignalCreated}
       />
 
+      {/* PRIVATE CONVERSATION HISTORY DRAWER */}
+      {historyOpen && (
+        <div className="fixed inset-0 z-50 flex justify-end">
+          <div
+            className="fixed inset-0 bg-black/25 dark:bg-black/60 backdrop-blur-[2px]"
+            onClick={() => setHistoryOpen(false)}
+          />
+          <aside
+            aria-label="Lịch sử trò chuyện riêng tư"
+            className="relative z-10 w-full max-w-sm h-full bg-white dark:bg-[#111111] border-l border-black/[0.08] dark:border-white/[0.1] p-5 flex flex-col gap-4 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="font-display text-base font-semibold text-[#111111] dark:text-[#F5F5F5]">
+                  Trò chuyện riêng tư
+                </h2>
+                <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                  Chỉ lưu trên trình duyệt này, không gửi lên máy chủ công khai.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHistoryOpen(false)}
+                aria-label="Đóng lịch sử"
+                className="w-9 h-9 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1E1E1E] dark:hover:bg-[#282828] flex items-center justify-center text-[#111111] dark:text-[#F5F5F5] cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setConnectTarget(null);
+                onToggleIncognito(false);
+                onResetChat();
+                setHistoryOpen(false);
+              }}
+              className="w-full min-h-[42px] px-4 py-2.5 rounded-full bg-[#FACC15] hover:bg-[#EAB308] text-[#111111] text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Cuộc trò chuyện mới</span>
+            </button>
+
+            {/* Incognito Mode Switch */}
+            <div
+              className={`rounded-2xl p-3.5 border transition-colors ${
+                incognitoMode
+                  ? 'bg-[#FEF9C3] border-[#FACC15] dark:bg-[#2A2410] dark:border-[#EAB308]/50'
+                  : 'bg-[#F7F7F7] border-black/[0.05] dark:bg-[#181818] dark:border-white/[0.08]'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <EyeOff className="w-4 h-4 mt-0.5 shrink-0 text-[#111111] dark:text-[#F5F5F5]" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-[#111111] dark:text-[#F5F5F5]">
+                      Chế độ trò chuyện ẩn danh
+                    </div>
+                    <p className="text-[11px] text-neutral-600 dark:text-neutral-400 leading-relaxed mt-0.5">
+                      Không lưu lịch sử, tự xóa sạch ngay khi đóng trang.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={incognitoMode}
+                  onClick={() => {
+                    onToggleIncognito(!incognitoMode);
+                    setConnectTarget(null);
+                    setHistoryOpen(false);
+                  }}
+                  className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer shrink-0 ${
+                    incognitoMode
+                      ? 'bg-[#111111] dark:bg-[#FACC15]'
+                      : 'bg-neutral-300 dark:bg-neutral-700'
+                  }`}
+                >
+                  <span
+                    className={`block w-5 h-5 rounded-full bg-white dark:bg-[#111111] transition-transform ${
+                      incognitoMode ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
+            </div>
+
+            <div className="text-xs font-medium text-neutral-400 dark:text-neutral-500 pt-1">
+              Đã lưu gần đây · {conversations.length} phiên
+            </div>
+
+            <div className="flex-1 overflow-y-auto calm-scroll space-y-2 pr-1">
+              {conversations.length === 0 ? (
+                <div className="rounded-2xl bg-[#F7F7F7] dark:bg-[#181818] p-4 text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">
+                  Chưa có cuộc trò chuyện nào được lưu trên trình duyệt này. Khi bạn nhắn ở chế độ bình thường, các phiên sẽ hiện gọn ở đây.
+                </div>
+              ) : (
+                conversations.map((conv) => {
+                  const isActive = !incognitoMode && conv.id === activeConversationId && isChatStarted;
+                  const isRenaming = renamingId === conv.id;
+
+                  return (
+                    <div
+                      key={conv.id}
+                      className={`rounded-2xl p-3 border transition-colors ${
+                        isActive
+                          ? 'bg-[#FEF9C3]/70 border-[#FACC15] dark:bg-[#252112] dark:border-[#EAB308]/50'
+                          : 'bg-[#F7F7F7] hover:bg-[#EFEFEF] border-transparent dark:bg-[#181818] dark:hover:bg-[#202020]'
+                      }`}
+                    >
+                      {isRenaming ? (
+                        <div className="space-y-2">
+                          <input
+                            type="text"
+                            autoFocus
+                            value={renameDraft}
+                            onChange={(e) => setRenameDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                onRenameConversation(conv.id, renameDraft);
+                                setRenamingId(null);
+                              } else if (e.key === 'Escape') {
+                                setRenamingId(null);
+                              }
+                            }}
+                            className="w-full rounded-xl bg-white dark:bg-[#111111] px-3 py-1.5 text-xs text-[#111111] dark:text-[#F5F5F5] border border-black/10 dark:border-white/15 focus:outline-none"
+                          />
+                          <div className="flex justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setRenamingId(null)}
+                              className="px-2.5 py-1 rounded-full text-[11px] text-neutral-500 hover:text-[#111111] dark:hover:text-[#F5F5F5] cursor-pointer"
+                            >
+                              Hủy
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onRenameConversation(conv.id, renameDraft);
+                                setRenamingId(null);
+                              }}
+                              className="px-3 py-1 rounded-full bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111] text-[11px] font-medium cursor-pointer"
+                            >
+                              Lưu
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex items-start justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setConnectTarget(null);
+                              onSelectConversation(conv.id);
+                              setHistoryOpen(false);
+                            }}
+                            className="flex-1 min-w-0 text-left cursor-pointer"
+                          >
+                            <div className="text-xs font-medium text-[#111111] dark:text-[#F5F5F5] truncate">
+                              {conv.title}
+                            </div>
+                            <div className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-1 tabular-nums">
+                              {conv.messages.length} tin nhắn · {formatConversationDate(conv.updated_at)}
+                            </div>
+                          </button>
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRenamingId(conv.id);
+                                setRenameDraft(conv.title);
+                              }}
+                              aria-label="Đổi tên cuộc trò chuyện"
+                              className="w-7 h-7 rounded-full hover:bg-white dark:hover:bg-[#2A2A2A] flex items-center justify-center text-neutral-500 hover:text-[#111111] dark:hover:text-[#F5F5F5] cursor-pointer"
+                            >
+                              <PenLine className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onDeleteConversation(conv.id)}
+                              aria-label="Xóa vĩnh viễn cuộc trò chuyện"
+                              className="w-7 h-7 rounded-full hover:bg-white dark:hover:bg-[#2A2A2A] flex items-center justify-center text-neutral-500 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </aside>
+        </div>
+      )}
+
       {!isChatStarted ? (
-        /* HOME STATE: Centered vertically & horizontally — ONLY AI title, input + actions, and intent examples */
-        <div className="flex-1 flex flex-col items-center justify-center min-h-0 px-2 py-6">
-          <div className="w-full max-w-2xl flex flex-col items-center text-center space-y-6">
+        /* HOME STATE: Centered vertically & horizontally — ONLY AI title, input + actions + Groq controls, and intent examples */
+        <div className="flex-1 flex flex-col items-center justify-center min-h-0 px-2 py-4">
+          <div className="w-full max-w-2xl flex flex-col items-center text-center space-y-5">
+            {incognitoMode && (
+              <div className="inline-flex items-center gap-2 text-xs text-[#111111] dark:text-[#FACC15] bg-[#FEF9C3] dark:bg-[#2A2410] px-3.5 py-1.5 rounded-full">
+                <EyeOff className="w-3.5 h-3.5" />
+                <span>Chế độ ẩn danh · Không lưu lịch sử</span>
+              </div>
+            )}
+
             {/* 1. AI-crafted calm headline */}
             <h1 className="font-display text-2xl sm:text-3xl md:text-[34px] font-semibold tracking-tight text-[#111111] dark:text-[#F5F5F5] leading-snug max-w-xl">
               {homeTitle}
             </h1>
 
-            {/* 2. Input + attached actions */}
+            {/* 2. Input + Groq Model Switcher + Suy luận sâu + attached actions */}
             <form
               onSubmit={handleSubmit}
-              className="w-full rounded-3xl bg-[#F6F6F6] dark:bg-[#161616] border border-black/[0.05] dark:border-white/[0.08] p-3 sm:p-4 space-y-3 text-left"
+              className="w-full rounded-3xl bg-[#F6F6F6] dark:bg-[#161616] border border-black/[0.06] dark:border-white/[0.08] p-3 sm:p-4 space-y-3 text-left"
             >
               <div className="flex items-end gap-2">
                 <textarea
@@ -409,42 +682,87 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                 </button>
               </div>
 
+              {/* Groq Model Switcher + Suy luận sâu + Lịch sử riêng tư */}
               <div className="pt-2 border-t border-black/[0.05] dark:border-white/[0.07] flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-1.5 flex-wrap">
+                  <div className="relative" ref={modelMenuRef}>
+                    <button
+                      type="button"
+                      onClick={() => setModelMenuOpen((v) => !v)}
+                      aria-haspopup="listbox"
+                      aria-expanded={modelMenuOpen}
+                      className="min-h-[32px] px-3 py-1 rounded-full bg-white hover:bg-[#EAEAEA] dark:bg-[#222222] dark:hover:bg-[#2C2C2C] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <SlidersHorizontal className="w-3.5 h-3.5 text-neutral-500 dark:text-neutral-400" />
+                      <span>{activeModelMeta.shortLabel}</span>
+                      <ChevronDown className="w-3 h-3 opacity-60" />
+                    </button>
+
+                    {modelMenuOpen && (
+                      <div
+                        role="listbox"
+                        aria-label="Chọn model Groq"
+                        className="absolute left-0 bottom-full mb-2 w-72 rounded-2xl bg-white dark:bg-[#191919] border border-black/10 dark:border-white/10 shadow-xl p-1.5 space-y-1 z-50"
+                      >
+                        {GROQ_MODEL_OPTIONS.map((m) => {
+                          const selected = m.id === selectedModel;
+                          return (
+                            <button
+                              key={m.id}
+                              type="button"
+                              role="option"
+                              aria-selected={selected}
+                              onClick={() => {
+                                onSelectModel(m.id);
+                                setModelMenuOpen(false);
+                              }}
+                              className={`w-full text-left rounded-xl px-3 py-2 transition-colors cursor-pointer flex items-start justify-between gap-2 ${
+                                selected
+                                  ? 'bg-[#FEF9C3] text-[#111111] dark:bg-[#2A2410] dark:text-[#F5F5F5]'
+                                  : 'hover:bg-[#F5F5F5] dark:hover:bg-[#242424] text-[#111111] dark:text-[#F5F5F5]'
+                              }`}
+                            >
+                              <div className="min-w-0">
+                                <div className="text-xs font-semibold flex items-center gap-1.5">
+                                  <span>{m.label}</span>
+                                </div>
+                                <div className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5 leading-snug">
+                                  {m.description}
+                                </div>
+                              </div>
+                              {selected && (
+                                <Check className="w-3.5 h-3.5 mt-0.5 shrink-0 text-[#111111] dark:text-[#FACC15]" />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
                   <button
                     type="button"
-                    onClick={() => setDrawerKind('short-signal')}
-                    className="min-h-[32px] px-3 py-1 rounded-full bg-white hover:bg-[#111111] hover:text-white dark:bg-[#222222] dark:hover:bg-[#F5F5F5] dark:hover:text-[#111111] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    aria-pressed={isEffectiveReasoning}
+                    onClick={() => onToggleReasoning(!reasoningEnabled)}
+                    className={`min-h-[32px] px-3 py-1 rounded-full text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                      isEffectiveReasoning
+                        ? 'bg-[#FACC15] text-[#111111]'
+                        : 'bg-white hover:bg-[#EAEAEA] dark:bg-[#222222] dark:hover:bg-[#2C2C2C] text-[#111111] dark:text-[#F5F5F5]'
+                    }`}
                   >
-                    <Feather className="w-3.5 h-3.5" />
-                    <span>Signals 12h</span>
+                    <Brain className="w-3.5 h-3.5" />
+                    <span>Suy luận sâu</span>
                   </button>
+
                   <button
                     type="button"
-                    onClick={() => {
-                      setDrawerRoomId(undefined);
-                      setDrawerKind('small-group');
-                    }}
-                    className="min-h-[32px] px-3 py-1 rounded-full bg-white hover:bg-[#111111] hover:text-white dark:bg-[#222222] dark:hover:bg-[#F5F5F5] dark:hover:text-[#111111] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    onClick={() => setHistoryOpen(true)}
+                    className="min-h-[32px] px-3 py-1 rounded-full bg-white hover:bg-[#EAEAEA] dark:bg-[#222222] dark:hover:bg-[#2C2C2C] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                   >
-                    <Users className="w-3.5 h-3.5" />
-                    <span>Phòng nhóm nhỏ</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDrawerKind('slow-letter')}
-                    className="min-h-[32px] px-3 py-1 rounded-full bg-white hover:bg-[#111111] hover:text-white dark:bg-[#222222] dark:hover:bg-[#F5F5F5] dark:hover:text-[#111111] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    <Mail className="w-3.5 h-3.5" />
-                    <span>Thư chậm</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDrawerKind('saved-space')}
-                    className="min-h-[32px] px-3 py-1 rounded-full bg-white hover:bg-[#111111] hover:text-white dark:bg-[#222222] dark:hover:bg-[#F5F5F5] dark:hover:text-[#111111] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    <Bookmark className="w-3.5 h-3.5" />
-                    <span>Lưu không gian</span>
+                    <History className="w-3.5 h-3.5 text-neutral-500 dark:text-neutral-400" />
+                    <span>
+                      Lịch sử{conversations.length > 0 ? ` (${conversations.length})` : ''}
+                    </span>
                   </button>
                 </div>
 
@@ -456,6 +774,44 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                 >
                   <Compass className="w-3.5 h-3.5" />
                   <span>Tìm người cùng ý định</span>
+                </button>
+              </div>
+
+              <div className="pt-1 flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setDrawerKind('short-signal')}
+                  className="min-h-[30px] px-2.5 py-1 rounded-full bg-white/80 hover:bg-[#111111] hover:text-white dark:bg-[#222222] dark:hover:bg-[#F5F5F5] dark:hover:text-[#111111] text-[11px] font-medium text-neutral-600 dark:text-neutral-300 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Feather className="w-3 h-3" />
+                  <span>Signals 12h</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDrawerRoomId(undefined);
+                    setDrawerKind('small-group');
+                  }}
+                  className="min-h-[30px] px-2.5 py-1 rounded-full bg-white/80 hover:bg-[#111111] hover:text-white dark:bg-[#222222] dark:hover:bg-[#F5F5F5] dark:hover:text-[#111111] text-[11px] font-medium text-neutral-600 dark:text-neutral-300 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Users className="w-3 h-3" />
+                  <span>Phòng nhóm nhỏ</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDrawerKind('slow-letter')}
+                  className="min-h-[30px] px-2.5 py-1 rounded-full bg-white/80 hover:bg-[#111111] hover:text-white dark:bg-[#222222] dark:hover:bg-[#F5F5F5] dark:hover:text-[#111111] text-[11px] font-medium text-neutral-600 dark:text-neutral-300 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Mail className="w-3 h-3" />
+                  <span>Thư chậm</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDrawerKind('saved-space')}
+                  className="min-h-[30px] px-2.5 py-1 rounded-full bg-white/80 hover:bg-[#111111] hover:text-white dark:bg-[#222222] dark:hover:bg-[#F5F5F5] dark:hover:text-[#111111] text-[11px] font-medium text-neutral-600 dark:text-neutral-300 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Bookmark className="w-3 h-3" />
+                  <span>Lưu không gian</span>
                 </button>
               </div>
             </form>
@@ -476,63 +832,145 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
           </div>
         </div>
       ) : (
-        /* ACTIVE CHAT STATE: Full AI Assistant conversation + Card Sections + Step A/B flow */
+        /* ACTIVE CHAT STATE: Full AI Assistant conversation + Model Switcher + Reasoning + Follow-ups + Card Sections */
         <>
-          <div className="pb-2.5 mb-1 border-b border-black/[0.06] dark:border-white/[0.08] flex items-center gap-2 shrink-0 overflow-x-auto no-scrollbar">
-            <button
-              type="button"
-              onClick={() => {
-                setConnectTarget(null);
-                onResetChat();
-              }}
-              className="min-h-[34px] px-3 py-1 rounded-full bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111] text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Ý định mới</span>
-            </button>
+          <div className="relative pb-2.5 mb-1 border-b border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar min-w-0 flex-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setConnectTarget(null);
+                  onResetChat();
+                }}
+                className="min-h-[34px] px-3 py-1 rounded-full bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111] text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Ý định mới</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => setDrawerKind('short-signal')}
-              className="min-h-[34px] px-3 py-1 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <Feather className="w-3.5 h-3.5" />
-              <span>Signals 12h</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setDrawerRoomId(undefined);
-                setDrawerKind('small-group');
-              }}
-              className="min-h-[34px] px-3 py-1 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <Users className="w-3.5 h-3.5" />
-              <span>Phòng nhóm nhỏ</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setDrawerKind('slow-letter')}
-              className="min-h-[34px] px-3 py-1 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <Mail className="w-3.5 h-3.5" />
-              <span>Thư chậm</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setDrawerKind('saved-space')}
-              className="min-h-[34px] px-3 py-1 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <Bookmark className="w-3.5 h-3.5" />
-              <span>Lưu không gian</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => setHistoryOpen(true)}
+                className="min-h-[34px] px-3 py-1 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <History className="w-3.5 h-3.5" />
+                <span>Lịch sử{conversations.length > 0 ? ` (${conversations.length})` : ''}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setDrawerKind('short-signal')}
+                className="min-h-[34px] px-3 py-1 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Feather className="w-3.5 h-3.5" />
+                <span>Signals 12h</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDrawerRoomId(undefined);
+                  setDrawerKind('small-group');
+                }}
+                className="min-h-[34px] px-3 py-1 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Users className="w-3.5 h-3.5" />
+                <span>Phòng nhóm nhỏ</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDrawerKind('slow-letter')}
+                className="min-h-[34px] px-3 py-1 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Mail className="w-3.5 h-3.5" />
+                <span>Thư chậm</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDrawerKind('saved-space')}
+                className="min-h-[34px] px-3 py-1 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Bookmark className="w-3.5 h-3.5" />
+                <span>Lưu không gian</span>
+              </button>
+            </div>
+
+            {/* Active Chat Groq Model Switcher anchored cleanly outside overflow-x-auto */}
+            <div className="relative shrink-0" ref={modelMenuRef}>
+              <button
+                type="button"
+                onClick={() => setModelMenuOpen((v) => !v)}
+                aria-haspopup="listbox"
+                aria-expanded={modelMenuOpen}
+                className="min-h-[34px] px-3 py-1 rounded-full bg-[#FEF9C3] hover:bg-[#FACC15] text-xs font-medium text-[#111111] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">{activeModelMeta.shortLabel}</span>
+                <span className="sm:hidden">Model</span>
+                <ChevronDown className="w-3 h-3 opacity-70" />
+              </button>
+
+              {modelMenuOpen && (
+                <div
+                  role="listbox"
+                  aria-label="Chọn model Groq"
+                  className="absolute right-0 top-full mt-2 w-72 rounded-2xl bg-white dark:bg-[#191919] border border-black/10 dark:border-white/10 shadow-xl p-1.5 space-y-1 z-50"
+                >
+                  {GROQ_MODEL_OPTIONS.map((m) => {
+                    const selected = m.id === selectedModel;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        role="option"
+                        aria-selected={selected}
+                        onClick={() => {
+                          onSelectModel(m.id);
+                          setModelMenuOpen(false);
+                        }}
+                        className={`w-full text-left rounded-xl px-3 py-2 transition-colors cursor-pointer flex items-start justify-between gap-2 ${
+                          selected
+                            ? 'bg-[#FEF9C3] text-[#111111] dark:bg-[#2A2410] dark:text-[#F5F5F5]'
+                            : 'hover:bg-[#F5F5F5] dark:hover:bg-[#242424] text-[#111111] dark:text-[#F5F5F5]'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold">{m.label}</div>
+                          <div className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5 leading-snug">
+                            {m.description}
+                          </div>
+                        </div>
+                        {selected && (
+                          <Check className="w-3.5 h-3.5 mt-0.5 shrink-0 text-[#111111] dark:text-[#FACC15]" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
+
+          {incognitoMode && (
+            <div className="mb-1 px-3 py-1.5 rounded-2xl bg-[#FEF9C3]/80 dark:bg-[#2A2410] text-[11px] text-[#111111] dark:text-[#FACC15] flex items-center justify-between gap-2 shrink-0">
+              <span className="inline-flex items-center gap-1.5">
+                <EyeOff className="w-3.5 h-3.5 shrink-0" />
+                <span>Chế độ trò chuyện ẩn danh · Không lưu lịch sử, tự xóa khi đóng trang</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => onToggleIncognito(false)}
+                className="underline underline-offset-2 font-medium shrink-0 cursor-pointer"
+              >
+                Tắt
+              </button>
+            </div>
+          )}
 
           <div
             ref={scrollContainerRef}
             className="flex-1 overflow-y-auto calm-scroll py-2 space-y-6"
           >
-            {messages.map((msg) => {
+            {messages.map((msg, msgIdx) => {
               const showCardSections =
                 msg.role === 'assistant' &&
                 Boolean(
@@ -542,29 +980,69 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                     (msg.space_suggestions && msg.space_suggestions.length > 0)
                 );
 
+              const isLatestMessage = msgIdx === messages.length - 1;
+              const isThinkingExpanded =
+                expandedThinking[msg.id] ?? (Boolean(msg.thinking) && !msg.content && loadingReply);
+
               return (
                 <div key={msg.id} className="space-y-4">
-                  <div
-                    className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
-                  >
-                    <div
-                      className={`max-w-[88%] rounded-3xl px-5 py-3.5 text-[15px] leading-relaxed ${
-                        msg.role === 'user'
-                          ? 'bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111]'
-                          : 'bg-[#F6F6F6] text-[#111111] dark:bg-[#161616] dark:text-[#F5F5F5]'
-                      }`}
-                    >
-                      {msg.role === 'assistant' && msg.inferred_topic && (
-                        <div className="mb-1.5 text-xs text-neutral-400 dark:text-neutral-500">
-                          Intent ghi nhận ·{' '}
-                          <span className="text-[#111111] dark:text-[#F5F5F5] font-medium">
-                            {msg.inferred_topic}
+                  {/* Collapsible AI Reasoning / Thinking Process Box above AI reply */}
+                  {msg.role === 'assistant' && msg.thinking && (
+                    <div className="flex justify-start">
+                      <div className="max-w-[88%] w-full sm:w-auto sm:min-w-[300px] rounded-2xl bg-[#FAFAFA] dark:bg-[#141414] border border-black/[0.06] dark:border-white/[0.08] overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedThinking((prev) => ({
+                              ...prev,
+                              [msg.id]: !isThinkingExpanded,
+                            }))
+                          }
+                          aria-expanded={isThinkingExpanded}
+                          className="w-full px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-[#F3F3F3] dark:hover:bg-[#1B1B1B] transition-colors cursor-pointer"
+                        >
+                          <span className="inline-flex items-center gap-2 text-xs font-medium text-[#111111] dark:text-[#F5F5F5]">
+                            <span className="w-2 h-2 rounded-full bg-[#FACC15] shrink-0" />
+                            <span>Quá trình suy luận của AI</span>
                           </span>
-                        </div>
-                      )}
-                      <p className="whitespace-pre-wrap">{msg.content}</p>
+                          {isThinkingExpanded ? (
+                            <ChevronUp className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
+                          ) : (
+                            <ChevronDown className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
+                          )}
+                        </button>
+                        {isThinkingExpanded && (
+                          <div className="px-4 pb-3 pt-1 border-t border-black/[0.05] dark:border-white/[0.06] text-xs text-neutral-600 dark:text-neutral-300 leading-relaxed whitespace-pre-wrap">
+                            {msg.thinking}
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  </div>
+                  )}
+
+                  {(msg.role === 'user' || msg.content) && (
+                    <div
+                      className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                    >
+                      <div
+                        className={`max-w-[88%] rounded-3xl px-5 py-3.5 text-[15px] leading-relaxed ${
+                          msg.role === 'user'
+                            ? 'bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111]'
+                            : 'bg-[#F6F6F6] text-[#111111] dark:bg-[#161616] dark:text-[#F5F5F5]'
+                        }`}
+                      >
+                        {msg.role === 'assistant' && msg.inferred_topic && (
+                          <div className="mb-1.5 text-xs text-neutral-400 dark:text-neutral-500">
+                            Intent ghi nhận ·{' '}
+                            <span className="text-[#111111] dark:text-[#F5F5F5] font-medium">
+                              {msg.inferred_topic}
+                            </span>
+                          </div>
+                        )}
+                        <p className="whitespace-pre-wrap">{msg.content}</p>
+                      </div>
+                    </div>
+                  )}
 
                   {showCardSections && (
                     <div className="space-y-6 pt-1">
@@ -753,6 +1231,32 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                       )}
                     </div>
                   )}
+
+                  {/* SMART FOLLOW-UPS: 2-3 quick continuation replies under latest AI turn */}
+                  {msg.role === 'assistant' &&
+                    isLatestMessage &&
+                    !loadingReply &&
+                    msg.follow_ups &&
+                    msg.follow_ups.length > 0 && (
+                      <div className="space-y-2 pt-1">
+                        <div className="px-1 text-[11px] text-neutral-400 dark:text-neutral-500">
+                          Gợi ý tiếp nối nhanh
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {msg.follow_ups.slice(0, 3).map((followUp) => (
+                            <button
+                              key={followUp}
+                              type="button"
+                              onClick={() => onSendMessage(followUp, false)}
+                              className="min-h-[36px] px-3.5 py-2 rounded-full bg-white hover:bg-[#FEF9C3] border border-black/10 hover:border-[#FACC15] dark:bg-[#161616] dark:border-white/10 dark:hover:bg-[#242424] text-xs text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 text-left transition-colors cursor-pointer"
+                            >
+                              <CornerDownRight className="w-3 h-3 text-neutral-400 shrink-0" />
+                              <span>{followUp}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                 </div>
               );
             })}
@@ -968,25 +1472,44 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
               </div>
             )}
 
-            {loadingReply && messages[messages.length - 1]?.role !== 'assistant' && (
-              <div className="flex justify-start">
-                <div className="rounded-3xl bg-[#F6F6F6] dark:bg-[#161616] px-5 py-3.5 text-sm text-neutral-400 dark:text-neutral-500">
-                  Đang lắng nghe và tìm kết nối phù hợp...
+            {loadingReply &&
+              (messages[messages.length - 1]?.role !== 'assistant' ||
+                (!messages[messages.length - 1]?.content &&
+                  !messages[messages.length - 1]?.thinking)) && (
+                <div className="flex justify-start">
+                  <div className="rounded-3xl bg-[#F6F6F6] dark:bg-[#161616] px-5 py-3.5 text-sm text-neutral-400 dark:text-neutral-500">
+                    Đang lắng nghe và tìm kết nối phù hợp...
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
           </div>
 
-          <div className="pt-4 shrink-0 space-y-3 bg-white dark:bg-[#0B0B0B]">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs text-neutral-400 dark:text-neutral-500 truncate">
-                {currentUser.display_name} · Không áp lực, luôn tôn trọng nhịp riêng
-              </span>
+          <div className="pt-3 shrink-0 space-y-2.5 bg-white dark:bg-[#0B0B0B]">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  aria-pressed={isEffectiveReasoning}
+                  onClick={() => onToggleReasoning(!reasoningEnabled)}
+                  className={`min-h-[34px] px-3 py-1.5 rounded-full text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                    isEffectiveReasoning
+                      ? 'bg-[#FACC15] text-[#111111]'
+                      : 'bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-[#111111] dark:text-[#F5F5F5]'
+                  }`}
+                >
+                  <Brain className="w-3.5 h-3.5" />
+                  <span>Suy luận sâu</span>
+                </button>
+                <span className="hidden sm:inline text-xs text-neutral-400 dark:text-neutral-500 truncate">
+                  {activeModelMeta.shortLabel}
+                </span>
+              </div>
+
               <button
                 type="button"
                 onClick={handleFindMatches}
                 disabled={loadingReply}
-                className="min-h-[36px] px-3.5 py-1.5 rounded-full bg-[#F4F4F4] hover:bg-[#111111] hover:text-white dark:bg-[#1C1C1C] dark:hover:bg-[#F5F5F5] dark:hover:text-[#111111] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap transition-colors cursor-pointer disabled:opacity-50"
+                className="min-h-[34px] px-3.5 py-1.5 rounded-full bg-[#F4F4F4] hover:bg-[#111111] hover:text-white dark:bg-[#1C1C1C] dark:hover:bg-[#F5F5F5] dark:hover:text-[#111111] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap transition-colors cursor-pointer disabled:opacity-50"
               >
                 <Compass className="w-3.5 h-3.5" />
                 <span>Tìm người cùng ý định</span>

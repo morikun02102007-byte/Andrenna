@@ -4,6 +4,7 @@ import {
   buildFallbackHomeTitle,
   buildLifeSuggestionsForCategory,
   buildSmartFallback,
+  buildSmartFollowUps,
   buildSpaceSuggestions,
   detectLifeCategory,
   type AssistantResponsePayload,
@@ -12,6 +13,7 @@ import {
 } from '../src/lib/assistantFallback.ts';
 import type {
   GreetingDraft,
+  GroqModelId,
   IntentDomainCategory,
   LifeNeedSuggestion,
   SpaceSuggestion,
@@ -31,14 +33,19 @@ export interface AssistantRequestBody {
   };
   forceMatch?: boolean;
   stream?: boolean;
+  model?: GroqModelId | string;
+  reasoningEnabled?: boolean;
 }
 
 export type AssistantStreamEvent =
+  | { type: 'thinking'; thinking: string }
   | { type: 'partial'; reply: string }
   | { type: 'done'; payload: AssistantResponsePayload };
 
 interface RawAssistantJson {
   reply?: string;
+  thinking?: string | null;
+  follow_ups?: string[];
   hasIntent?: boolean;
   intent?: Partial<InferredIntentPayload> | null;
   life_suggestions?: Array<Partial<LifeNeedSuggestion>>;
@@ -65,6 +72,18 @@ const VALID_ACTIONS = new Set([
   'roleplay',
 ]);
 
+const KNOWN_GROQ_MODELS: GroqModelId[] = [
+  'llama-3.3-70b-versatile',
+  'llama-3.1-8b-instant',
+  'deepseek-r1-distill-llama-70b',
+  'qwen/qwen3-32b',
+];
+
+const REASONING_NATIVE_MODELS = new Set<string>([
+  'deepseek-r1-distill-llama-70b',
+  'qwen/qwen3-32b',
+]);
+
 const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
 
 function getGroqKey(): string {
@@ -73,14 +92,22 @@ function getGroqKey(): string {
   return key;
 }
 
-function getGroqModels(): string[] {
-  const configured = (process.env.GROQ_MODEL || '').trim();
-  const list = [
-    ...(configured ? [configured] : []),
-    'llama-3.3-70b-versatile',
-    'openai/gpt-oss-120b',
-  ];
-  return Array.from(new Set(list));
+function resolveRequestedGroqModel(requested?: string): GroqModelId {
+  if (requested && (KNOWN_GROQ_MODELS as string[]).includes(requested)) {
+    return requested as GroqModelId;
+  }
+  const envDefault = (process.env.GROQ_MODEL || '').trim();
+  if (envDefault && (KNOWN_GROQ_MODELS as string[]).includes(envDefault)) {
+    return envDefault as GroqModelId;
+  }
+  return 'llama-3.3-70b-versatile';
+}
+
+function getGroqModelChain(requested?: string): string[] {
+  const primary = resolveRequestedGroqModel(requested);
+  return Array.from(
+    new Set([primary, 'llama-3.3-70b-versatile', 'llama-3.1-8b-instant'])
+  );
 }
 
 function getGeminiClient(): GoogleGenAI | null {
@@ -123,6 +150,141 @@ export function readPublicAppConfig() {
   };
 }
 
+function extractThinkAndRest(rawText: string): {
+  thinking: string;
+  rest: string;
+  thinkClosed: boolean;
+} {
+  const text = rawText || '';
+  const openIdx = text.indexOf('<think>');
+  if (openIdx === -1) {
+    return { thinking: '', rest: text, thinkClosed: true };
+  }
+
+  const thinkChunks: string[] = [];
+  let rest = text.slice(0, openIdx);
+  let cursor = openIdx;
+  let thinkClosed = true;
+
+  while (cursor < text.length) {
+    const start = text.indexOf('<think>', cursor);
+    if (start === -1) {
+      rest += text.slice(cursor);
+      break;
+    }
+    rest += text.slice(cursor, start);
+    const contentStart = start + '<think>'.length;
+    const end = text.indexOf('</think>', contentStart);
+    if (end === -1) {
+      thinkChunks.push(text.slice(contentStart));
+      thinkClosed = false;
+      cursor = text.length;
+      break;
+    }
+    thinkChunks.push(text.slice(contentStart, end));
+    cursor = end + '</think>'.length;
+  }
+
+  return {
+    thinking: thinkChunks.join('\n\n').trim(),
+    rest: rest.trim(),
+    thinkClosed,
+  };
+}
+
+function stripAnyThinkTags(text: string): string {
+  return text.replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, '').trim();
+}
+
+function extractBalancedJsonObject(raw: string): string | null {
+  const cleaned = raw
+    .replace(/```json\s*/gi, '')
+    .replace(/```/g, '')
+    .trim();
+  const start = cleaned.indexOf('{');
+  if (start === -1) return null;
+
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+
+  for (let i = start; i < cleaned.length; i++) {
+    const ch = cleaned[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === '{') {
+      depth++;
+    } else if (ch === '}') {
+      depth--;
+      if (depth === 0) {
+        return cleaned.slice(start, i + 1);
+      }
+    }
+  }
+  return null;
+}
+
+function parseJsonSafe<T>(rawText: string): T | null {
+  const extracted = extractBalancedJsonObject(rawText);
+  if (!extracted) return null;
+  try {
+    return JSON.parse(extracted) as T;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Incrementally extracts the "reply" string from a partial JSON buffer for live streaming.
+ */
+function extractPartialReplyFromJson(rawJson: string): string | null {
+  const match = /"reply"\s*:\s*"/.exec(rawJson);
+  if (!match) return null;
+  let i = match.index + match[0].length;
+  let out = '';
+
+  while (i < rawJson.length) {
+    const ch = rawJson[i];
+    if (ch === '"') {
+      return stripAnyThinkTags(out);
+    }
+    if (ch === '\\') {
+      if (i + 1 >= rawJson.length) break;
+      const next = rawJson[i + 1];
+      if (next === '"') out += '"';
+      else if (next === '\\') out += '\\';
+      else if (next === '/') out += '/';
+      else if (next === 'n') out += '\n';
+      else if (next === 'r') out += '\r';
+      else if (next === 't') out += '\t';
+      else if (next === 'u') {
+        const hex = rawJson.slice(i + 2, i + 6);
+        if (hex.length < 4) break;
+        const code = parseInt(hex, 16);
+        if (!Number.isNaN(code)) out += String.fromCharCode(code);
+        i += 4;
+      } else {
+        out += next;
+      }
+      i += 2;
+    } else {
+      out += ch;
+      i += 1;
+    }
+  }
+  return stripAnyThinkTags(out);
+}
+
 function buildAssistantPromptContext(body: AssistantRequestBody) {
   const message = (body.message || '').trim();
   const history = Array.isArray(body.history) ? body.history.slice(-8) : [];
@@ -131,12 +293,21 @@ function buildAssistantPromptContext(body: AssistantRequestBody) {
     : [];
   const displayName = body.profile?.display_name || 'bạn';
   const forceMatch = Boolean(body.forceMatch);
+  const requestedModel = resolveRequestedGroqModel(body.model);
+  const wantsThinking =
+    Boolean(body.reasoningEnabled) || REASONING_NATIVE_MODELS.has(requestedModel);
 
   const effectiveMessage =
     message ||
     (forceMatch
       ? 'Giúp mình tìm một kết nối 1-1 nhẹ nhàng, cùng tần số dựa trên nhãn thoải mái của mình.'
       : 'Xin chào');
+
+  const thinkingInstruction = wantsThinking
+    ? `CHẾ ĐỘ SUY LUẬN ĐANG BẬT:
+- Trước khi xuất JSON, hãy viết quá trình phân tích nội tâm & ý định ngắn gọn (2–4 câu tiếng Việt tự nhiên, sâu sắc, thấu cảm: phân tích tâm trạng ngầm, ranh giới thoải mái và hướng gợi ý phù hợp) bên trong đúng cặp thẻ <think>...</think>.
+- Ngay sau thẻ đóng </think>, trả về ĐÚNG 1 đối tượng JSON thuần (không markdown, không \`\`\`).`
+    : `CHỈ trả về ĐÚNG 1 đối tượng JSON thuần (không markdown, không \`\`\`, không văn bản thừa).`;
 
   const systemInstruction = `Bạn là AI Assistant của ANDRENNA — một mạng xã hội tối giản, ưu tiên giao tiếp bằng chữ dành cho người hướng nội, người nhạy cảm, cộng đồng LGBTQ+, người khiếm thính/câm và những ai cần không gian bình yên.
 
@@ -145,9 +316,12 @@ Nguyên tắc bắt buộc:
 2. Không bao giờ thúc ép gọi thoại/video nếu người dùng chưa chủ động nhắc tới.
 3. Đặt hasIntent = true bất cứ khi nào người dùng nhắc đến đời sống cá nhân, tâm trạng, nhu cầu thường ngày (tâm sự, học/làm việc im lặng, đi dạo/cà phê/ăn uống, góp ý đồ/gu thẩm mỹ, role-play, collab/dự án, vượt qua giai đoạn khó khăn) hoặc khi forceMatch = true.
 4. Phân loại category vào 1 trong 8 giá trị: "confide" | "cowork" | "hangout" | "aesthetic" | "roleplay" | "support" | "collab" | "general". Đặt is_collab = true nếu liên quan hợp tác, dự án, sáng tạo chung, hoặc làm việc cùng nhau.
-5. Trả về ĐÚNG 1 đối tượng JSON thuần (không markdown, không \`\`\`) với "reply" là trường ĐẦU TIÊN để hỗ trợ streaming mượt mà:
+5. Luôn tạo "follow_ups": mảng gồm đúng 3 câu gợi ý tiếp nối ngắn gọn (5–14 từ tiếng Việt, góc nhìn ngôi thứ nhất "Mình...") để người dùng ít nói chỉ cần chạm nhẹ là tiếp tục trò chuyện được ngay.
+6. ${thinkingInstruction}
+
+Cấu trúc JSON bắt buộc (đặt "reply" làm trường ĐẦU TIÊN để stream mượt mà):
 {
-  "reply": "string (2-4 câu tiếng Việt)",
+  "reply": "string (2-4 câu tiếng Việt tự nhiên, KHÔNG chứa thẻ <think>)",
   "hasIntent": boolean,
   "intent": null | {
     "inferred_topic": "string",
@@ -178,7 +352,8 @@ Nguyên tắc bắt buộc:
       "subtitle": "string",
       "cta_label": "string"
     }
-  ]
+  ],
+  "follow_ups": ["3 câu gợi ý tiếp nối ngắn gọn bằng tiếng Việt"]
 }
 Ngữ cảnh thành viên: Tên "${displayName}", nhãn thoải mái: [${profileTags.join(', ')}]. Chế độ gợi ý chủ động: ${forceMatch}.`;
 
@@ -191,6 +366,8 @@ Ngữ cảnh thành viên: Tên "${displayName}", nhãn thoải mái: [${profile
     effectiveMessage,
     profileTags,
     forceMatch,
+    requestedModel,
+    wantsThinking,
     systemInstruction,
     conversationTranscript,
     history,
@@ -201,7 +378,12 @@ function normalizeAssistantOutput(
   parsed: RawAssistantJson,
   effectiveMessage: string,
   profileTags: string[],
-  forceMatch: boolean
+  forceMatch: boolean,
+  options: {
+    extractedThinking?: string;
+    wantsThinking: boolean;
+    modelUsed: string;
+  }
 ): AssistantResponsePayload {
   const hasIntent = Boolean(parsed.hasIntent || forceMatch);
   const paceValue: 'gentle' | 'slow' | 'open' =
@@ -214,6 +396,13 @@ function normalizeAssistantOutput(
     VALID_CATEGORIES.includes(parsed.intent.category as IntentDomainCategory)
       ? (parsed.intent.category as IntentDomainCategory)
       : detectedCat;
+
+  const isCollab = Boolean(
+    parsed.intent?.is_collab ??
+      (resolvedCategory === 'collab' || resolvedCategory === 'cowork')
+  );
+
+  const topic = parsed.intent?.inferred_topic || 'Kết nối 1-1 nhẹ nhàng';
 
   const fallbackSuggestions = buildLifeSuggestionsForCategory(
     resolvedCategory,
@@ -273,13 +462,10 @@ function normalizeAssistantOutput(
 
   const intentPayload: InferredIntentPayload | null = hasIntent
     ? {
-        inferred_topic: parsed.intent?.inferred_topic || 'Kết nối 1-1 nhẹ nhàng',
+        inferred_topic: topic,
         pace: paceValue,
         category: resolvedCategory,
-        is_collab: Boolean(
-          parsed.intent?.is_collab ??
-            (resolvedCategory === 'collab' || resolvedCategory === 'cowork')
-        ),
+        is_collab: isCollab,
         seeking:
           Array.isArray(parsed.intent?.seeking) && parsed.intent!.seeking.length > 0
             ? parsed.intent!.seeking.slice(0, 4)
@@ -304,10 +490,44 @@ function normalizeAssistantOutput(
       }
     : null;
 
+  // Separate any embedded <think> block that leaked inside parsed.reply
+  const replySplit = extractThinkAndRest(parsed.reply || '');
+  const cleanReply =
+    replySplit.rest ||
+    buildSmartFallback(effectiveMessage, profileTags, forceMatch).reply;
+
+  const combinedThinking = [
+    options.extractedThinking?.trim() || '',
+    replySplit.thinking.trim(),
+    typeof parsed.thinking === 'string' ? parsed.thinking.trim() : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+    .trim();
+
+  const fallbackThinking = options.wantsThinking
+    ? buildSmartFallback(effectiveMessage, profileTags, forceMatch, {
+        reasoningEnabled: true,
+        modelId: options.modelUsed,
+      }).thinking
+    : null;
+
+  const rawFollowUps = Array.isArray(parsed.follow_ups)
+    ? parsed.follow_ups
+        .map((item) => (typeof item === 'string' ? item.trim() : ''))
+        .filter((item) => item.length >= 4 && item.length <= 120)
+    : [];
+
+  const followUps =
+    rawFollowUps.length >= 2
+      ? rawFollowUps.slice(0, 3)
+      : buildSmartFollowUps(resolvedCategory, topic, isCollab);
+
   return {
-    reply:
-      parsed.reply ||
-      buildSmartFallback(effectiveMessage, profileTags, forceMatch).reply,
+    reply: cleanReply,
+    thinking: combinedThinking || fallbackThinking || null,
+    follow_ups: followUps,
+    model_used: options.modelUsed,
     hasIntent,
     intent: intentPayload,
     life_suggestions: lifeSuggestions,
@@ -315,78 +535,27 @@ function normalizeAssistantOutput(
   };
 }
 
-/**
- * Incrementally extracts the "reply" string from a partial JSON stream so the UI can stream tokens live.
- */
-function extractPartialReplyFromJson(rawJson: string): string | null {
-  const match = /"reply"\s*:\s*"/.exec(rawJson);
-  if (!match) return null;
-  let i = match.index + match[0].length;
-  let out = '';
-
-  while (i < rawJson.length) {
-    const ch = rawJson[i];
-    if (ch === '"') {
-      return out;
-    }
-    if (ch === '\\') {
-      if (i + 1 >= rawJson.length) break;
-      const next = rawJson[i + 1];
-      if (next === '"') out += '"';
-      else if (next === '\\') out += '\\';
-      else if (next === '/') out += '/';
-      else if (next === 'n') out += '\n';
-      else if (next === 'r') out += '\r';
-      else if (next === 't') out += '\t';
-      else if (next === 'u') {
-        const hex = rawJson.slice(i + 2, i + 6);
-        if (hex.length < 4) break;
-        const code = parseInt(hex, 16);
-        if (!Number.isNaN(code)) out += String.fromCharCode(code);
-        i += 4;
-      } else {
-        out += next;
-      }
-      i += 2;
-    } else {
-      out += ch;
-      i += 1;
-    }
-  }
-  return out;
-}
-
-function parseJsonSafe<T>(rawText: string): T | null {
-  const trimmed = rawText.trim();
-  if (!trimmed) return null;
-  const cleaned = trimmed
-    .replace(/^```json\s*/i, '')
-    .replace(/^```\s*/i, '')
-    .replace(/\s*```$/i, '')
-    .trim();
-  try {
-    return JSON.parse(cleaned) as T;
-  } catch {
-    return null;
-  }
-}
-
-async function callGroqJson(
-  systemPrompt: string,
-  userPrompt: string,
-  history: HistoryMessage[] = []
-): Promise<string | null> {
+async function callGroqAssistant(params: {
+  models: string[];
+  systemPrompt: string;
+  userPrompt: string;
+  history: HistoryMessage[];
+  wantsThinking: boolean;
+}): Promise<{ content: string; reasoning: string; modelUsed: string } | null> {
   const groqKey = getGroqKey();
   if (!groqKey) return null;
 
   const messages = [
-    { role: 'system', content: systemPrompt },
-    ...history.map((h) => ({ role: h.role, content: h.content })),
-    { role: 'user', content: userPrompt },
+    { role: 'system', content: params.systemPrompt },
+    ...params.history.map((h) => ({ role: h.role, content: h.content })),
+    { role: 'user', content: params.userPrompt },
   ];
 
-  for (const model of getGroqModels()) {
+  for (const model of params.models) {
     try {
+      const useJsonObjectFormat =
+        !params.wantsThinking && !REASONING_NATIVE_MODELS.has(model);
+
       const response = await fetch(GROQ_ENDPOINT, {
         method: 'POST',
         headers: {
@@ -397,27 +566,33 @@ async function callGroqJson(
           model,
           messages,
           temperature: 0.65,
-          response_format: { type: 'json_object' },
+          ...(useJsonObjectFormat ? { response_format: { type: 'json_object' } } : {}),
         }),
       });
       if (!response.ok) continue;
+
       const data = (await response.json()) as {
-        choices?: Array<{ message?: { content?: string } }>;
+        choices?: Array<{
+          message?: { content?: string; reasoning?: string };
+        }>;
       };
-      const content = data.choices?.[0]?.message?.content?.trim();
-      if (content) return content;
+      const content = data.choices?.[0]?.message?.content?.trim() || '';
+      const reasoning = data.choices?.[0]?.message?.reasoning?.trim() || '';
+      if (content) {
+        return { content, reasoning, modelUsed: model };
+      }
     } catch {
-      // Try next Groq model or fallback
+      // Fallback to next Groq model in chain
     }
   }
   return null;
 }
 
-async function callGroqText(prompt: string): Promise<string | null> {
+async function callGroqText(prompt: string, requestedModel?: string): Promise<string | null> {
   const groqKey = getGroqKey();
   if (!groqKey) return null;
 
-  for (const model of getGroqModels()) {
+  for (const model of getGroqModelChain(requestedModel)) {
     try {
       const response = await fetch(GROQ_ENDPOINT, {
         method: 'POST',
@@ -435,8 +610,10 @@ async function callGroqText(prompt: string): Promise<string | null> {
       const data = (await response.json()) as {
         choices?: Array<{ message?: { content?: string } }>;
       };
-      const content = data.choices?.[0]?.message?.content?.trim();
-      if (content) return content;
+      const raw = data.choices?.[0]?.message?.content?.trim();
+      if (raw) {
+        return stripAnyThinkTags(raw);
+      }
     } catch {
       // Try next model
     }
@@ -444,22 +621,31 @@ async function callGroqText(prompt: string): Promise<string | null> {
   return null;
 }
 
-async function* streamGroqJson(
-  systemPrompt: string,
-  userPrompt: string,
-  history: HistoryMessage[] = []
-): AsyncGenerator<{ partialReply?: string; fullJson?: string }> {
+async function* streamGroqAssistant(params: {
+  models: string[];
+  systemPrompt: string;
+  userPrompt: string;
+  history: HistoryMessage[];
+  wantsThinking: boolean;
+}): AsyncGenerator<{
+  partialThinking?: string;
+  partialReply?: string;
+  done?: { content: string; reasoning: string; modelUsed: string };
+}> {
   const groqKey = getGroqKey();
   if (!groqKey) return;
 
   const messages = [
-    { role: 'system', content: systemPrompt },
-    ...history.map((h) => ({ role: h.role, content: h.content })),
-    { role: 'user', content: userPrompt },
+    { role: 'system', content: params.systemPrompt },
+    ...params.history.map((h) => ({ role: h.role, content: h.content })),
+    { role: 'user', content: params.userPrompt },
   ];
 
-  for (const model of getGroqModels()) {
+  for (const model of params.models) {
     try {
+      const useJsonObjectFormat =
+        !params.wantsThinking && !REASONING_NATIVE_MODELS.has(model);
+
       const response = await fetch(GROQ_ENDPOINT, {
         method: 'POST',
         headers: {
@@ -471,7 +657,7 @@ async function* streamGroqJson(
           messages,
           temperature: 0.65,
           stream: true,
-          response_format: { type: 'json_object' },
+          ...(useJsonObjectFormat ? { response_format: { type: 'json_object' } } : {}),
         }),
       });
 
@@ -480,8 +666,10 @@ async function* streamGroqJson(
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let sseBuffer = '';
-      let rawJson = '';
-      let lastPartialReply = '';
+      let contentBuffer = '';
+      let reasoningFieldBuffer = '';
+      let lastEmittedThinking = '';
+      let lastEmittedReply = '';
 
       while (true) {
         const { value, done } = await reader.read();
@@ -495,17 +683,43 @@ async function* streamGroqJson(
           if (!trimmed.startsWith('data:')) continue;
           const payload = trimmed.slice(5).trim();
           if (payload === '[DONE]') continue;
+
           try {
             const parsed = JSON.parse(payload) as {
-              choices?: Array<{ delta?: { content?: string } }>;
+              choices?: Array<{
+                delta?: { content?: string; reasoning?: string };
+              }>;
             };
-            const delta = parsed.choices?.[0]?.delta?.content || '';
-            if (!delta) continue;
-            rawJson += delta;
-            const replySoFar = extractPartialReplyFromJson(rawJson);
-            if (replySoFar && replySoFar.length > lastPartialReply.length) {
-              lastPartialReply = replySoFar;
-              yield { partialReply: replySoFar };
+            const deltaContent = parsed.choices?.[0]?.delta?.content || '';
+            const deltaReasoning = parsed.choices?.[0]?.delta?.reasoning || '';
+
+            if (deltaReasoning) {
+              reasoningFieldBuffer += deltaReasoning;
+            }
+            if (deltaContent) {
+              contentBuffer += deltaContent;
+            }
+
+            const { thinking: tagThinking, rest } = extractThinkAndRest(contentBuffer);
+            const combinedThinking = [reasoningFieldBuffer.trim(), tagThinking]
+              .filter(Boolean)
+              .join('\n\n')
+              .trim();
+
+            if (
+              combinedThinking &&
+              combinedThinking.length > lastEmittedThinking.length
+            ) {
+              lastEmittedThinking = combinedThinking;
+              yield { partialThinking: combinedThinking };
+            }
+
+            if (rest) {
+              const replySoFar = extractPartialReplyFromJson(rest);
+              if (replySoFar && replySoFar.length > lastEmittedReply.length) {
+                lastEmittedReply = replySoFar;
+                yield { partialReply: replySoFar };
+              }
             }
           } catch {
             // Ignore malformed SSE fragment
@@ -513,12 +727,18 @@ async function* streamGroqJson(
         }
       }
 
-      if (rawJson.trim()) {
-        yield { fullJson: rawJson };
+      if (contentBuffer.trim()) {
+        yield {
+          done: {
+            content: contentBuffer,
+            reasoning: reasoningFieldBuffer,
+            modelUsed: model,
+          },
+        };
         return;
       }
     } catch {
-      // Try next model
+      // Automatically fallback to next Groq model in chain
     }
   }
 }
@@ -529,6 +749,11 @@ const GEMINI_RESPONSE_SCHEMA = {
     reply: {
       type: Type.STRING,
       description: 'Phản hồi tiếng Việt nhẹ nhàng, tự nhiên, không phán xét (2-4 câu).',
+    },
+    thinking: {
+      type: Type.STRING,
+      nullable: true,
+      description: 'Quá trình phân tích nội tâm & ý định ngắn gọn (2-4 câu tiếng Việt) khi bật suy luận.',
     },
     hasIntent: {
       type: Type.BOOLEAN,
@@ -576,6 +801,11 @@ const GEMINI_RESPONSE_SCHEMA = {
         },
       },
     },
+    follow_ups: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+      description: '3 gợi ý câu trả lời tiếp nối ngắn gọn cho người dùng.',
+    },
   },
   required: ['reply', 'hasIntent'],
 };
@@ -587,26 +817,39 @@ export async function generateAssistantReply(
     effectiveMessage,
     profileTags,
     forceMatch,
+    requestedModel,
+    wantsThinking,
     systemInstruction,
     conversationTranscript,
     history,
   } = buildAssistantPromptContext(body);
 
-  // 1. Primary: Groq Direct API (GROQ_API_KEY)
-  const groqRaw = await callGroqJson(systemInstruction, effectiveMessage, history);
-  if (groqRaw) {
-    const parsed = parseJsonSafe<RawAssistantJson>(groqRaw);
+  // 1. Primary: Groq Direct API with chosen model + automatic fallback chain
+  const groqResult = await callGroqAssistant({
+    models: getGroqModelChain(requestedModel),
+    systemPrompt: systemInstruction,
+    userPrompt: effectiveMessage,
+    history,
+    wantsThinking,
+  });
+
+  if (groqResult) {
+    const { thinking: tagThinking, rest } = extractThinkAndRest(groqResult.content);
+    const parsed = parseJsonSafe<RawAssistantJson>(rest);
     if (parsed && typeof parsed.reply === 'string') {
-      return normalizeAssistantOutput(
-        parsed,
-        effectiveMessage,
-        profileTags,
-        forceMatch
-      );
+      const combinedThinking = [groqResult.reasoning, tagThinking]
+        .filter(Boolean)
+        .join('\n\n')
+        .trim();
+      return normalizeAssistantOutput(parsed, effectiveMessage, profileTags, forceMatch, {
+        extractedThinking: combinedThinking,
+        wantsThinking,
+        modelUsed: groqResult.modelUsed,
+      });
     }
   }
 
-  // 2. Fallback: Gemini (@google/genai with GEMINI_API_KEY)
+  // 2. Fallback: Gemini (@google/genai) when GROQ_API_KEY is not configured
   const ai = getGeminiClient();
   if (ai) {
     for (const modelName of ['gemini-3.1-flash-lite', 'gemini-4-hydrogen']) {
@@ -620,13 +863,19 @@ export async function generateAssistantReply(
             responseSchema: GEMINI_RESPONSE_SCHEMA,
           },
         });
-        const parsed = parseJsonSafe<RawAssistantJson>(response.text ?? '');
+        const { thinking: tagThinking, rest } = extractThinkAndRest(response.text ?? '');
+        const parsed = parseJsonSafe<RawAssistantJson>(rest);
         if (parsed && typeof parsed.reply === 'string') {
           return normalizeAssistantOutput(
             parsed,
             effectiveMessage,
             profileTags,
-            forceMatch
+            forceMatch,
+            {
+              extractedThinking: tagThinking,
+              wantsThinking,
+              modelUsed: requestedModel,
+            }
           );
         }
       } catch {
@@ -635,7 +884,10 @@ export async function generateAssistantReply(
     }
   }
 
-  return buildSmartFallback(effectiveMessage, profileTags, forceMatch);
+  return buildSmartFallback(effectiveMessage, profileTags, forceMatch, {
+    reasoningEnabled: wantsThinking,
+    modelId: requestedModel,
+  });
 }
 
 export async function* streamAssistantReply(
@@ -645,28 +897,46 @@ export async function* streamAssistantReply(
     effectiveMessage,
     profileTags,
     forceMatch,
+    requestedModel,
+    wantsThinking,
     systemInstruction,
     conversationTranscript,
     history,
   } = buildAssistantPromptContext(body);
 
-  // 1. Primary: Groq Direct API SSE streaming
+  // 1. Primary: Groq Direct API SSE streaming with model fallback chain
   if (getGroqKey()) {
-    for await (const chunk of streamGroqJson(
-      systemInstruction,
-      effectiveMessage,
-      history
-    )) {
-      if (chunk.partialReply) {
+    for await (const chunk of streamGroqAssistant({
+      models: getGroqModelChain(requestedModel),
+      systemPrompt: systemInstruction,
+      userPrompt: effectiveMessage,
+      history,
+      wantsThinking,
+    })) {
+      if (chunk.partialThinking) {
+        yield { type: 'thinking', thinking: chunk.partialThinking };
+      } else if (chunk.partialReply) {
         yield { type: 'partial', reply: chunk.partialReply };
-      } else if (chunk.fullJson) {
-        const parsed = parseJsonSafe<RawAssistantJson>(chunk.fullJson);
+      } else if (chunk.done) {
+        const { thinking: tagThinking, rest } = extractThinkAndRest(
+          chunk.done.content
+        );
+        const parsed = parseJsonSafe<RawAssistantJson>(rest);
         if (parsed && typeof parsed.reply === 'string') {
+          const combinedThinking = [chunk.done.reasoning, tagThinking]
+            .filter(Boolean)
+            .join('\n\n')
+            .trim();
           const normalized = normalizeAssistantOutput(
             parsed,
             effectiveMessage,
             profileTags,
-            forceMatch
+            forceMatch,
+            {
+              extractedThinking: combinedThinking,
+              wantsThinking,
+              modelUsed: chunk.done.modelUsed,
+            }
           );
           yield { type: 'done', payload: normalized };
           return;
@@ -690,26 +960,38 @@ export async function* streamAssistantReply(
           },
         });
 
-        let rawJson = '';
+        let rawBuffer = '';
+        let lastPartialThinking = '';
         let lastPartialReply = '';
         for await (const chunk of stream) {
           const piece = chunk.text ?? '';
           if (!piece) continue;
-          rawJson += piece;
-          const replySoFar = extractPartialReplyFromJson(rawJson);
+          rawBuffer += piece;
+          const { thinking: tagThinking, rest } = extractThinkAndRest(rawBuffer);
+          if (tagThinking && tagThinking.length > lastPartialThinking.length) {
+            lastPartialThinking = tagThinking;
+            yield { type: 'thinking', thinking: tagThinking };
+          }
+          const replySoFar = extractPartialReplyFromJson(rest);
           if (replySoFar && replySoFar.length > lastPartialReply.length) {
             lastPartialReply = replySoFar;
             yield { type: 'partial', reply: replySoFar };
           }
         }
 
-        const parsed = parseJsonSafe<RawAssistantJson>(rawJson);
+        const { thinking: tagThinking, rest } = extractThinkAndRest(rawBuffer);
+        const parsed = parseJsonSafe<RawAssistantJson>(rest);
         if (parsed && typeof parsed.reply === 'string') {
           const normalized = normalizeAssistantOutput(
             parsed,
             effectiveMessage,
             profileTags,
-            forceMatch
+            forceMatch,
+            {
+              extractedThinking: tagThinking,
+              wantsThinking,
+              modelUsed: requestedModel,
+            }
           );
           yield { type: 'done', payload: normalized };
           return;
@@ -720,7 +1002,13 @@ export async function* streamAssistantReply(
     }
   }
 
-  const fallback = buildSmartFallback(effectiveMessage, profileTags, forceMatch);
+  const fallback = buildSmartFallback(effectiveMessage, profileTags, forceMatch, {
+    reasoningEnabled: wantsThinking,
+    modelId: requestedModel,
+  });
+  if (fallback.thinking) {
+    yield { type: 'thinking', thinking: fallback.thinking };
+  }
   yield { type: 'partial', reply: fallback.reply };
   yield { type: 'done', payload: fallback };
 }
@@ -769,13 +1057,43 @@ Mỗi câu chào dài 2-3 câu ngắn, tự nhiên như người Việt nhắn t
   };
 
   // 1. Primary: Groq Direct API
-  const groqRaw = await callGroqJson(
-    'Bạn là trợ lý viết lời chào tiếng Việt tự nhiên, tinh tế. Chỉ trả về JSON hợp lệ.',
-    prompt
-  );
-  if (groqRaw) {
-    const mapped = mapDrafts(parseJsonSafe<RawDrafts>(groqRaw));
-    if (mapped) return mapped;
+  const groqKey = getGroqKey();
+  if (groqKey) {
+    for (const model of getGroqModelChain()) {
+      try {
+        const res = await fetch(GROQ_ENDPOINT, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${groqKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            model,
+            messages: [
+              {
+                role: 'system',
+                content:
+                  'Bạn là trợ lý viết lời chào tiếng Việt tự nhiên, tinh tế. Chỉ trả về JSON hợp lệ.',
+              },
+              { role: 'user', content: prompt },
+            ],
+            temperature: 0.7,
+            response_format: { type: 'json_object' },
+          }),
+        });
+        if (!res.ok) continue;
+        const data = (await res.json()) as {
+          choices?: Array<{ message?: { content?: string } }>;
+        };
+        const raw = data.choices?.[0]?.message?.content?.trim();
+        if (raw) {
+          const mapped = mapDrafts(parseJsonSafe<RawDrafts>(raw));
+          if (mapped) return mapped;
+        }
+      } catch {
+        // Fallback
+      }
+    }
   }
 
   // 2. Fallback: Gemini (@google/genai)
