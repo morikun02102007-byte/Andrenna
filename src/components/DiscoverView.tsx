@@ -1,0 +1,551 @@
+import React, { useMemo, useState } from 'react';
+import { ArrowUpRight, Plus, Send, Users, X } from 'lucide-react';
+import {
+  SIGNAL_SYMBOLS,
+  type Intent,
+  type Profile,
+  type Signal,
+} from '../types/andrenna';
+import { createSignal } from '../lib/andrennaService';
+import { MinimalArt } from './MinimalArt';
+
+interface DiscoverViewProps {
+  currentUser: Profile;
+  signals: Signal[];
+  intents: Intent[];
+  searchQuery: string;
+  onSignalCreated: (signal: Signal) => void;
+  onStartChatWithMember: (
+    partnerId: string,
+    reason: string,
+    initialMessage?: string
+  ) => Promise<void>;
+  onOpenAssistant: () => void;
+  onSeedDemo: () => Promise<void>;
+  seeding: boolean;
+}
+
+type FilterKey =
+  | 'all'
+  | 'signals'
+  | 'intents'
+  | 'Text-First'
+  | 'Quiet / Introvert'
+  | 'LGBTQ+'
+  | 'Deaf / Mute Friendly';
+
+function formatHoursLeft(expiresAt: string): string {
+  const diff = new Date(expiresAt).getTime() - Date.now();
+  if (diff <= 0) return 'ending soon';
+  return `${Math.max(1, Math.ceil(diff / (1000 * 60 * 60)))}h left`;
+}
+
+export const DiscoverView: React.FC<DiscoverViewProps> = ({
+  currentUser,
+  signals,
+  intents,
+  searchQuery,
+  onSignalCreated,
+  onStartChatWithMember,
+  onOpenAssistant,
+  onSeedDemo,
+  seeding,
+}) => {
+  const [filter, setFilter] = useState<FilterKey>('all');
+  const [composeOpen, setComposeOpen] = useState(false);
+  const [symbol, setSymbol] = useState<string>(SIGNAL_SYMBOLS[0]);
+  const [caption, setCaption] = useState('');
+  const [posting, setPosting] = useState(false);
+
+  const [inspectedCard, setInspectedCard] = useState<{
+    kind: 'signal' | 'intent';
+    userId: string;
+    displayName: string;
+    handle: string;
+    symbol?: string;
+    title?: string;
+    body: string;
+    tags: string[];
+    meta: string;
+    icebreaker?: string | null;
+  } | null>(null);
+
+  const [directReply, setDirectReply] = useState('');
+  const [sendingChat, setSendingChat] = useState(false);
+
+  const handlePostSignal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!caption.trim() || posting) return;
+    setPosting(true);
+    try {
+      const created = await createSignal({
+        userId: currentUser.id,
+        symbol,
+        caption,
+        accentTone: '#111111',
+      });
+      if (created) {
+        onSignalCreated(created);
+        setCaption('');
+        setComposeOpen(false);
+      }
+    } finally {
+      setPosting(false);
+    }
+  };
+
+  const handleSendDirect = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inspectedCard || sendingChat) return;
+    setSendingChat(true);
+    try {
+      await onStartChatWithMember(
+        inspectedCard.userId,
+        inspectedCard.title
+          ? `Connected over "${inspectedCard.title}"`
+          : 'Started warmly from a 12-hour Signal.',
+        directReply.trim() || undefined
+      );
+      setDirectReply('');
+      setInspectedCard(null);
+    } finally {
+      setSendingChat(false);
+    }
+  };
+
+  const masonryItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+
+    const sigItems = signals.map((s, idx) => ({
+      id: `sig-${s.id}`,
+      kind: 'signal' as const,
+      userId: s.user_id,
+      displayName: s.profile?.display_name || 'Member',
+      handle: s.profile?.handle || 'member',
+      symbol: s.symbol || '✦',
+      title: undefined,
+      body: s.caption,
+      tags: s.profile?.comfort_tags || [],
+      meta: `Signal · ${formatHoursLeft(s.expires_at)}`,
+      artVariant: idx % 3 === 0 ? ((idx % 4) as 0 | 1 | 2 | 3) : null,
+      icebreaker: null as string | null,
+    }));
+
+    const intentItems = intents.map((i, idx) => ({
+      id: `intent-${i.id}`,
+      kind: 'intent' as const,
+      userId: i.user_id,
+      displayName: i.profile?.display_name || 'Member',
+      handle: i.profile?.handle || 'member',
+      symbol: undefined,
+      title: i.inferred_topic || 'Gentle connection',
+      body: i.implicit_need || i.raw_input,
+      tags: i.comfort_tags?.length ? i.comfort_tags : i.profile?.comfort_tags || [],
+      meta: `Intent · ${i.pace} pace`,
+      artVariant: idx % 2 === 1 ? (((idx + 1) % 4) as 0 | 1 | 2 | 3) : null,
+      icebreaker: i.icebreaker,
+    }));
+
+    const combined = [...sigItems, ...intentItems];
+
+    return combined.filter((item) => {
+      if (filter === 'signals' && item.kind !== 'signal') return false;
+      if (filter === 'intents' && item.kind !== 'intent') return false;
+      if (
+        filter !== 'all' &&
+        filter !== 'signals' &&
+        filter !== 'intents' &&
+        !item.tags.includes(filter)
+      ) {
+        return false;
+      }
+
+      if (!q) return true;
+      const haystack = [
+        item.displayName,
+        item.handle,
+        item.title || '',
+        item.body,
+        item.tags.join(' '),
+      ]
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [signals, intents, filter, searchQuery]);
+
+  const filterOptions: Array<{ key: FilterKey; label: string }> = [
+    { key: 'all', label: 'All' },
+    { key: 'signals', label: 'Stories' },
+    { key: 'intents', label: 'Intents' },
+    { key: 'Text-First', label: 'Text-First' },
+    { key: 'Quiet / Introvert', label: 'Introvert' },
+    { key: 'LGBTQ+', label: 'LGBTQ+' },
+    { key: 'Deaf / Mute Friendly', label: 'Deaf / Mute' },
+  ];
+
+  return (
+    <div className="w-full max-w-7xl mx-auto space-y-8">
+      {/* Stories (12h Signals) Minimal Circular Strip */}
+      <section aria-label="12-hour Stories and Signals" className="space-y-3">
+        <div className="flex items-center gap-4 overflow-x-auto no-scrollbar py-1">
+          <button
+            type="button"
+            onClick={() => setComposeOpen(true)}
+            className="flex flex-col items-center gap-2 shrink-0 group cursor-pointer focus:outline-none"
+          >
+            <span className="w-14 h-14 rounded-full bg-[#F2F2F2] group-hover:bg-[#111111] group-hover:text-white text-[#111111] flex items-center justify-center transition-colors">
+              <Plus className="w-5 h-5" />
+            </span>
+            <span className="text-[11px] font-medium text-neutral-500 group-hover:text-[#111111] whitespace-nowrap">
+              Post Signal
+            </span>
+          </button>
+
+          {signals.map((sig) => {
+            const name = sig.profile?.display_name || 'Member';
+            const first = name.split(' ')[0];
+            return (
+              <button
+                key={sig.id}
+                type="button"
+                onClick={() => {
+                  setInspectedCard({
+                    kind: 'signal',
+                    userId: sig.user_id,
+                    displayName: name,
+                    handle: sig.profile?.handle || 'member',
+                    symbol: sig.symbol || '✦',
+                    body: sig.caption,
+                    tags: sig.profile?.comfort_tags || [],
+                    meta: `12h Signal · ${formatHoursLeft(sig.expires_at)}`,
+                    icebreaker: null,
+                  });
+                  setDirectReply('');
+                }}
+                className="flex flex-col items-center gap-2 shrink-0 max-w-[68px] group cursor-pointer focus:outline-none"
+              >
+                <span className="w-14 h-14 rounded-full bg-[#F7F7F7] group-hover:bg-[#111111] group-hover:text-white text-[#111111] flex items-center justify-center text-lg transition-colors">
+                  {sig.symbol || '✦'}
+                </span>
+                <span className="text-[11px] text-neutral-500 group-hover:text-[#111111] truncate w-full text-center">
+                  {sig.user_id === currentUser.id ? 'You' : first}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Minimal Typography Filter Bar */}
+      <div className="flex items-center gap-5 overflow-x-auto no-scrollbar pb-1">
+        {filterOptions.map((opt) => {
+          const active = filter === opt.key;
+          return (
+            <button
+              key={opt.key}
+              type="button"
+              onClick={() => setFilter(opt.key)}
+              className={`text-sm whitespace-nowrap shrink-0 pb-1 transition-colors cursor-pointer ${
+                active
+                  ? 'font-semibold text-[#111111] underline underline-offset-8 decoration-2'
+                  : 'text-neutral-400 hover:text-[#111111]'
+              }`}
+            >
+              {opt.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Pinterest-Inspired Masonry Canvas */}
+      {masonryItems.length === 0 ? (
+        <div className="py-16 px-6 rounded-3xl bg-[#F7F7F7] text-center space-y-4 max-w-xl mx-auto">
+          <h2 className="font-display text-2xl font-semibold text-[#111111]">
+            A quiet canvas waiting for signals
+          </h2>
+          <p className="text-sm text-neutral-500 leading-relaxed">
+            Post a 12-hour Signal, talk with the AI Assistant to map an intent, or seed 6 demo members to explore the masonry board immediately.
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => setComposeOpen(true)}
+              className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#111111] text-white text-sm font-medium cursor-pointer"
+            >
+              Post a Signal
+            </button>
+            <button
+              type="button"
+              onClick={onSeedDemo}
+              disabled={seeding}
+              className="min-h-[44px] px-5 py-2.5 rounded-full bg-white text-[#111111] text-sm font-medium inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
+            >
+              <Users className="w-4 h-4" />
+              <span>{seeding ? 'Seeding...' : 'Seed 6 Demo Members'}</span>
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-5">
+          {/* Editorial Prompt Tile */}
+          <div
+            onClick={onOpenAssistant}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => e.key === 'Enter' && onOpenAssistant()}
+            className="break-inside-avoid mb-5 rounded-3xl bg-[#111111] text-white p-6 space-y-4 cursor-pointer hover:bg-neutral-900 transition-colors"
+          >
+            <div className="text-xs text-neutral-400">AI Companion</div>
+            <h3 className="font-display text-xl font-semibold leading-snug">
+              Need someone who listens without rushing?
+            </h3>
+            <p className="text-sm text-neutral-300 leading-relaxed">
+              Share what is on your mind in English or Tiếng Việt and let the Intent Graph find kindred people.
+            </p>
+            <div className="inline-flex items-center gap-1.5 text-xs font-medium text-white pt-1">
+              <span>Open AI Assistant</span>
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </div>
+          </div>
+
+          {masonryItems.map((item) => (
+            <article
+              key={item.id}
+              onClick={() => {
+                setInspectedCard({
+                  kind: item.kind,
+                  userId: item.userId,
+                  displayName: item.displayName,
+                  handle: item.handle,
+                  symbol: item.symbol,
+                  title: item.title,
+                  body: item.body,
+                  tags: item.tags,
+                  meta: item.meta,
+                  icebreaker: item.icebreaker,
+                });
+                setDirectReply('');
+              }}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  setInspectedCard({
+                    kind: item.kind,
+                    userId: item.userId,
+                    displayName: item.displayName,
+                    handle: item.handle,
+                    symbol: item.symbol,
+                    title: item.title,
+                    body: item.body,
+                    tags: item.tags,
+                    meta: item.meta,
+                    icebreaker: item.icebreaker,
+                  });
+                }
+              }}
+              className="break-inside-avoid mb-5 rounded-3xl bg-[#F7F7F7] hover:bg-[#EFEFEF] p-5 space-y-3.5 transition-colors cursor-pointer"
+            >
+              {item.artVariant !== null && (
+                <div className="overflow-hidden rounded-2xl">
+                  <MinimalArt variant={item.artVariant} />
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-2 text-xs text-neutral-400">
+                <span>{item.meta}</span>
+                {item.symbol && (
+                  <span className="text-sm text-[#111111]">{item.symbol}</span>
+                )}
+              </div>
+
+              {item.title && (
+                <h3 className="font-display text-lg font-semibold leading-snug text-[#111111]">
+                  {item.title}
+                </h3>
+              )}
+
+              <p className="text-sm leading-relaxed text-neutral-700">
+                {item.body}
+              </p>
+
+              <div className="pt-1 space-y-1">
+                <div className="text-xs font-medium text-[#111111]">
+                  {item.displayName}{' '}
+                  <span className="font-normal text-neutral-400">
+                    @{item.handle}
+                  </span>
+                </div>
+                {item.tags.length > 0 && (
+                  <div className="text-[11px] text-neutral-400 leading-relaxed">
+                    {item.tags.slice(0, 3).join(' · ')}
+                  </div>
+                )}
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+
+      {/* Compose 12h Signal Lightbox */}
+      {composeOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Post a 12-hour Signal"
+        >
+          <div className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-6 sm:p-8 space-y-5">
+            <div className="flex items-center justify-between">
+              <h3 className="font-display text-xl font-semibold text-[#111111]">
+                Share a 12-Hour Signal
+              </h3>
+              <button
+                type="button"
+                onClick={() => setComposeOpen(false)}
+                aria-label="Close"
+                className="w-10 h-10 rounded-full bg-[#F4F4F4] flex items-center justify-center text-[#111111] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-sm text-neutral-500">
+              A quiet mood note that fades after 12 hours. No likes, no view counts.
+            </p>
+
+            <form onSubmit={handlePostSignal} className="space-y-4">
+              <div className="flex items-center gap-2">
+                {SIGNAL_SYMBOLS.map((sym) => (
+                  <button
+                    key={sym}
+                    type="button"
+                    onClick={() => setSymbol(sym)}
+                    className={`w-11 h-11 rounded-full text-base flex items-center justify-center transition-colors cursor-pointer ${
+                      symbol === sym
+                        ? 'bg-[#111111] text-white'
+                        : 'bg-[#F4F4F4] text-[#111111] hover:bg-[#E8E8E8]'
+                    }`}
+                  >
+                    {sym}
+                  </button>
+                ))}
+              </div>
+
+              <textarea
+                rows={3}
+                maxLength={180}
+                required
+                value={caption}
+                onChange={(e) => setCaption(e.target.value)}
+                placeholder="Drinking tea and sketching quietly. Text check-ins welcome..."
+                className="w-full rounded-2xl bg-[#F4F4F4] px-4 py-3 text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:bg-[#EFEFEF] resize-none"
+              />
+
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setComposeOpen(false)}
+                  className="min-h-[44px] px-4 py-2 rounded-full text-sm text-neutral-500 hover:text-[#111111] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={posting || !caption.trim()}
+                  className="min-h-[44px] px-6 py-2 rounded-full bg-[#111111] text-white text-sm font-medium disabled:opacity-40 cursor-pointer"
+                >
+                  {posting ? 'Sharing...' : 'Share Signal'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Card Detail Lightbox */}
+      {inspectedCard && (
+        <div
+          className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Card details"
+        >
+          <div className="w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-3xl p-6 sm:p-8 space-y-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="text-xs text-neutral-400">{inspectedCard.meta}</div>
+                <h3 className="mt-1 font-display text-xl font-semibold text-[#111111]">
+                  {inspectedCard.displayName}{' '}
+                  <span className="text-sm font-normal text-neutral-400">
+                    @{inspectedCard.handle}
+                  </span>
+                </h3>
+                {inspectedCard.tags.length > 0 && (
+                  <div className="mt-1 text-xs text-neutral-500">
+                    {inspectedCard.tags.join(' · ')}
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setInspectedCard(null)}
+                aria-label="Close"
+                className="w-10 h-10 rounded-full bg-[#F4F4F4] flex items-center justify-center text-[#111111] shrink-0 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {inspectedCard.title && (
+              <div className="font-display text-lg font-medium text-[#111111]">
+                {inspectedCard.title}
+              </div>
+            )}
+
+            <div className="rounded-2xl bg-[#F7F7F7] p-5 text-[15px] leading-relaxed text-[#111111]">
+              {inspectedCard.symbol && (
+                <span className="mr-2 text-base">{inspectedCard.symbol}</span>
+              )}
+              {inspectedCard.body}
+            </div>
+
+            {inspectedCard.icebreaker && (
+              <p className="text-xs text-neutral-500">
+                Suggested opener: “{inspectedCard.icebreaker}”
+              </p>
+            )}
+
+            {inspectedCard.userId !== currentUser.id ? (
+              <form onSubmit={handleSendDirect} className="space-y-3 pt-1">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={directReply}
+                    onChange={(e) => setDirectReply(e.target.value)}
+                    placeholder="Write a gentle hello (or leave empty to open room)..."
+                    className="flex-1 min-h-[46px] rounded-full bg-[#F4F4F4] px-4 py-2 text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:bg-[#ECECEC]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={sendingChat}
+                    className="min-h-[46px] px-5 py-2 rounded-full bg-[#111111] text-white text-sm font-medium inline-flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>{sendingChat ? 'Opening...' : 'Chat 1-on-1'}</span>
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div className="text-xs text-neutral-400">
+                This is your active note. Only you can edit or wait for gentle 1-on-1 replies.
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

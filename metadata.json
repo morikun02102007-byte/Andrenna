@@ -1,0 +1,6 @@
+{
+  "name": "Andrenna",
+  "description": "A gentle, safe no-newsfeed social network powered by an AI Intent Graph for introverts, LGBTQ+ members, deaf or mute individuals, and anyone seeking calm, text-first connection.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
