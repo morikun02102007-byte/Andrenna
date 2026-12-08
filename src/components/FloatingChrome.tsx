@@ -34,6 +34,7 @@ export type NavSection =
 
 interface FloatingChromeProps {
   activeSection: NavSection;
+  assistantChatActive?: boolean;
   onNavigate: (section: NavSection) => void;
   searchQuery: string;
   onSearchChange: (q: string) => void;
@@ -229,8 +230,28 @@ const UserMenuPanel: React.FC<UserMenuPanelProps> = ({
   );
 };
 
+const BrandWordmark: React.FC<{ isAiMode: boolean }> = ({ isAiMode }) => {
+  return (
+    <span
+      className={`inline-flex items-baseline ${
+        isAiMode ? 'andrenna-wordmark-flow' : ''
+      }`}
+    >
+      <span>ANDRENNA</span>
+      <span
+        data-active={isAiMode ? 'true' : 'false'}
+        aria-hidden={!isAiMode}
+        className="andrenna-ai-suffix font-semibold"
+      >
+        AI
+      </span>
+    </span>
+  );
+};
+
 export const FloatingChrome: React.FC<FloatingChromeProps> = ({
   activeSection,
+  assistantChatActive = false,
   onNavigate,
   searchQuery,
   onSearchChange,
@@ -282,6 +303,7 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
 
   const recentSignals = signals.slice(0, 3);
   const isAccountSection = activeSection === 'profile' || activeSection === 'settings';
+  const showAiWordmark = activeSection === 'assistant' && assistantChatActive;
 
   return (
     <>
@@ -293,7 +315,7 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
             onClick={() => onNavigate('discover')}
             className="font-display text-base font-bold tracking-[0.14em] uppercase text-[#111111] dark:text-[#F5F5F5] whitespace-nowrap cursor-pointer"
           >
-            ANDRENNA
+            <BrandWordmark isAiMode={showAiWordmark} />
           </button>
 
           <div className="w-72 lg:w-96 h-10 rounded-full bg-[#F4F4F4] focus-within:bg-[#ECECEC] dark:bg-[#1C1C1C] dark:focus-within:bg-[#242424] px-4 flex items-center gap-2.5 transition-colors">
@@ -481,9 +503,9 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
           <button
             type="button"
             onClick={() => onNavigate('discover')}
-            className="pointer-events-auto font-display text-sm font-bold tracking-[0.14em] uppercase text-[#111111] dark:text-[#F5F5F5] bg-white/90 dark:bg-[#0B0B0B]/90 backdrop-blur-sm px-3.5 py-2 rounded-full cursor-pointer"
+            className="pointer-events-auto font-display text-sm font-bold tracking-[0.14em] uppercase text-[#111111] dark:text-[#F5F5F5] bg-white/90 dark:bg-[#0B0B0B]/90 backdrop-blur-sm px-3.5 py-2 rounded-full cursor-pointer whitespace-nowrap"
           >
-            ANDRENNA
+            <BrandWordmark isAiMode={showAiWordmark} />
           </button>
 
           <div className="flex items-center gap-2 pointer-events-auto">

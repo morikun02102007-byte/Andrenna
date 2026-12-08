@@ -766,6 +766,58 @@ Mỗi câu chào dài 2-3 câu ngắn, tự nhiên như người Việt nhắn t
   return buildFallbackGreetings(body);
 }
 
+function buildFallbackHomeTitle(displayName?: string, hour?: number): string {
+  const name = displayName?.trim() || 'bạn';
+  const h = typeof hour === 'number' ? hour : new Date().getHours();
+  if (h >= 22 || h < 5) {
+    return `Đêm đã lắng xuống rồi, ${name} đang mang theo suy nghĩ hay ý định nào?`;
+  }
+  if (h >= 5 && h < 11) {
+    return `Buổi sáng dịu nhẹ nhé ${name}, hôm nay bạn muốn kết nối điều gì?`;
+  }
+  if (h >= 11 && h < 17) {
+    return `Giữa ngày bình yên nhé ${name}, bạn đang cần một nhịp đồng hành thế nào?`;
+  }
+  return `Tối nay trôi qua thế nào, ${name} đang tìm kiếm một kết nối ra sao?`;
+}
+
+async function generateHomeTitle(params: {
+  displayName?: string;
+  comfortTags?: string[];
+  hour?: number;
+}): Promise<string> {
+  const fallback = buildFallbackHomeTitle(params.displayName, params.hour);
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+    return fallback;
+  }
+
+  try {
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+    const hour = typeof params.hour === 'number' ? params.hour : new Date().getHours();
+    const prompt = `Viết đúng 1 câu tiêu đề mở đầu thật ngắn (8 đến 14 từ) bằng tiếng Việt tự nhiên, nhẹ nhàng, không phán xét để chào "${params.displayName || 'bạn'}" khi mở trang chủ ANDRENNA AI lúc ${hour} giờ. Nhãn thoải mái của bạn ấy: ${(params.comfortTags || []).join(', ') || 'nhắn chữ nhẹ nhàng'}. Mục đích: khơi gợi bạn ấy gõ ý định, tâm trạng hoặc nhu cầu kết nối hiện tại. Chỉ trả về đúng 1 câu văn bản thuần, không ngoặc kép, không emoji.`;
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-3.1-flash-lite',
+      contents: prompt,
+    });
+    const text = (response.text ?? '').trim().replace(/^["'“”]+|["'“”]+$/g, '');
+    if (text && text.length >= 12 && text.length <= 120) {
+      return text;
+    }
+  } catch {
+    // Use calm fallback title
+  }
+  return fallback;
+}
+
 async function startServer() {
   const app = express();
   const httpServer = http.createServer(app);
@@ -811,6 +863,21 @@ async function startServer() {
         Boolean(body.forceMatch)
       );
       res.json(fallback);
+    }
+  });
+
+  app.post('/api/assistant/home-title', async (req, res) => {
+    try {
+      const body = (req.body || {}) as {
+        displayName?: string;
+        comfortTags?: string[];
+        hour?: number;
+      };
+      const title = await generateHomeTitle(body);
+      res.json({ title });
+    } catch {
+      const body = (req.body || {}) as { displayName?: string; hour?: number };
+      res.json({ title: buildFallbackHomeTitle(body.displayName, body.hour) });
     }
   });
 

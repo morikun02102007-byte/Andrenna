@@ -50,15 +50,6 @@ import type {
   SpaceSuggestion,
 } from './types/andrenna';
 
-function createWelcomeMessage(displayName: string): CompanionMessage {
-  return {
-    id: 'welcome-msg',
-    role: 'assistant',
-    content: `Chào ${displayName}, mình là AI Assistant của ANDRENNA. Bạn cứ trò chuyện tự nhiên về tâm trạng, việc cần làm hôm nay, chuyện muốn tâm sự, nhu cầu collab hay kiểu kết nối đời sống bạn đang tìm—mình sẽ lắng nghe và gợi ý những người cùng ý định cũng như các không gian phù hợp ngay dưới đây nhé.`,
-    created_at: new Date().toISOString(),
-  };
-}
-
 type PublicView = 'landing' | 'signin' | 'signup';
 
 interface WorkspaceShellProps {
@@ -124,7 +115,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     if (initializedForIdRef.current === profile.id) return;
     initializedForIdRef.current = profile.id;
     setShowOnboarding(profile.onboarding_completed === false);
-    setCompanionMessages([createWelcomeMessage(profile.display_name)]);
+    setCompanionMessages([]);
     loadWorkspaceData(profile);
   }, [profile, loadWorkspaceData]);
 
@@ -132,7 +123,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     initializedForIdRef.current = loggedInProfile.id;
     setProfile(loggedInProfile);
     setShowOnboarding(loggedInProfile.onboarding_completed === false);
-    setCompanionMessages([createWelcomeMessage(loggedInProfile.display_name)]);
+    setCompanionMessages([]);
     setActiveSection('assistant');
     await loadWorkspaceData(loggedInProfile);
   };
@@ -440,6 +431,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     <div className="min-h-screen w-full bg-white dark:bg-[#0B0B0B] text-[#111111] dark:text-[#F5F5F5]">
       <FloatingChrome
         activeSection={activeSection}
+        assistantChatActive={companionMessages.length > 0 || loadingReply}
         onNavigate={setActiveSection}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
@@ -514,6 +506,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
               setActiveSection('discover');
             }}
             onNavigateSection={setActiveSection}
+            onResetChat={() => setCompanionMessages([])}
           />
         )}
 
