@@ -9,8 +9,8 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { StoriesEditorModal } from './StoriesEditorModal';
 import {
-  SIGNAL_SYMBOLS,
   type Profile,
   type SavedSpaceItem,
   type Signal,
@@ -19,7 +19,6 @@ import {
 } from '../types/andrenna';
 import {
   SMALL_GROUP_ROOMS,
-  createSignal,
   createSlowLetter,
   deleteSavedSpaceItem,
   fetchSavedSpaces,
@@ -90,12 +89,6 @@ export const AssistantFeatureDrawers: React.FC<AssistantFeatureDrawersProps> = (
   onClose,
   onSignalCreated,
 }) => {
-  // Short signal state
-  const [sigSymbol, setSigSymbol] = useState<string>(SIGNAL_SYMBOLS[0]);
-  const [sigCaption, setSigCaption] = useState('');
-  const [sigPosting, setSigPosting] = useState(false);
-  const [sigDone, setSigDone] = useState(false);
-
   // Small group state
   const [roomId, setRoomId] = useState<string>(
     initialRoomId || SMALL_GROUP_ROOMS[0].id
@@ -123,9 +116,7 @@ export const AssistantFeatureDrawers: React.FC<AssistantFeatureDrawersProps> = (
   }, [initialRoomId]);
 
   useEffect(() => {
-    if (activeDrawer === 'short-signal') {
-      setSigDone(false);
-    } else if (activeDrawer === 'small-group') {
+    if (activeDrawer === 'small-group') {
       setGroupMessages(fetchSmallGroupMessages(roomId));
     } else if (activeDrawer === 'slow-letter') {
       setLetters(fetchSlowLetters());
@@ -136,29 +127,19 @@ export const AssistantFeatureDrawers: React.FC<AssistantFeatureDrawersProps> = (
 
   if (!activeDrawer) return null;
 
+  if (activeDrawer === 'short-signal') {
+    return (
+      <StoriesEditorModal
+        open
+        currentUser={currentUser}
+        onClose={onClose}
+        onSignalCreated={onSignalCreated}
+      />
+    );
+  }
+
   const currentRoom =
     SMALL_GROUP_ROOMS.find((r) => r.id === roomId) || SMALL_GROUP_ROOMS[0];
-
-  const handleSubmitSignal = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!sigCaption.trim() || sigPosting) return;
-    setSigPosting(true);
-    try {
-      const created = await createSignal({
-        userId: currentUser.id,
-        symbol: sigSymbol,
-        caption: sigCaption.trim(),
-        accentTone: '#111111',
-      });
-      if (created) {
-        onSignalCreated(created);
-        setSigCaption('');
-        setSigDone(true);
-      }
-    } finally {
-      setSigPosting(false);
-    }
-  };
 
   const handleSendGroupMessage = (e: React.FormEvent) => {
     e.preventDefault();
@@ -269,59 +250,6 @@ export const AssistantFeatureDrawers: React.FC<AssistantFeatureDrawersProps> = (
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto calm-scroll p-6 space-y-6">
-          {/* 1. SHORT SIGNAL (12h STORY) */}
-          {activeDrawer === 'short-signal' && (
-            <div className="space-y-5">
-              <p className="text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
-                Gửi một dòng trạng thái ngắn lên mục Khám phá. Tín hiệu sẽ tự biến mất sau 12 giờ, không lượt thích và không đếm lượt xem.
-              </p>
-
-              {sigDone && (
-                <div className="rounded-2xl bg-[#F7F7F7] dark:bg-[#161616] px-4 py-3 text-sm text-[#111111] dark:text-[#F5F5F5]">
-                  Tín hiệu 12 giờ của bạn đã được đăng nhẹ nhàng lên bảng Khám phá.
-                </div>
-              )}
-
-              <form onSubmit={handleSubmitSignal} className="space-y-4">
-                <div className="flex items-center gap-2 flex-wrap">
-                  {SIGNAL_SYMBOLS.map((sym) => (
-                    <button
-                      key={sym}
-                      type="button"
-                      onClick={() => setSigSymbol(sym)}
-                      className={`w-11 h-11 rounded-full text-base flex items-center justify-center transition-colors cursor-pointer ${
-                        sigSymbol === sym
-                          ? 'bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111]'
-                          : 'bg-[#F4F4F4] text-[#111111] hover:bg-[#E8E8E8] dark:bg-[#1C1C1C] dark:text-[#F5F5F5] dark:hover:bg-[#262626]'
-                      }`}
-                    >
-                      {sym}
-                    </button>
-                  ))}
-                </div>
-
-                <textarea
-                  rows={4}
-                  maxLength={180}
-                  required
-                  value={sigCaption}
-                  onChange={(e) => setSigCaption(e.target.value)}
-                  placeholder="Ví dụ: Đang nghe mưa và muốn tìm người ngồi làm việc im lặng cùng nhau..."
-                  className="w-full rounded-2xl bg-[#F4F4F4] dark:bg-[#1C1C1C] px-4 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none resize-none"
-                />
-
-                <button
-                  type="submit"
-                  disabled={sigPosting || !sigCaption.trim()}
-                  className="min-h-[44px] px-6 py-2.5 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-sm font-medium inline-flex items-center gap-2 transition-colors disabled:opacity-40 cursor-pointer whitespace-nowrap"
-                >
-                  <Send className="w-4 h-4" />
-                  <span>{sigPosting ? 'Đang đăng...' : 'Đăng tín hiệu 12h'}</span>
-                </button>
-              </form>
-            </div>
-          )}
-
           {/* 2. SMALL GROUP ROOMS */}
           {activeDrawer === 'small-group' && (
             <div className="space-y-5 flex flex-col min-h-full">

@@ -63,6 +63,59 @@ export interface Profile extends ExtendedProfileMeta {
   created_at: string;
 }
 
+export type StoryEffectKey =
+  | 'none'
+  | 'mono-film'
+  | 'warm-dusk'
+  | 'soft-mist'
+  | 'night-calm'
+  | 'high-contrast';
+
+export type StoryParticleKey = 'none' | 'film-grain' | 'soft-rain' | 'warm-dust';
+
+export interface StoryTextLayer {
+  id: string;
+  text: string;
+  x: number;
+  y: number;
+  color: string;
+  style: 'clean' | 'serif' | 'mono' | 'highlight';
+  size: 'sm' | 'md' | 'lg';
+}
+
+export interface StoryStickerItem {
+  id: string;
+  content: string;
+  kind: 'emoji' | 'stamp';
+  x: number;
+  y: number;
+  scale: number;
+  rotation: number;
+}
+
+export interface StoryMusicTrack {
+  id: string;
+  title: string;
+  artist: string;
+  mood: string;
+  duration_label: string;
+  notes: number[];
+  waveform: 'sine' | 'triangle';
+}
+
+export interface StoryPayload {
+  background_image?: string;
+  background_gradient?: string;
+  effect?: StoryEffectKey;
+  particle?: StoryParticleKey;
+  text_layers?: StoryTextLayer[];
+  stickers?: StoryStickerItem[];
+  music_track_id?: string | null;
+  music_title?: string;
+  music_artist?: string;
+  custom_audio_url?: string;
+}
+
 export interface Signal {
   id: string;
   user_id: string;
@@ -72,6 +125,7 @@ export interface Signal {
   expires_at: string;
   created_at: string;
   profile?: Profile;
+  story_data?: StoryPayload;
 }
 
 export interface Intent {

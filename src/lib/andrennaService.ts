@@ -12,6 +12,7 @@ import type {
   SlowLetter,
   SmallGroupMessage,
   SmallGroupRoom,
+  StoryPayload,
 } from '../types/andrenna';
 import {
   CURRENT_PRIVACY_VERSION,
@@ -958,9 +959,32 @@ export async function recordLegalReconsent(
 
 // --- Signals, Intents, Matching & Realtime Messages ---
 
+const STORY_MEDIA_MAP_KEY = 'andrenna_story_media_v1';
+
+function loadStoryMediaMap(): Record<string, StoryPayload> {
+  try {
+    const raw = localStorage.getItem(STORY_MEDIA_MAP_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, StoryPayload>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveStoryMediaForSignal(signalId: string, storyData?: StoryPayload): void {
+  if (!storyData) return;
+  try {
+    const map = loadStoryMediaMap();
+    map[signalId] = storyData;
+    localStorage.setItem(STORY_MEDIA_MAP_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 export async function fetchActiveSignals(): Promise<Signal[]> {
   await initBackendClient();
   const nowIso = new Date().toISOString();
+  const storyMap = loadStoryMediaMap();
 
   if (supabaseInstance) {
     const { data } = await supabaseInstance
@@ -972,6 +996,7 @@ export async function fetchActiveSignals(): Promise<Signal[]> {
     return ((data as Signal[]) || []).map((s) => ({
       ...s,
       profile: s.profile ? mergeProfileWithMeta(s.profile) : undefined,
+      story_data: s.story_data || storyMap[s.id],
     }));
   }
 
@@ -984,6 +1009,7 @@ export async function fetchActiveSignals(): Promise<Signal[]> {
       return {
         ...s,
         profile: p ? mergeProfileWithMeta(p) : undefined,
+        story_data: s.story_data || storyMap[s.id],
       };
     });
 }
@@ -993,6 +1019,7 @@ export async function createSignal(params: {
   symbol: string;
   caption: string;
   accentTone: string;
+  storyData?: StoryPayload;
 }): Promise<Signal | null> {
   await initBackendClient();
   const now = new Date();
@@ -1012,9 +1039,13 @@ export async function createSignal(params: {
       .single();
     if (!data) return null;
     const sig = data as Signal;
+    if (params.storyData) {
+      saveStoryMediaForSignal(sig.id, params.storyData);
+    }
     return {
       ...sig,
       profile: sig.profile ? mergeProfileWithMeta(sig.profile) : undefined,
+      story_data: params.storyData,
     };
   }
 
@@ -1027,7 +1058,11 @@ export async function createSignal(params: {
     accent_tone: params.accentTone,
     expires_at: expiresAt,
     created_at: now.toISOString(),
+    story_data: params.storyData,
   };
+  if (params.storyData) {
+    saveStoryMediaForSignal(signal.id, params.storyData);
+  }
   store.signals.unshift(signal);
   saveLocalStore(store);
   const p = store.profiles.find((prof) => prof.id === params.userId);
