@@ -25,6 +25,20 @@ const EXTENDED_META_KEY = 'andrenna_profile_meta_v1';
 const CONSENT_AUDIT_KEY = 'andrenna_consent_audit_v1';
 const PENDING_CLERK_SIGNUP_KEY = 'andrenna_pending_clerk_signup_v1';
 const BROADCAST_CHANNEL_NAME = 'andrenna_realtime_channel';
+const DEMO_PURGE_FLAG_KEY = 'andrenna_demo_purged_v1';
+
+const LEGACY_DEMO_USER_IDS = new Set([
+  '11111111-1111-4111-8111-111111111101',
+  '11111111-1111-4111-8111-111111111102',
+  '11111111-1111-4111-8111-111111111103',
+  '11111111-1111-4111-8111-111111111104',
+  '11111111-1111-4111-8111-111111111105',
+  '11111111-1111-4111-8111-111111111106',
+]);
+
+function isDemoUserId(userId?: string | null): boolean {
+  return Boolean(userId && LEGACY_DEMO_USER_IDS.has(userId));
+}
 
 export interface PublicAppConfig {
   supabaseUrl: string;
@@ -93,7 +107,7 @@ function loadLocalStore(): LocalStore {
     const raw = localStorage.getItem(LOCAL_STORE_KEY);
     if (!raw) return emptyStore();
     const parsed = JSON.parse(raw) as Partial<LocalStore>;
-    return {
+    const store: LocalStore = {
       accounts: parsed.accounts ?? [],
       profiles: parsed.profiles ?? [],
       signals: parsed.signals ?? [],
@@ -101,6 +115,26 @@ function loadLocalStore(): LocalStore {
       intent_matches: parsed.intent_matches ?? [],
       session_messages: parsed.session_messages ?? [],
     };
+
+    if (!localStorage.getItem(DEMO_PURGE_FLAG_KEY)) {
+      const cleaned: LocalStore = {
+        accounts: store.accounts.filter((a) => !isDemoUserId(a.id)),
+        profiles: store.profiles.filter((p) => !isDemoUserId(p.id)),
+        signals: store.signals.filter((s) => !isDemoUserId(s.user_id)),
+        intents: store.intents.filter((i) => !isDemoUserId(i.user_id)),
+        intent_matches: store.intent_matches.filter(
+          (m) => !isDemoUserId(m.user_a_id) && !isDemoUserId(m.user_b_id)
+        ),
+        session_messages: store.session_messages.filter(
+          (m) => !isDemoUserId(m.sender_id)
+        ),
+      };
+      localStorage.setItem(LOCAL_STORE_KEY, JSON.stringify(cleaned));
+      localStorage.setItem(DEMO_PURGE_FLAG_KEY, '1');
+      return cleaned;
+    }
+
+    return store;
   } catch {
     return emptyStore();
   }
@@ -1001,7 +1035,7 @@ export async function fetchActiveSignals(): Promise<Signal[]> {
 
   const store = loadLocalStore();
   const localSignals = store.signals
-    .filter((s) => s.expires_at > nowIso)
+    .filter((s) => s.expires_at > nowIso && !isDemoUserId(s.user_id))
     .map((s) => {
       const p = store.profiles.find((prof) => prof.id === s.user_id);
       return {
@@ -1021,11 +1055,13 @@ export async function fetchActiveSignals(): Promise<Signal[]> {
         .limit(30);
 
       if (!error && Array.isArray(data)) {
-        const remoteSignals = (data as Signal[]).map((s) => ({
-          ...s,
-          profile: s.profile ? mergeProfileWithMeta(s.profile) : undefined,
-          story_data: s.story_data || storyMap[s.id],
-        }));
+        const remoteSignals = (data as Signal[])
+          .filter((s) => !isDemoUserId(s.user_id))
+          .map((s) => ({
+            ...s,
+            profile: s.profile ? mergeProfileWithMeta(s.profile) : undefined,
+            story_data: s.story_data || storyMap[s.id],
+          }));
         const remoteIds = new Set(remoteSignals.map((s) => s.id));
         const merged = [
           ...remoteSignals,
@@ -1306,14 +1342,21 @@ export async function findKindredMatches(
       .eq('status', 'active')
       .order('created_at', { ascending: false })
       .limit(20);
-    otherIntents = ((data as Intent[]) || []).map((i) => ({
-      ...i,
-      profile: i.profile ? mergeProfileWithMeta(i.profile) : undefined,
-    }));
+    otherIntents = ((data as Intent[]) || [])
+      .filter((i) => !isDemoUserId(i.user_id))
+      .map((i) => ({
+        ...i,
+        profile: i.profile ? mergeProfileWithMeta(i.profile) : undefined,
+      }));
   } else {
     const store = loadLocalStore();
     otherIntents = store.intents
-      .filter((i) => i.user_id !== userProfile.id && i.status === 'active')
+      .filter(
+        (i) =>
+          i.user_id !== userProfile.id &&
+          i.status === 'active' &&
+          !isDemoUserId(i.user_id)
+      )
       .map((i) => {
         const p = store.profiles.find((prof) => prof.id === i.user_id);
         return {
@@ -1403,7 +1446,7 @@ export async function startOrOpenChatSession(params: {
           user_b_id: params.partnerId,
           match_score: params.matchScore ?? 88,
           match_reason:
-            params.matchReason || 'Kết nối nhẹ nhàng từ Stories hoặc Intent Radar.',
+            params.matchReason || 'Kết nối nhẹ nhàng từ Signals hoặc Intent Radar.',
           status: 'active',
         })
         .select()
@@ -1441,7 +1484,7 @@ export async function startOrOpenChatSession(params: {
       user_b_id: params.partnerId,
       match_score: params.matchScore ?? 88,
       match_reason:
-        params.matchReason || 'Kết nối nhẹ nhàng từ Stories hoặc Intent Radar.',
+        params.matchReason || 'Kết nối nhẹ nhàng từ Signals hoặc Intent Radar.',
       status: 'active',
       created_at: new Date().toISOString(),
     };
@@ -1701,15 +1744,22 @@ export async function fetchActiveIntentsWithProfiles(
       query = query.neq('user_id', excludeUserId);
     }
     const { data } = await query;
-    return ((data as Intent[]) || []).map((i) => ({
-      ...i,
-      profile: i.profile ? mergeProfileWithMeta(i.profile) : undefined,
-    }));
+    return ((data as Intent[]) || [])
+      .filter((i) => !isDemoUserId(i.user_id))
+      .map((i) => ({
+        ...i,
+        profile: i.profile ? mergeProfileWithMeta(i.profile) : undefined,
+      }));
   }
 
   const store = loadLocalStore();
   return store.intents
-    .filter((i) => i.status === 'active' && (!excludeUserId || i.user_id !== excludeUserId))
+    .filter(
+      (i) =>
+        i.status === 'active' &&
+        !isDemoUserId(i.user_id) &&
+        (!excludeUserId || i.user_id !== excludeUserId)
+    )
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
     .map((i) => {
       const p = store.profiles.find((prof) => prof.id === i.user_id);
@@ -1733,12 +1783,14 @@ export async function fetchCommunityProfiles(excludeUserId?: string): Promise<Pr
       query = query.neq('id', excludeUserId);
     }
     const { data } = await query;
-    return ((data as Profile[]) || []).map((p) => mergeProfileWithMeta(p));
+    return ((data as Profile[]) || [])
+      .filter((p) => !isDemoUserId(p.id))
+      .map((p) => mergeProfileWithMeta(p));
   }
 
   const store = loadLocalStore();
   return store.profiles
-    .filter((p) => !excludeUserId || p.id !== excludeUserId)
+    .filter((p) => !isDemoUserId(p.id) && (!excludeUserId || p.id !== excludeUserId))
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
     .map((p) => mergeProfileWithMeta(p));
 }

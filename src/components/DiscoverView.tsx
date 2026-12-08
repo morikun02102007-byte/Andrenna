@@ -193,52 +193,58 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
             </span>
           </button>
 
-          {signals.map((sig) => {
-            const name = sig.profile?.display_name || 'Thành viên';
-            const first = name.split(' ')[0];
-            const thumbImage = sig.story_data?.background_image;
-            const thumbBg = sig.story_data?.background_gradient;
-            return (
-              <button
-                key={sig.id}
-                type="button"
-                onClick={() => {
-                  setSelectedSignal(sig);
-                  setDirectReply('');
-                }}
-                className="flex flex-col items-center gap-2 shrink-0 max-w-[72px] group cursor-pointer focus:outline-none"
-              >
-                <span
-                  className="w-16 h-16 rounded-full overflow-hidden bg-[#F7F7F7] dark:bg-[#161616] flex items-center justify-center text-lg ring-2 ring-[#111111]/15 dark:ring-white/20 group-hover:ring-[#111111] dark:group-hover:ring-white transition-all"
-                  style={
-                    !thumbImage && thumbBg ? { background: thumbBg } : undefined
-                  }
+          {signals.length === 0 ? (
+            <span className="text-xs text-neutral-400 dark:text-neutral-500 pl-2">
+              Chưa có signals nào
+            </span>
+          ) : (
+            signals.map((sig) => {
+              const name = sig.profile?.display_name || 'Thành viên';
+              const first = name.split(' ')[0];
+              const thumbImage = sig.story_data?.background_image;
+              const thumbBg = sig.story_data?.background_gradient;
+              return (
+                <button
+                  key={sig.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedSignal(sig);
+                    setDirectReply('');
+                  }}
+                  className="flex flex-col items-center gap-2 shrink-0 max-w-[72px] group cursor-pointer focus:outline-none"
                 >
-                  {thumbImage ? (
-                    <img
-                      src={thumbImage}
-                      alt={name}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <span
-                      className={
-                        thumbBg
-                          ? 'text-white'
-                          : 'text-[#111111] dark:text-[#F5F5F5]'
-                      }
-                    >
-                      {sig.symbol || '✦'}
-                    </span>
-                  )}
-                </span>
-                <span className="text-[11px] text-neutral-500 dark:text-neutral-400 group-hover:text-[#111111] dark:group-hover:text-[#F5F5F5] truncate w-full text-center">
-                  {sig.user_id === currentUser.id ? 'Bạn' : first}
-                </span>
-              </button>
-            );
-          })}
+                  <span
+                    className="w-16 h-16 rounded-full overflow-hidden bg-[#F7F7F7] dark:bg-[#161616] flex items-center justify-center text-lg ring-2 ring-[#111111]/15 dark:ring-white/20 group-hover:ring-[#111111] dark:group-hover:ring-white transition-all"
+                    style={
+                      !thumbImage && thumbBg ? { background: thumbBg } : undefined
+                    }
+                  >
+                    {thumbImage ? (
+                      <img
+                        src={thumbImage}
+                        alt={name}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <span
+                        className={
+                          thumbBg
+                            ? 'text-white'
+                            : 'text-[#111111] dark:text-[#F5F5F5]'
+                        }
+                      >
+                        {sig.symbol || '✦'}
+                      </span>
+                    )}
+                  </span>
+                  <span className="text-[11px] text-neutral-500 dark:text-neutral-400 group-hover:text-[#111111] dark:group-hover:text-[#F5F5F5] truncate w-full text-center">
+                    {sig.user_id === currentUser.id ? 'Bạn' : first}
+                  </span>
+                </button>
+              );
+            })
+          )}
         </div>
       </section>
 
@@ -247,8 +253,8 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
         <div className="py-16 px-6 rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] text-center space-y-4 max-w-xl mx-auto">
           <h2 className="font-display text-2xl font-semibold text-[#111111] dark:text-[#F5F5F5]">
             {searchQuery.trim()
-              ? 'Không tìm thấy Signal nào khớp từ khóa'
-              : 'Chưa có Signal 12 giờ nào'}
+              ? 'Không tìm thấy signals nào khớp từ khóa'
+              : 'Chưa có signals nào'}
           </h2>
           <p className="text-sm text-neutral-500 dark:text-neutral-400 leading-relaxed">
             Mở Signals Editor để tạo một Signal mới với ảnh, chữ, nhạc, hiệu ứng và nhãn dán. Signal của bạn sẽ hiển thị ngay trên danh sách này trong 12 giờ.
