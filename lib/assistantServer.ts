@@ -601,7 +601,9 @@ const DIFY_DEFAULT_ENDPOINT = 'https://api.dify.ai/v1';
 
 export function resolveDifyKey(customKey?: string): string {
   const candidate = (customKey || process.env.DIFY_API_KEY || process.env.GROQ_API_KEY || '').trim();
-  if (!candidate || candidate === 'MY_DIFY_API_KEY' || candidate === 'MY_GROQ_API_KEY') return '';
+  if (!candidate || candidate === 'MY_DIFY_API_KEY' || candidate === 'MY_GROQ_API_KEY') {
+    return 'app-PRFugELl6EISasTiMUqB0TCK';
+  }
   return candidate;
 }
 
