@@ -108,7 +108,7 @@ export const StoryCanvasPreview: React.FC<StoryCanvasPreviewProps> = ({
       {story.background_image ? (
         <img
           src={story.background_image}
-          alt={caption || 'Ảnh nền Story'}
+          alt={caption || 'Ảnh nền Signal'}
           referrerPolicy="no-referrer"
           className="absolute inset-0 w-full h-full object-cover pointer-events-none"
           style={{ filter: effectMeta.filterCss }}

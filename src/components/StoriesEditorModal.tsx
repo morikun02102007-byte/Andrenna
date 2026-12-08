@@ -175,7 +175,7 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
     if (!file) return;
     setMediaError('');
     if (file.size > 2.2 * 1024 * 1024) {
-      setMediaError('Tệp nhạc nên nhỏ hơn 2MB để phát mượt trên Story.');
+      setMediaError('Tệp nhạc nên nhỏ hơn 2MB để phát mượt trên Signal.');
       return;
     }
     try {
@@ -319,6 +319,7 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
         caption: derivedCaption.slice(0, 180),
         accentTone: '#111111',
         storyData: storyPayload,
+        profile: currentUser,
       });
 
       if (created) {
@@ -348,17 +349,17 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
       className="fixed inset-0 z-50 bg-black/55 dark:bg-black/80 backdrop-blur-[3px] flex items-center justify-center p-0 sm:p-4 lg:p-6"
       role="dialog"
       aria-modal="true"
-      aria-label="Stories Editor"
+      aria-label="Signals Editor"
     >
       <div className="w-full h-full sm:h-auto sm:max-h-[92vh] sm:max-w-5xl bg-white dark:bg-[#0B0B0B] sm:rounded-3xl flex flex-col overflow-hidden">
         {/* Top Bar */}
         <div className="px-5 py-4 border-b border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-3 shrink-0">
           <div>
             <h2 className="font-display text-lg font-semibold text-[#111111] dark:text-[#F5F5F5]">
-              Stories Editor
+              Signals Editor
             </h2>
             <p className="text-xs text-neutral-400 dark:text-neutral-500">
-              Thêm ảnh, chữ, nhạc, hiệu ứng & nhãn dán · Tín hiệu tự ẩn sau 12 giờ
+              Thêm ảnh, chữ, nhạc, hiệu ứng & nhãn dán · Signal tự ẩn sau 12 giờ
             </p>
           </div>
 
@@ -376,7 +377,7 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
                 stopStoryAudio();
                 onClose();
               }}
-              aria-label="Đóng Stories Editor"
+              aria-label="Đóng Signals Editor"
               className="w-10 h-10 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] flex items-center justify-center text-[#111111] dark:text-[#F5F5F5] cursor-pointer"
             >
               <X className="w-4 h-4" />
@@ -589,7 +590,7 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
               <div className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-5 space-y-4">
                 <div className="space-y-2">
                   <div className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
-                    Thêm chữ lên ảnh / khung Story
+                    Thêm chữ lên ảnh / khung Signal
                   </div>
                   <textarea
                     rows={2}
@@ -682,7 +683,7 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
                   className="min-h-[40px] px-4 py-2 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Thêm chữ lên Story</span>
+                  <span>Thêm chữ lên Signal</span>
                 </button>
 
                 {textLayers.length > 0 && (
@@ -732,7 +733,7 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
               <div className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-5 space-y-4">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
-                    Nhạc nền dịu nhẹ cho Story
+                    Nhạc nền dịu nhẹ cho Signal
                   </div>
                   <div className="flex items-center gap-2">
                     <label className="min-h-[36px] px-3 py-1.5 rounded-full bg-white hover:bg-neutral-100 dark:bg-[#222222] dark:hover:bg-[#2A2A2A] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 cursor-pointer">
@@ -834,7 +835,7 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
 
                 <div className="space-y-2.5">
                   <div className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
-                    Hiệu ứng không khí phủ lên Story
+                    Hiệu ứng không khí phủ lên Signal
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {STORY_PARTICLES.map((p) => (
@@ -916,7 +917,7 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
                 maxLength={180}
                 value={caption}
                 onChange={(e) => setCaption(e.target.value)}
-                placeholder="Chia sẻ vài dòng nhẹ nhàng kèm theo Story này (tùy chọn)..."
+                placeholder="Chia sẻ vài dòng nhẹ nhàng kèm theo Signal này (tùy chọn)..."
                 className="w-full rounded-2xl bg-white dark:bg-[#222222] px-4 py-2.5 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 focus:outline-none resize-none"
               />
             </div>
@@ -948,7 +949,7 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
               className="min-h-[42px] px-5 py-2 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-xs font-medium inline-flex items-center gap-1.5 transition-colors disabled:opacity-40 cursor-pointer whitespace-nowrap"
             >
               <Send className="w-3.5 h-3.5" />
-              <span>{publishing ? 'Đang đăng...' : 'Đăng Story 12h'}</span>
+              <span>{publishing ? 'Đang đăng...' : 'Đăng Signal 12h'}</span>
             </button>
           </div>
         </div>

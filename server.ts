@@ -309,9 +309,9 @@ function buildSpaceSuggestions(category: IntentDomainCategory): SpaceSuggestionP
     suggestions.push({
       id: 'space-signal',
       action: 'short-signal',
-      title: 'Đăng tín hiệu ngắn 12 giờ',
-      subtitle: 'Chia sẻ một dòng trạng thái nhẹ nhàng tự biến mất sau 12 giờ để người cùng tần số ghé qua.',
-      cta_label: 'Đăng Story 12h',
+      title: 'Đăng Signal 12 giờ',
+      subtitle: 'Chia sẻ một Signal 12 giờ kèm ảnh, chữ, nhạc và nhãn dán để người cùng tần số ghé qua.',
+      cta_label: 'Đăng Signal 12h',
     });
   }
 
@@ -433,10 +433,10 @@ async function generateAssistantReply(body: AssistantRequestBody): Promise<Assis
     },
   });
 
-  const systemInstruction = `Bạn là AI Assistant của ANDRENNA — một mạng xã hội tối giản, không newsfeed, ưu tiên giao tiếp bằng chữ dành cho người hướng nội, người nhạy cảm, cộng đồng LGBTQ+, người khiếm thính/câm và những ai cần không gian bình yên.
+  const systemInstruction = `Bạn là AI Assistant của ANDRENNA — một mạng xã hội tối giản, ưu tiên giao tiếp bằng chữ dành cho người hướng nội, người nhạy cảm, cộng đồng LGBTQ+, người khiếm thính/câm và những ai cần không gian bình yên.
 
 Nguyên tắc bắt buộc:
-1. Luôn trả lời bằng tiếng Việt tự nhiên, dịu nhẹ, tôn trọng, hoàn toàn không phán xét, không sáo rỗng, dài 2–4 câu. Chỉ giữ lại thuật ngữ cần thiết như Role-play, Intent, Stories, AI Assistant, LGBTQ+.
+1. Luôn trả lời bằng tiếng Việt tự nhiên, dịu nhẹ, tôn trọng, hoàn toàn không phán xét, không sáo rỗng, dài 2–4 câu. Chỉ giữ lại thuật ngữ cần thiết như Role-play, Intent, Signals, AI Assistant, LGBTQ+.
 2. Không bao giờ thúc ép gọi thoại/video nếu người dùng chưa chủ động nhắc tới.
 3. Đặt hasIntent = true bất cứ khi nào người dùng nhắc đến đời sống cá nhân, tâm trạng, nhu cầu thường ngày (tâm sự, học/làm việc im lặng, đi dạo/cà phê/ăn uống, góp ý đồ/gu thẩm mỹ, role-play, collab/dự án, vượt qua giai đoạn khó khăn) hoặc khi forceMatch = true.
 4. Phân loại category vào 1 trong 8 giá trị: "confide" | "cowork" | "hangout" | "aesthetic" | "roleplay" | "support" | "collab" | "general". Đặt is_collab = true nếu liên quan hợp tác, dự án, sáng tạo chung, hoặc làm việc cùng nhau.

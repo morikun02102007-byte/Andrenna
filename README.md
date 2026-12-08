@@ -1,22 +1,18 @@
-# Andrenna — Gentle No-Newsfeed Social Network
+# Andrenna — Gentle Text-First Social Network
 
 Andrenna is a calm, safe, text-first social network powered by an **AI Intent Graph**. It is designed especially for introverts, socially anxious or quiet people, those who feel misunderstood or excluded offline, LGBTQ+ members, deaf or mute individuals who communicate naturally through text, and anyone seeking judgment-free connection online.
 
-There are **zero public like buttons**, **zero follower counts**, **zero view counters**, **zero infinite scrolling feeds**, and **zero forced voice/video calls**.
+There are **zero public like buttons**, **zero follower counts**, **zero view counters**, **zero scrolling feeds**, and **zero forced voice/video calls**.
 
 ---
 
 ## Key Features
 
-- **No-Newsfeed Philosophy & Accessible Design**: High-contrast light canvas (`#FAFAFA` / `#FFFFFF`), deep ink text (`#111111`), and warm yellow (`#FACC15` / `#EAB308`) highlights.
-- **Comfort & Identity Preferences**: Interactive tags including `Text-First`, `Deaf / Mute Friendly`, `LGBTQ+`, `Quiet / Introvert`, `Slow Pace`, `Night Owl`, and `Safe Space`.
-- **12-Hour Ephemeral Signals**: Gentle status rings at the top of the workspace with no view counts or public likes. Clicking a Signal opens a calm card where you can start a private 1-on-1 text session directly.
-- **AI Companion & Intent Graph (`/api/assistant`)**: Bilingual (English & Vietnamese) Gemini companion (`gemini-2.5-flash`) that listens empathetically, infers connection intents (`seeking`, `offering`, `pace`, `icebreaker`), and surfaces up to 5 complementary **Kindred Matches** with compatibility `%` and reason. Includes a built-in smart fallback when `GEMINI_API_KEY` is absent.
-- **Realtime 1-on-1 Text Sessions**: Powered by Supabase Realtime (`session_messages`), complete with a gentle icebreaker prompt, session switcher, and **Close Session** button that increments `completed_connections`.
-- **Instant Demo Seeding**: Click **Seed 6 Demo Members** in your profile sidebar (or **Me** tab on mobile) to populate 6 inclusive member profiles, 12-hour Signals, and active intents for immediate testing.
-- **Responsive Layout**:
-  - **Desktop (`>= 768px`)**: 3-column `h-screen` workspace (26% Profile & Comfort Tags · 42% Signals & AI Companion · 32% Realtime 1-on-1 Chat).
-  - **Mobile (`< 768px`)**: 3 bottom navigation tabs (`Home`, `Chats`, `Me`) with ≥44px touch targets.
+- **Calm Minimal Design**: High-contrast light & dark monochrome canvas.
+- **Comfort & Identity Preferences**: Interactive tags including `Ưu tiên nhắn tin`, `Thân thiện Khiếm thính`, `LGBTQ+`, `Hướng nội / Yên tĩnh`, `Nhịp độ chậm`, `Cú đêm`, and `Không gian an toàn`.
+- **12-Hour Signals**: Rich ephemeral 12-hour Signals with photos, text layers, ambient/custom music, filters, effects, and stickers—no likes or view counts.
+- **AI Assistant & Intent Graph (`/api/assistant`)**: Gentle empathetic AI Assistant that infers connection intents, shows tailored life-need cards, and guides 1-on-1 connections cleanly.
+- **Realtime 1-on-1 Text Sessions**: Powered by Supabase Realtime (`session_messages`), complete with opening context, icebreaker, and session closing.
 
 ---
 

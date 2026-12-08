@@ -184,7 +184,7 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
                 Trung tâm Pháp lý & Quyền riêng tư
               </h1>
               <p className="text-sm sm:text-base text-neutral-600 dark:text-neutral-300 leading-relaxed">
-                Toàn bộ 10 tài liệu quy định cách ANDRENNA vận hành mạng xã hội không newsfeed, bảo vệ dữ liệu cá nhân theo định hướng Nghị định 13/2023/NĐ-CP và sử dụng AI có trách nhiệm.
+                Toàn bộ 10 tài liệu quy định cách ANDRENNA vận hành mạng xã hội tối giản, bảo vệ dữ liệu cá nhân theo định hướng Nghị định 13/2023/NĐ-CP và sử dụng AI có trách nhiệm.
               </p>
             </div>
 
@@ -317,14 +317,14 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
                 Một không gian xã hội dành cho những người cùng tần số.
               </h1>
               <p className="text-base sm:text-lg text-neutral-600 dark:text-neutral-300 leading-relaxed">
-                ANDRENNA là sản phẩm công nghệ được thiết kế và phát triển tại Việt Nam, với mong muốn tạo ra một không gian mạng dịu nhẹ cho những người thấy mệt mỏi trước newsfeed ồn ào.
+                ANDRENNA là sản phẩm công nghệ được thiết kế và phát triển tại Việt Nam, với mong muốn tạo ra một không gian mạng dịu nhẹ cho những người cần sự yên tĩnh.
               </p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-6 space-y-2">
                 <div className="text-xs text-neutral-400 dark:text-neutral-500">
-                  01 · Không newsfeed
+                  01 · Không ồn ào
                 </div>
                 <h2 className="font-display text-lg font-semibold text-[#111111] dark:text-[#F5F5F5]">
                   Không thuật toán gây nghiện

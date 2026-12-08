@@ -117,7 +117,7 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
           Chưa có cuộc trò chuyện 1-1 nào
         </h2>
         <p className="text-sm text-neutral-500 dark:text-neutral-400 leading-relaxed">
-          Chạm vào một Story hoặc thẻ Intent trong mục Khám phá, hoặc hỏi AI Assistant để kết nối cùng người hợp tần số.
+          Chạm vào một Signal hoặc thẻ Intent, hoặc hỏi AI Assistant để kết nối cùng người hợp tần số.
         </p>
       </div>
     );

@@ -19,7 +19,6 @@ import {
 import { ReconsentModal } from './components/ReconsentModal';
 import {
   closeChatSession,
-  fetchActiveIntentsWithProfiles,
   fetchActiveSignals,
   fetchCommunityProfiles,
   fetchMyActiveIntent,
@@ -82,7 +81,6 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   const [showOnboarding, setShowOnboarding] = useState(false);
 
   const [signals, setSignals] = useState<Signal[]>([]);
-  const [communityIntents, setCommunityIntents] = useState<Intent[]>([]);
   const [communityProfiles, setCommunityProfiles] = useState<Profile[]>([]);
   const [activeIntent, setActiveIntent] = useState<Intent | null>(null);
   const [sessions, setSessions] = useState<IntentMatch[]>([]);
@@ -98,17 +96,15 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   const initializedForIdRef = useRef<string | null>(null);
 
   const loadWorkspaceData = useCallback(async (userProfile: Profile) => {
-    const [sigs, intent, userSessions, otherIntents, members] = await Promise.all([
+    const [sigs, intent, userSessions, members] = await Promise.all([
       fetchActiveSignals(),
       fetchMyActiveIntent(userProfile.id),
       fetchUserSessions(userProfile.id),
-      fetchActiveIntentsWithProfiles(userProfile.id),
       fetchCommunityProfiles(userProfile.id),
     ]);
     setSignals(sigs);
     setActiveIntent(intent);
     setSessions(userSessions);
-    setCommunityIntents(otherIntents);
     setCommunityProfiles(members);
     setActiveSessionId((prev) => {
       if (prev && userSessions.some((s) => s.id === prev)) return prev;
@@ -168,7 +164,6 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     setPublicView('landing');
     setShowOnboarding(false);
     setSignals([]);
-    setCommunityIntents([]);
     setCommunityProfiles([]);
     setActiveIntent(null);
     setSessions([]);
@@ -509,11 +504,14 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
           <DiscoverView
             currentUser={profile}
             signals={signals}
-            intents={communityIntents}
             searchQuery={searchQuery}
-            onSignalCreated={(sig) => setSignals((prev) => [sig, ...prev])}
+            onSignalCreated={(sig) =>
+              setSignals((prev) => [sig, ...prev.filter((s) => s.id !== sig.id)])
+            }
+            onSignalDeleted={(signalId) =>
+              setSignals((prev) => prev.filter((s) => s.id !== signalId))
+            }
             onStartChatWithMember={handleStartChatWithMember}
-            onOpenAssistant={() => setActiveSection('assistant')}
           />
         )}
 
@@ -524,7 +522,10 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
             loadingReply={loadingReply}
             onSendMessage={handleSendCompanion}
             onCompleteConnect={handleCompleteConnect}
-            onSignalCreated={(sig) => setSignals((prev) => [sig, ...prev])}
+            onSignalCreated={(sig) => {
+              setSignals((prev) => [sig, ...prev.filter((s) => s.id !== sig.id)]);
+              setActiveSection('discover');
+            }}
             onNavigateSection={setActiveSection}
           />
         )}

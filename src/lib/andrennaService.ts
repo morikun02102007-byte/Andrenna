@@ -977,7 +977,20 @@ function saveStoryMediaForSignal(signalId: string, storyData?: StoryPayload): vo
     map[signalId] = storyData;
     localStorage.setItem(STORY_MEDIA_MAP_KEY, JSON.stringify(map));
   } catch {
-    // Ignore storage quota errors
+    // Prune stale entries if storage quota is near full and retry once
+    try {
+      const store = loadLocalStore();
+      const activeIds = new Set(store.signals.map((s) => s.id));
+      const map = loadStoryMediaMap();
+      const pruned: Record<string, StoryPayload> = {};
+      for (const [k, v] of Object.entries(map)) {
+        if (activeIds.has(k)) pruned[k] = v;
+      }
+      pruned[signalId] = storyData;
+      localStorage.setItem(STORY_MEDIA_MAP_KEY, JSON.stringify(pruned));
+    } catch {
+      // Ignore storage quota errors
+    }
   }
 }
 
@@ -986,32 +999,46 @@ export async function fetchActiveSignals(): Promise<Signal[]> {
   const nowIso = new Date().toISOString();
   const storyMap = loadStoryMediaMap();
 
-  if (supabaseInstance) {
-    const { data } = await supabaseInstance
-      .from('signals')
-      .select('*, profile:profiles(*)')
-      .gt('expires_at', nowIso)
-      .order('created_at', { ascending: false })
-      .limit(24);
-    return ((data as Signal[]) || []).map((s) => ({
-      ...s,
-      profile: s.profile ? mergeProfileWithMeta(s.profile) : undefined,
-      story_data: s.story_data || storyMap[s.id],
-    }));
-  }
-
   const store = loadLocalStore();
-  return store.signals
+  const localSignals = store.signals
     .filter((s) => s.expires_at > nowIso)
-    .sort((a, b) => b.created_at.localeCompare(a.created_at))
     .map((s) => {
       const p = store.profiles.find((prof) => prof.id === s.user_id);
       return {
         ...s,
-        profile: p ? mergeProfileWithMeta(p) : undefined,
+        profile: s.profile || (p ? mergeProfileWithMeta(p) : undefined),
         story_data: s.story_data || storyMap[s.id],
       };
     });
+
+  if (supabaseInstance) {
+    try {
+      const { data, error } = await supabaseInstance
+        .from('signals')
+        .select('*, profile:profiles(*)')
+        .gt('expires_at', nowIso)
+        .order('created_at', { ascending: false })
+        .limit(30);
+
+      if (!error && Array.isArray(data)) {
+        const remoteSignals = (data as Signal[]).map((s) => ({
+          ...s,
+          profile: s.profile ? mergeProfileWithMeta(s.profile) : undefined,
+          story_data: s.story_data || storyMap[s.id],
+        }));
+        const remoteIds = new Set(remoteSignals.map((s) => s.id));
+        const merged = [
+          ...remoteSignals,
+          ...localSignals.filter((s) => !remoteIds.has(s.id)),
+        ];
+        return merged.sort((a, b) => b.created_at.localeCompare(a.created_at));
+      }
+    } catch {
+      // Fall back to local signals cleanly
+    }
+  }
+
+  return localSignals.sort((a, b) => b.created_at.localeCompare(a.created_at));
 }
 
 export async function createSignal(params: {
@@ -1020,36 +1047,52 @@ export async function createSignal(params: {
   caption: string;
   accentTone: string;
   storyData?: StoryPayload;
+  profile?: Profile;
 }): Promise<Signal | null> {
   await initBackendClient();
   const now = new Date();
+  const nowIso = now.toISOString();
   const expiresAt = new Date(now.getTime() + 12 * 60 * 60 * 1000).toISOString();
 
   if (supabaseInstance) {
-    const { data } = await supabaseInstance
-      .from('signals')
-      .insert({
-        user_id: params.userId,
-        symbol: params.symbol,
-        caption: params.caption.trim(),
-        accent_tone: params.accentTone,
-        expires_at: expiresAt,
-      })
-      .select('*, profile:profiles(*)')
-      .single();
-    if (!data) return null;
-    const sig = data as Signal;
-    if (params.storyData) {
-      saveStoryMediaForSignal(sig.id, params.storyData);
+    try {
+      const { data, error } = await supabaseInstance
+        .from('signals')
+        .insert({
+          user_id: params.userId,
+          symbol: params.symbol,
+          caption: params.caption.trim(),
+          accent_tone: params.accentTone,
+          expires_at: expiresAt,
+        })
+        .select('*, profile:profiles(*)')
+        .single();
+
+      if (!error && data) {
+        const sig = data as Signal;
+        if (params.storyData) {
+          saveStoryMediaForSignal(sig.id, params.storyData);
+        }
+        return {
+          ...sig,
+          profile: sig.profile ? mergeProfileWithMeta(sig.profile) : params.profile,
+          story_data: params.storyData,
+        };
+      }
+    } catch {
+      // Fall through to persistent local storage so signal creation always succeeds
     }
-    return {
-      ...sig,
-      profile: sig.profile ? mergeProfileWithMeta(sig.profile) : undefined,
-      story_data: params.storyData,
-    };
   }
 
   const store = loadLocalStore();
+  // Prune expired local signals to keep storage clean
+  store.signals = store.signals.filter((s) => s.expires_at > nowIso);
+
+  const p =
+    params.profile ||
+    store.profiles.find((prof) => prof.id === params.userId);
+  const resolvedProfile = p ? mergeProfileWithMeta(p) : undefined;
+
   const signal: Signal = {
     id: makeUuid(),
     user_id: params.userId,
@@ -1057,19 +1100,50 @@ export async function createSignal(params: {
     caption: params.caption.trim(),
     accent_tone: params.accentTone,
     expires_at: expiresAt,
-    created_at: now.toISOString(),
+    created_at: nowIso,
     story_data: params.storyData,
+    profile: resolvedProfile,
   };
   if (params.storyData) {
     saveStoryMediaForSignal(signal.id, params.storyData);
   }
   store.signals.unshift(signal);
   saveLocalStore(store);
-  const p = store.profiles.find((prof) => prof.id === params.userId);
-  return {
-    ...signal,
-    profile: p ? mergeProfileWithMeta(p) : undefined,
-  };
+  return signal;
+}
+
+export async function deleteSignal(
+  signalId: string,
+  userId: string
+): Promise<void> {
+  await initBackendClient();
+  if (supabaseInstance) {
+    try {
+      await supabaseInstance
+        .from('signals')
+        .delete()
+        .eq('id', signalId)
+        .eq('user_id', userId);
+    } catch {
+      // Ignore remote delete error and still remove locally
+    }
+  }
+
+  const store = loadLocalStore();
+  store.signals = store.signals.filter(
+    (s) => !(s.id === signalId && s.user_id === userId)
+  );
+  saveLocalStore(store);
+
+  try {
+    const map = loadStoryMediaMap();
+    if (map[signalId]) {
+      delete map[signalId];
+      localStorage.setItem(STORY_MEDIA_MAP_KEY, JSON.stringify(map));
+    }
+  } catch {
+    // Ignore storage error
+  }
 }
 
 export async function saveActiveIntent(params: {

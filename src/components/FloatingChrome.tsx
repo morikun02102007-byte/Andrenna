@@ -45,7 +45,7 @@ const NAV_ITEMS: Array<{
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { id: 'discover', label: 'Khám phá & Stories', icon: LayoutGrid },
+  { id: 'discover', label: 'Signals', icon: LayoutGrid },
   { id: 'assistant', label: 'AI Assistant', icon: Feather },
   { id: 'intents', label: 'Kết nối Intent', icon: Waypoints },
   { id: 'community', label: 'Cộng đồng & Role-play', icon: Users },
@@ -153,7 +153,7 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
                   onNavigate('discover');
                 }
               }}
-              placeholder="Tìm Stories, Intent, mọi người..."
+              placeholder="Tìm Signals, Intent, mọi người..."
               aria-label="Tìm kiếm trên ANDRENNA"
               className="w-full bg-transparent text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none"
             />
@@ -197,13 +197,13 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
                     Hoạt động gần đây
                   </span>
                   <span className="text-xs text-neutral-400 dark:text-neutral-500 tabular-nums">
-                    {sessions.length} đoạn chat · {signals.length} Story
+                    {sessions.length} đoạn chat · {signals.length} Signal
                   </span>
                 </div>
 
                 {sessions.length === 0 && recentSignals.length === 0 ? (
                   <p className="text-xs text-neutral-500 dark:text-neutral-400 px-1 py-2">
-                    Chưa có cuộc trò chuyện hay Story mới nào lúc này.
+                    Chưa có cuộc trò chuyện hay Signal mới nào lúc này.
                   </p>
                 ) : (
                   <div className="space-y-1.5 max-h-72 overflow-y-auto calm-scroll">
@@ -236,7 +236,7 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
                         className="w-full text-left rounded-2xl bg-white hover:bg-neutral-100 dark:bg-[#222222] dark:hover:bg-[#2A2A2A] px-3.5 py-2.5 transition-colors cursor-pointer"
                       >
                         <div className="text-xs font-medium text-[#111111] dark:text-[#F5F5F5] truncate">
-                          {sig.symbol} {sig.profile?.display_name || 'Thành viên'} vừa đăng Story
+                          {sig.symbol} {sig.profile?.display_name || 'Thành viên'} vừa đăng Signal
                         </div>
                         <div className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
                           {sig.caption}
@@ -399,7 +399,7 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
                   onNavigate('discover');
                 }
               }}
-              placeholder="Tìm Stories, Intent, mọi người..."
+              placeholder="Tìm Signals, Intent, mọi người..."
               className="w-full bg-transparent text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none"
             />
             <button

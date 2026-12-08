@@ -12,15 +12,15 @@ const ONBOARDING_STEPS = [
     step: '01',
     title: 'Chào mừng đến với ANDRENNA',
     description:
-      'Một mạng xã hội tối giản không có newsfeed gây nhiễu, không lượt thích hay số người theo dõi. Mọi kết nối ở đây đều diễn ra nhẹ nhàng bằng chữ và theo nhịp độ của riêng bạn.',
+      'Một mạng xã hội tối giản, riêng tư, không lượt thích hay số người theo dõi. Mọi kết nối ở đây đều diễn ra nhẹ nhàng bằng chữ và theo nhịp độ của riêng bạn.',
     icon: LayoutGrid,
     art: 0 as const,
   },
   {
     step: '02',
-    title: 'Stories 12h, Khám phá & Cộng đồng',
+    title: 'Signals 12h & Cộng đồng',
     description:
-      'Chia sẻ một Story ngắn tồn tại trong 12 giờ rồi biến mất dịu dàng, lướt bảng thẻ tự nhiên như Pinterest và tham gia các vòng tròn Cộng đồng an toàn.',
+      'Chia sẻ một Signal ngắn kèm ảnh, chữ, nhạc hoặc nhãn dán tồn tại trong 12 giờ rồi biến mất dịu dàng, và tham gia các vòng tròn Cộng đồng an toàn.',
     icon: Users,
     art: 2 as const,
   },

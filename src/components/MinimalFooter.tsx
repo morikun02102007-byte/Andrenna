@@ -28,7 +28,7 @@ export const MinimalFooter: React.FC<MinimalFooterProps> = ({
             Một không gian xã hội dành cho những người cùng tần số.
           </p>
           <p className="text-xs text-neutral-400 dark:text-neutral-500">
-            Sản phẩm công nghệ được phát triển tại Việt Nam · Không newsfeed · Không lượt thích.
+            Sản phẩm công nghệ được phát triển tại Việt Nam · Không thuật toán gây nhiễu · Không lượt thích.
           </p>
         </div>
 

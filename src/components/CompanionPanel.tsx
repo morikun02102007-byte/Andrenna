@@ -334,7 +334,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
             className="min-h-[34px] px-3 py-1 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
           >
             <Feather className="w-3.5 h-3.5" />
-            <span>Tín hiệu 12h</span>
+            <span>Signals 12h</span>
           </button>
           <button
             type="button"
@@ -476,14 +476,14 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                     ) : (
                       <div className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <p className="text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
-                          Hiện chưa có thành viên nào khác mở Intent trùng nhịp lúc này. Bạn có thể chọn gợi ý kết nối bên dưới hoặc đăng một Tín hiệu 12h để người cùng tần số ghé qua.
+                          Hiện chưa có thành viên nào khác mở Intent trùng nhịp lúc này. Bạn có thể chọn gợi ý kết nối bên dưới hoặc đăng một Signal 12h để người cùng tần số ghé qua.
                         </p>
                         <button
                           type="button"
                           onClick={() => setDrawerKind('short-signal')}
                           className="min-h-[38px] px-4 py-2 rounded-full bg-white hover:bg-neutral-100 dark:bg-[#222222] dark:hover:bg-[#2A2A2A] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] shrink-0 whitespace-nowrap cursor-pointer"
                         >
-                          Đăng tín hiệu 12h
+                          Đăng Signal 12h
                         </button>
                       </div>
                     )}
