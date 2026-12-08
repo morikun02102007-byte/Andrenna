@@ -187,6 +187,28 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
       content: m.content,
     }));
 
+    const streamingAiId = `ai-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+    const upsertAssistantBubble = (patch: Partial<CompanionMessage> & { content: string }) => {
+      setCompanionMessages((prev) => {
+        const idx = prev.findIndex((m) => m.id === streamingAiId);
+        if (idx === -1) {
+          return [
+            ...prev,
+            {
+              id: streamingAiId,
+              role: 'assistant',
+              created_at: new Date().toISOString(),
+              ...patch,
+            },
+          ];
+        }
+        const next = [...prev];
+        next[idx] = { ...next[idx], ...patch };
+        return next;
+      });
+    };
+
     setCompanionMessages((prev) => [...prev, userMsg]);
     setLoadingReply(true);
 
@@ -195,7 +217,10 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
       try {
         const response = await fetch('/api/assistant', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/x-ndjson, application/json',
+          },
           body: JSON.stringify({
             message: text,
             history: nextHistory,
@@ -204,9 +229,71 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
               comfort_tags: profile.comfort_tags,
             },
             forceMatch,
+            stream: true,
           }),
         });
-        if (response.ok) {
+
+        const contentType = response.headers.get('content-type') || '';
+
+        if (response.ok && contentType.includes('application/x-ndjson') && response.body) {
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = '';
+
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split('\n');
+            buffer = lines.pop() ?? '';
+
+            for (const line of lines) {
+              const trimmed = line.trim();
+              if (!trimmed) continue;
+              try {
+                const evt = JSON.parse(trimmed) as {
+                  type?: 'partial' | 'done';
+                  reply?: string;
+                  payload?: Partial<AssistantResponsePayload>;
+                };
+                if (evt.type === 'partial' && typeof evt.reply === 'string' && evt.reply) {
+                  upsertAssistantBubble({ content: evt.reply });
+                } else if (evt.type === 'done' && evt.payload && typeof evt.payload.reply === 'string') {
+                  data = {
+                    reply: evt.payload.reply,
+                    hasIntent: Boolean(evt.payload.hasIntent),
+                    intent: evt.payload.intent ?? null,
+                    life_suggestions: evt.payload.life_suggestions || [],
+                    space_suggestions: evt.payload.space_suggestions || [],
+                  };
+                  upsertAssistantBubble({ content: data.reply });
+                }
+              } catch {
+                // Ignore incomplete NDJSON line
+              }
+            }
+          }
+
+          if (buffer.trim()) {
+            try {
+              const evt = JSON.parse(buffer.trim()) as {
+                type?: 'partial' | 'done';
+                payload?: Partial<AssistantResponsePayload>;
+              };
+              if (evt.type === 'done' && evt.payload && typeof evt.payload.reply === 'string') {
+                data = {
+                  reply: evt.payload.reply,
+                  hasIntent: Boolean(evt.payload.hasIntent),
+                  intent: evt.payload.intent ?? null,
+                  life_suggestions: evt.payload.life_suggestions || [],
+                  space_suggestions: evt.payload.space_suggestions || [],
+                };
+              }
+            } catch {
+              // Ignore trailing fragment
+            }
+          }
+        } else if (response.ok && contentType.includes('application/json')) {
           const parsed = (await response.json()) as Partial<AssistantResponsePayload>;
           if (parsed && typeof parsed.reply === 'string') {
             data = {
@@ -249,19 +336,15 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
         }
       }
 
-      const aiMsg: CompanionMessage = {
-        id: `ai-${Date.now()}`,
-        role: 'assistant',
+      upsertAssistantBubble({
         content: data.reply,
-        created_at: new Date().toISOString(),
         matches,
         inferred_topic: data.intent?.inferred_topic ?? null,
         intent_category: data.intent?.category,
         is_collab_intent: data.intent?.is_collab,
         life_suggestions: data.life_suggestions || [],
         space_suggestions: data.space_suggestions || [],
-      };
-      setCompanionMessages((prev) => [...prev, aiMsg]);
+      });
     } finally {
       setLoadingReply(false);
     }

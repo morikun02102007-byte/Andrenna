@@ -8,6 +8,7 @@ import {
   generateGreetingDrafts,
   generateHomeTitle,
   readPublicAppConfig,
+  streamAssistantReply,
   type AssistantRequestBody,
 } from './lib/assistantServer.ts';
 import {
@@ -33,13 +34,37 @@ async function startServer() {
   });
 
   app.post('/api/assistant', async (req, res) => {
+    const body = (req.body || {}) as AssistantRequestBody;
+    const wantsStream =
+      Boolean(body.stream) ||
+      Boolean(req.headers.accept?.includes('application/x-ndjson'));
+
+    if (wantsStream) {
+      res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      try {
+        for await (const event of streamAssistantReply(body)) {
+          res.write(`${JSON.stringify(event)}\n`);
+        }
+      } catch (error) {
+        console.error('Assistant stream error:', error);
+        const fallback = buildSmartFallback(
+          body.message || '',
+          body.profile?.comfort_tags || [],
+          Boolean(body.forceMatch)
+        );
+        res.write(`${JSON.stringify({ type: 'done', payload: fallback })}\n`);
+      }
+      res.end();
+      return;
+    }
+
     try {
-      const body = (req.body || {}) as AssistantRequestBody;
       const result = await generateAssistantReply(body);
       res.json(result);
     } catch (error) {
       console.error('Assistant endpoint error:', error);
-      const body = (req.body || {}) as AssistantRequestBody;
       res.json(
         buildSmartFallback(
           body.message || '',

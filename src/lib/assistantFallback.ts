@@ -51,7 +51,7 @@ export function detectLifeCategory(text: string): IntentDomainCategory {
     return 'collab';
   }
   if (
-    /học bài|làm việc|deadline|im lặng|co-work|cowork|ngồi học|tập trung|ôn thi|đọc sách cùng/i.test(
+    /cùng học|học cùng|tự học|học bài|làm việc|làm chung|deadline|im lặng|yên tĩnh|co-work|cowork|ngồi học|tập trung|ôn thi|đọc sách cùng/i.test(
       lower
     )
   ) {

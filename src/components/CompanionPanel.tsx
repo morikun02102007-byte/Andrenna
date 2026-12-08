@@ -968,7 +968,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
               </div>
             )}
 
-            {loadingReply && (
+            {loadingReply && messages[messages.length - 1]?.role !== 'assistant' && (
               <div className="flex justify-start">
                 <div className="rounded-3xl bg-[#F6F6F6] dark:bg-[#161616] px-5 py-3.5 text-sm text-neutral-400 dark:text-neutral-500">
                   Đang lắng nghe và tìm kết nối phù hợp...
