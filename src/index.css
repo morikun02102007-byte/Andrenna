@@ -91,41 +91,21 @@ html.font-comfortable {
   font-size: 17px;
 }
 
-@keyframes andrennaFlowSweep {
+@keyframes andrennaAiSlideBloom {
   0% {
-    background-position: 100% 50%;
+    opacity: 0;
+    transform: translateX(-10px) scale(0.86);
+    filter: blur(4px);
   }
   100% {
-    background-position: 0% 50%;
+    opacity: 1;
+    transform: translateX(0) scale(1);
+    filter: blur(0);
   }
 }
 
 .andrenna-wordmark-flow {
-  color: transparent;
-  background-image: linear-gradient(
-    110deg,
-    #111111 0%,
-    #111111 36%,
-    #a3a3a3 50%,
-    #111111 64%,
-    #111111 100%
-  );
-  background-size: 240% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  animation: andrennaFlowSweep 950ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.dark .andrenna-wordmark-flow {
-  color: transparent;
-  background-image: linear-gradient(
-    110deg,
-    #f5f5f5 0%,
-    #f5f5f5 36%,
-    #525252 50%,
-    #f5f5f5 64%,
-    #f5f5f5 100%
-  );
+  position: relative;
 }
 
 .andrenna-ai-suffix {
@@ -134,24 +114,26 @@ html.font-comfortable {
   overflow: hidden;
   vertical-align: baseline;
   transition:
-    max-width 520ms cubic-bezier(0.16, 1, 0.3, 1),
-    opacity 420ms ease,
-    transform 520ms cubic-bezier(0.16, 1, 0.3, 1),
-    margin-left 420ms cubic-bezier(0.16, 1, 0.3, 1);
+    max-width 480ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 360ms ease,
+    transform 480ms cubic-bezier(0.16, 1, 0.3, 1),
+    margin-left 400ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .andrenna-ai-suffix[data-active='false'] {
   max-width: 0;
   opacity: 0;
   margin-left: 0;
-  transform: translateX(-10px) scale(0.9);
+  transform: translateX(-10px) scale(0.86);
 }
 
 .andrenna-ai-suffix[data-active='true'] {
-  max-width: 3.2rem;
+  max-width: 3.4rem;
   opacity: 1;
   margin-left: 0.42em;
   transform: translateX(0) scale(1);
+  animation: andrennaAiSlideBloom 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
+
 
 

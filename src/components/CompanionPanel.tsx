@@ -154,7 +154,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
   const [customGreetingText, setCustomGreetingText] = useState('');
   const [submittingConnect, setSubmittingConnect] = useState(false);
 
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const connectPanelRef = useRef<HTMLDivElement>(null);
 
   const isChatStarted = messages.length > 0 || loadingReply;
@@ -184,14 +184,16 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
   }, [currentUser.id, currentUser.display_name, currentUser.comfort_tags]);
 
   useEffect(() => {
-    if (isChatStarted) {
-      bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (isChatStarted && scrollContainerRef.current) {
+      const el = scrollContainerRef.current;
+      el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
     }
   }, [messages, loadingReply, isChatStarted]);
 
   useEffect(() => {
-    if (connectTarget) {
-      connectPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (connectTarget && scrollContainerRef.current && connectPanelRef.current) {
+      const container = scrollContainerRef.current;
+      container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
     }
   }, [connectTarget, connectStep]);
 
@@ -476,64 +478,60 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
       ) : (
         /* ACTIVE CHAT STATE: Full AI Assistant conversation + Card Sections + Step A/B flow */
         <>
-          <div className="pb-3 mb-2 border-b border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-3 flex-wrap shrink-0">
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => {
-                  setConnectTarget(null);
-                  onResetChat();
-                }}
-                className="min-h-[34px] px-3 py-1 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Ý định mới</span>
-              </button>
-              <span className="text-xs text-neutral-400 dark:text-neutral-500 hidden sm:inline">
-                Lắng nghe ý định & gợi ý kết nối đúng nhịp sống
-              </span>
-            </div>
+          <div className="pb-2.5 mb-1 border-b border-black/[0.06] dark:border-white/[0.08] flex items-center gap-2 shrink-0 overflow-x-auto no-scrollbar">
+            <button
+              type="button"
+              onClick={() => {
+                setConnectTarget(null);
+                onResetChat();
+              }}
+              className="min-h-[34px] px-3 py-1 rounded-full bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111] text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Ý định mới</span>
+            </button>
 
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <button
-                type="button"
-                onClick={() => setDrawerKind('short-signal')}
-                className="min-h-[34px] px-3 py-1 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <Feather className="w-3.5 h-3.5" />
-                <span>Signals 12h</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setDrawerRoomId(undefined);
-                  setDrawerKind('small-group');
-                }}
-                className="min-h-[34px] px-3 py-1 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <Users className="w-3.5 h-3.5" />
-                <span>Phòng nhóm nhỏ</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setDrawerKind('slow-letter')}
-                className="min-h-[34px] px-3 py-1 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <Mail className="w-3.5 h-3.5" />
-                <span>Thư chậm</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setDrawerKind('saved-space')}
-                className="min-h-[34px] px-3 py-1 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <Bookmark className="w-3.5 h-3.5" />
-                <span>Lưu không gian</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => setDrawerKind('short-signal')}
+              className="min-h-[34px] px-3 py-1 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Feather className="w-3.5 h-3.5" />
+              <span>Signals 12h</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDrawerRoomId(undefined);
+                setDrawerKind('small-group');
+              }}
+              className="min-h-[34px] px-3 py-1 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>Phòng nhóm nhỏ</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setDrawerKind('slow-letter')}
+              className="min-h-[34px] px-3 py-1 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Mail className="w-3.5 h-3.5" />
+              <span>Thư chậm</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setDrawerKind('saved-space')}
+              className="min-h-[34px] px-3 py-1 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Bookmark className="w-3.5 h-3.5" />
+              <span>Lưu không gian</span>
+            </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto calm-scroll py-2 space-y-6">
+          <div
+            ref={scrollContainerRef}
+            className="flex-1 overflow-y-auto calm-scroll py-2 space-y-6"
+          >
             {messages.map((msg) => {
               const showCardSections =
                 msg.role === 'assistant' &&
@@ -977,7 +975,6 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                 </div>
               </div>
             )}
-            <div ref={bottomRef} />
           </div>
 
           <div className="pt-4 shrink-0 space-y-3 bg-white dark:bg-[#0B0B0B]">

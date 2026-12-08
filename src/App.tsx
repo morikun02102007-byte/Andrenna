@@ -18,6 +18,10 @@ import {
 import { ReconsentModal } from './components/ReconsentModal';
 import { SettingsView } from './components/SettingsView';
 import {
+  buildSmartFallback,
+  type AssistantResponsePayload,
+} from './lib/assistantFallback';
+import {
   applyUserSettingsToDocument,
   loadUserSettings,
 } from './lib/userSettings';
@@ -187,55 +191,62 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     setLoadingReply(true);
 
     try {
-      const response = await fetch('/api/assistant', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: text,
-          history: nextHistory,
-          profile: {
-            display_name: profile.display_name,
-            comfort_tags: profile.comfort_tags,
-          },
-          forceMatch,
-        }),
-      });
+      let data: AssistantResponsePayload | null = null;
+      try {
+        const response = await fetch('/api/assistant', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            message: text,
+            history: nextHistory,
+            profile: {
+              display_name: profile.display_name,
+              comfort_tags: profile.comfort_tags,
+            },
+            forceMatch,
+          }),
+        });
+        if (response.ok) {
+          const parsed = (await response.json()) as Partial<AssistantResponsePayload>;
+          if (parsed && typeof parsed.reply === 'string') {
+            data = {
+              reply: parsed.reply,
+              hasIntent: Boolean(parsed.hasIntent),
+              intent: parsed.intent ?? null,
+              life_suggestions: parsed.life_suggestions || [],
+              space_suggestions: parsed.space_suggestions || [],
+            };
+          }
+        }
+      } catch {
+        // Fall through to resilient local assistant analyzer
+      }
 
-      const data = (await response.json()) as {
-        reply: string;
-        hasIntent: boolean;
-        intent: {
-          inferred_topic: string;
-          pace: string;
-          category?: IntentDomainCategory;
-          is_collab?: boolean;
-          seeking: string[];
-          offering: string[];
-          comfort_tags: string[];
-          implicit_need: string;
-          icebreaker: string;
-        } | null;
-        life_suggestions?: LifeNeedSuggestion[];
-        space_suggestions?: SpaceSuggestion[];
-      };
+      if (!data) {
+        data = buildSmartFallback(text, profile.comfort_tags || [], forceMatch);
+      }
 
       let savedIntent: Intent | null = activeIntent;
       let matches: MatchCandidate[] | undefined;
 
       if (data.hasIntent && data.intent) {
-        savedIntent = await saveActiveIntent({
-          userId: profile.id,
-          rawInput: text,
-          inferredTopic: data.intent.inferred_topic,
-          pace: data.intent.pace,
-          seeking: data.intent.seeking,
-          offering: data.intent.offering,
-          comfortTags: data.intent.comfort_tags,
-          implicitNeed: data.intent.implicit_need,
-          icebreaker: data.intent.icebreaker,
-        });
-        if (savedIntent) setActiveIntent(savedIntent);
-        matches = await findKindredMatches(profile, savedIntent);
+        try {
+          savedIntent = await saveActiveIntent({
+            userId: profile.id,
+            rawInput: text,
+            inferredTopic: data.intent.inferred_topic,
+            pace: data.intent.pace,
+            seeking: data.intent.seeking,
+            offering: data.intent.offering,
+            comfortTags: data.intent.comfort_tags,
+            implicitNeed: data.intent.implicit_need,
+            icebreaker: data.intent.icebreaker,
+          });
+          if (savedIntent) setActiveIntent(savedIntent);
+          matches = await findKindredMatches(profile, savedIntent);
+        } catch {
+          matches = [];
+        }
       }
 
       const aiMsg: CompanionMessage = {
@@ -251,15 +262,6 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
         space_suggestions: data.space_suggestions || [],
       };
       setCompanionMessages((prev) => [...prev, aiMsg]);
-    } catch {
-      const errMsg: CompanionMessage = {
-        id: `ai-err-${Date.now()}`,
-        role: 'assistant',
-        content:
-          'Kết nối với AI Assistant vừa bị gián đoạn một chút, nhưng mình vẫn ở đây. Bạn thử gửi lại nhé.',
-        created_at: new Date().toISOString(),
-      };
-      setCompanionMessages((prev) => [...prev, errMsg]);
     } finally {
       setLoadingReply(false);
     }
@@ -475,7 +477,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
       <main
         className={
           isFullHeightView
-            ? 'w-full h-screen flex flex-col px-4 pt-20 pb-24 md:pl-24 md:pr-8 md:pt-22 md:pb-6 overflow-hidden'
+            ? 'w-full h-[100dvh] flex flex-col px-4 pt-20 pb-24 md:pl-24 md:pr-8 md:pt-22 md:pb-6 overflow-hidden'
             : 'w-full min-h-screen px-4 pt-20 pb-28 md:pl-24 md:pr-8 md:pt-24 md:pb-14'
         }
       >

@@ -38,6 +38,7 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [closing, setClosing] = useState(false);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const activeSession = sessions.find((s) => s.id === activeSessionId) || null;
@@ -72,7 +73,9 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
   }, [activeSession?.id]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
   }, [messages.length]);
 
   const handleSend = async (e: React.FormEvent) => {
@@ -223,7 +226,7 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
           </div>
 
           {/* Messages */}
-          <div className="flex-1 overflow-y-auto calm-scroll space-y-3 py-2">
+          <div ref={scrollContainerRef} className="flex-1 overflow-y-auto calm-scroll space-y-3 py-2">
             <div className="rounded-2xl bg-white dark:bg-[#1E1E1E] p-4 space-y-2.5">
               {resolvedActive.match_reason && (
                 <div className="space-y-1 pb-2 border-b border-black/[0.06] dark:border-white/[0.08]">
