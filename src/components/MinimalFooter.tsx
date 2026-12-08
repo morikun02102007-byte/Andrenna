@@ -1,0 +1,91 @@
+import React from 'react';
+import type { LegalDocId } from '../data/legalDocuments';
+
+export type InfoRoute = 'hub' | 'about' | 'contact' | LegalDocId;
+
+interface MinimalFooterProps {
+  onOpenInfo: (route: InfoRoute) => void;
+  compact?: boolean;
+}
+
+export const MinimalFooter: React.FC<MinimalFooterProps> = ({
+  onOpenInfo,
+  compact = false,
+}) => {
+  return (
+    <footer
+      className={`w-full text-[#111111] ${
+        compact ? 'pt-8 pb-4' : 'pt-12 pb-6'
+      }`}
+    >
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
+        <div className="space-y-1.5 max-w-md">
+          <div className="font-display text-xs sm:text-sm font-semibold tracking-[0.08em] uppercase text-[#111111]">
+            ANDRENNA – Made in Vietnam 🇻🇳
+          </div>
+          <p className="text-xs sm:text-sm text-neutral-600">
+            A social universe for people who share the same frequency.
+          </p>
+          <p className="text-xs text-neutral-400">
+            Sản phẩm công nghệ được phát triển tại Việt Nam · Không newsfeed · Không lượt thích.
+          </p>
+        </div>
+
+        <nav
+          aria-label="Liên kết thông tin và pháp lý"
+          className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-neutral-500"
+        >
+          <button
+            type="button"
+            onClick={() => onOpenInfo('about')}
+            className="hover:text-[#111111] transition-colors cursor-pointer"
+          >
+            About
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenInfo('contact')}
+            className="hover:text-[#111111] transition-colors cursor-pointer"
+          >
+            Contact
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenInfo('hub')}
+            className="hover:text-[#111111] transition-colors cursor-pointer"
+          >
+            Legal Center
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenInfo('terms')}
+            className="hover:text-[#111111] transition-colors cursor-pointer"
+          >
+            Điều khoản sử dụng
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenInfo('privacy')}
+            className="hover:text-[#111111] transition-colors cursor-pointer"
+          >
+            Chính sách quyền riêng tư
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenInfo('cookies')}
+            className="hover:text-[#111111] transition-colors cursor-pointer"
+          >
+            Chính sách Cookie
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenInfo('ai-disclosure')}
+            className="hover:text-[#111111] transition-colors cursor-pointer"
+          >
+            AI Usage Disclosure
+          </button>
+        </nav>
+      </div>
+    </footer>
+  );
+};

@@ -1,264 +1,1101 @@
 import React, { useState } from 'react';
-import { ArrowRight, AlertCircle, Check } from 'lucide-react';
-import { COMFORT_TAGS, type Profile } from '../types/andrenna';
-import { signInMember, signUpMember } from '../lib/andrennaService';
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Image as ImageIcon,
+  Upload,
+} from 'lucide-react';
+import {
+  GENDER_OPTIONS,
+  PRESET_AVATARS,
+  PRESET_COVERS,
+  type Profile,
+} from '../types/andrenna';
+import {
+  checkEmailDuplicate,
+  requestPasswordReset,
+  signInMember,
+  signUpMember,
+} from '../lib/andrennaService';
+import {
+  CURRENT_PRIVACY_VERSION,
+  CURRENT_TERMS_VERSION,
+} from '../data/legalDocuments';
+import { LegalCenterView } from './LegalCenterView';
+import { MinimalFooter, type InfoRoute } from './MinimalFooter';
 
 interface AuthGateProps {
+  initialView?: 'signin' | 'signup';
+  onBackToLanding: () => void;
   onAuthenticated: (profile: Profile) => void;
 }
 
-export const AuthGate: React.FC<AuthGateProps> = ({ onAuthenticated }) => {
-  const [mode, setMode] = useState<'signin' | 'signup'>('signup');
-  const [displayName, setDisplayName] = useState('');
-  const [handle, setHandle] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [selectedTags, setSelectedTags] = useState<string[]>([
-    'Text-First',
-    'Quiet / Introvert',
-  ]);
+async function compressImageFile(
+  file: File,
+  maxWidth: number,
+  maxHeight: number
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const ratio = Math.min(maxWidth / img.width, maxHeight / img.height, 1);
+        const w = Math.max(1, Math.round(img.width * ratio));
+        const h = Math.max(1, Math.round(img.height * ratio));
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(reader.result as string);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', 0.8));
+      };
+      img.onerror = () => reject(new Error('Không thể đọc ảnh này.'));
+      img.src = reader.result as string;
+    };
+    reader.onerror = () => reject(new Error('Không thể tải tệp ảnh.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+export const AuthGate: React.FC<AuthGateProps> = ({
+  initialView = 'signup',
+  onBackToLanding,
+  onAuthenticated,
+}) => {
+  const [view, setView] = useState<'signin' | 'signup' | 'forgot'>(initialView);
+  const [signUpStep, setSignUpStep] = useState<1 | 2 | 3>(1);
+
+  // Sign In / Forgot Password state
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotSuccess, setForgotSuccess] = useState<string | null>(null);
+
+  // Sign Up Step 1: Account
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
+  const [signUpEmail, setSignUpEmail] = useState('');
+  const [signUpPassword, setSignUpPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showSignUpPassword, setShowSignUpPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+
+  // Sign Up Step 2: Personal Info
+  const [birthDay, setBirthDay] = useState('');
+  const [birthMonth, setBirthMonth] = useState('');
+  const [birthYear, setBirthYear] = useState('');
+  const [gender, setGender] = useState('prefer_not_to_say');
+
+  // Sign Up Step 3: Profile Setup (Avatar + Cover)
+  const [selectedPresetAvatar, setSelectedPresetAvatar] = useState<string>(
+    PRESET_AVATARS[0].id
+  );
+  const [uploadedAvatar, setUploadedAvatar] = useState<string>('');
+  const [avatarScale, setAvatarScale] = useState<number>(1);
+
+  const [selectedPresetCover, setSelectedPresetCover] = useState<string>(
+    PRESET_COVERS[0].id
+  );
+  const [uploadedCover, setUploadedCover] = useState<string>('');
+  const [coverPosition, setCoverPosition] = useState<'top' | 'center' | 'bottom'>(
+    'center'
+  );
+
+  const [legalConsentAccepted, setLegalConsentAccepted] = useState(false);
+  const [inlineLegalRoute, setInlineLegalRoute] = useState<InfoRoute | null>(null);
+
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const toggleTag = (tag: string) => {
-    setSelectedTags((prev) =>
-      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
-    );
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(loginEmail.trim())) {
+      setError('Email chưa đúng định dạng.');
+      return;
+    }
     setSubmitting(true);
-
     try {
-      if (mode === 'signup') {
-        const res = await signUpMember({
-          displayName,
-          handle,
-          email,
-          password,
-          comfortTags: selectedTags,
-        });
-        if (res.error) {
-          setError(res.error);
-        } else if (res.profile) {
-          onAuthenticated(res.profile);
-        }
-      } else {
-        const res = await signInMember({ email, password });
-        if (res.error) {
-          setError(res.error);
-        } else if (res.profile) {
-          onAuthenticated(res.profile);
-        }
+      const res = await signInMember({
+        email: loginEmail,
+        password: loginPassword,
+      });
+      if (res.error) {
+        setError(res.error);
+      } else if (res.profile) {
+        onAuthenticated(res.profile);
       }
     } finally {
       setSubmitting(false);
     }
   };
 
+  const handleForgotSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setForgotSuccess(null);
+    setSubmitting(true);
+    try {
+      const res = await requestPasswordReset(forgotEmail);
+      if (res.error) {
+        setError(res.error);
+      } else if (res.message) {
+        setForgotSuccess(res.message);
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleNextFromStep1 = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    if (!lastName.trim() || !firstName.trim()) {
+      setError('Vui lòng nhập đầy đủ Họ và Tên.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(signUpEmail.trim())) {
+      setError('Vui lòng nhập địa chỉ email hợp lệ.');
+      return;
+    }
+    if (signUpPassword.length < 6) {
+      setError('Mật khẩu cần có ít nhất 6 ký tự.');
+      return;
+    }
+    if (signUpPassword !== confirmPassword) {
+      setError('Mật khẩu xác nhận chưa khớp.');
+      return;
+    }
+    if (!legalConsentAccepted) {
+      setError(
+        'Vui lòng đọc và đánh dấu đồng ý với Điều khoản sử dụng và Chính sách quyền riêng tư trước khi tiếp tục.'
+      );
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const isDuplicate = await checkEmailDuplicate(signUpEmail);
+      if (isDuplicate) {
+        setError('Email này đã được sử dụng. Bạn thử đăng nhập hoặc dùng email khác nhé.');
+        return;
+      }
+      setSignUpStep(2);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleNextFromStep2 = (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    const day = Number(birthDay);
+    const month = Number(birthMonth);
+    const year = Number(birthYear);
+    const currentYear = new Date().getFullYear();
+
+    if (
+      !Number.isInteger(day) ||
+      !Number.isInteger(month) ||
+      !Number.isInteger(year) ||
+      day < 1 ||
+      day > 31 ||
+      month < 1 ||
+      month > 12 ||
+      year < 1920 ||
+      year > currentYear - 13
+    ) {
+      setError(
+        `Vui lòng nhập ngày sinh hợp lệ (bạn cần đủ 13 tuổi trở lên, năm từ 1920 đến ${currentYear - 13}).`
+      );
+      return;
+    }
+
+    const testDate = new Date(year, month - 1, day);
+    if (
+      testDate.getFullYear() !== year ||
+      testDate.getMonth() !== month - 1 ||
+      testDate.getDate() !== day
+    ) {
+      setError('Ngày sinh không tồn tại trên lịch. Bạn kiểm tra lại nhé.');
+      return;
+    }
+
+    setSignUpStep(3);
+  };
+
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError(null);
+    try {
+      const compressed = await compressImageFile(file, 160, 160);
+      setUploadedAvatar(compressed);
+    } catch {
+      setError('Không thể xử lý ảnh đại diện vừa chọn.');
+    }
+  };
+
+  const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError(null);
+    try {
+      const compressed = await compressImageFile(file, 720, 260);
+      setUploadedCover(compressed);
+    } catch {
+      setError('Không thể xử lý ảnh bìa vừa chọn.');
+    }
+  };
+
+  const handleCompleteSignUp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    if (!legalConsentAccepted) {
+      setError(
+        'Bạn cần đồng ý với Điều khoản sử dụng và Chính sách quyền riêng tư trước khi hoàn tất đăng ký.'
+      );
+      return;
+    }
+
+    setSubmitting(true);
+
+    const paddedDay = birthDay.padStart(2, '0');
+    const paddedMonth = birthMonth.padStart(2, '0');
+    const birthDate = `${birthYear}-${paddedMonth}-${paddedDay}`;
+
+    const finalAvatar = uploadedAvatar || `preset:${selectedPresetAvatar}`;
+    const finalCover = uploadedCover || `preset:${selectedPresetCover}`;
+
+    try {
+      const res = await signUpMember({
+        firstName,
+        lastName,
+        email: signUpEmail,
+        password: signUpPassword,
+        birthDate,
+        gender,
+        avatarUrl: finalAvatar,
+        coverUrl: finalCover,
+        coverPosition,
+        consentAccepted: legalConsentAccepted,
+        termsVersion: CURRENT_TERMS_VERSION,
+        privacyVersion: CURRENT_PRIVACY_VERSION,
+      });
+
+      if (res.error) {
+        setError(res.error);
+      } else if (res.profile) {
+        onAuthenticated(res.profile);
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const activePresetAvatar =
+    PRESET_AVATARS.find((a) => a.id === selectedPresetAvatar) || PRESET_AVATARS[0];
+  const activePresetCover =
+    PRESET_COVERS.find((c) => c.id === selectedPresetCover) || PRESET_COVERS[0];
+
   return (
-    <div className="min-h-screen w-full bg-white text-[#111111] flex flex-col justify-center px-6 py-12 sm:px-12">
-      <div className="w-full max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-12 gap-12 md:gap-16 items-center">
-        {/* Left Editorial Introduction */}
-        <div className="md:col-span-6 space-y-8">
-          <div className="font-display text-lg font-bold tracking-[0.14em] uppercase text-[#111111]">
-            ANDRENNA
-          </div>
+    <div className="min-h-screen w-full bg-white text-[#111111] flex flex-col justify-between px-5 py-8 sm:px-10">
+      {/* Minimal Floating Top Navigation */}
+      <div className="w-full max-w-5xl mx-auto flex items-center justify-between">
+        <button
+          type="button"
+          onClick={onBackToLanding}
+          className="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-neutral-500 hover:text-[#111111] transition-colors cursor-pointer"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>Trang chủ</span>
+        </button>
 
-          <h1 className="font-display text-4xl sm:text-5xl font-semibold tracking-tight leading-[1.08] text-[#111111]">
-            Less noise. More quiet connection.
-          </h1>
+        <span className="font-display text-sm font-bold tracking-[0.14em] uppercase text-[#111111]">
+          ANDRENNA
+        </span>
+      </div>
 
-          <p className="text-base leading-relaxed text-neutral-500 max-w-md">
-            A no-newsfeed space built for introverts, quiet minds, LGBTQ+ members,
-            deaf or mute individuals, and anyone seeking calm, text-first 1-on-1
-            conversations without likes or follower counts.
-          </p>
-
-          <div className="space-y-3 text-sm text-neutral-500 pt-2">
-            <div>01 · Ephemeral 12-hour Signals with zero view counters</div>
-            <div>02 · AI Companion & Intent Graph for gentle matching</div>
-            <div>03 · Unhurried 1-on-1 text rooms, voice-free by design</div>
-          </div>
-        </div>
-
-        {/* Right Borderless Minimal Auth Surface */}
-        <div className="md:col-span-6 bg-[#F7F7F7] rounded-3xl p-7 sm:p-10">
-          <div className="flex items-center gap-6 mb-7">
-            <button
-              type="button"
-              onClick={() => {
-                setMode('signup');
-                setError(null);
-              }}
-              className={`text-sm font-medium pb-1.5 transition-colors cursor-pointer ${
-                mode === 'signup'
-                  ? 'text-[#111111] underline underline-offset-8 decoration-2'
-                  : 'text-neutral-400 hover:text-[#111111]'
-              }`}
-            >
-              Create Account
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode('signin');
-                setError(null);
-              }}
-              className={`text-sm font-medium pb-1.5 transition-colors cursor-pointer ${
-                mode === 'signin'
-                  ? 'text-[#111111] underline underline-offset-8 decoration-2'
-                  : 'text-neutral-400 hover:text-[#111111]'
-              }`}
-            >
-              Sign In
-            </button>
-          </div>
-
-          {error && (
-            <div
-              role="alert"
-              className="mb-5 flex items-start gap-2.5 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-900"
-            >
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-700" />
-              <span>{error}</span>
+      {/* Centered Focused Form Container */}
+      <div className="w-full max-w-md mx-auto my-auto py-10 space-y-7">
+        {/* SIGN IN */}
+        {view === 'signin' && (
+          <div className="space-y-6">
+            <div className="space-y-2">
+              <h1 className="font-display text-3xl font-semibold tracking-tight text-[#111111]">
+                Chào mừng bạn quay lại
+              </h1>
+              <p className="text-sm text-neutral-500">
+                Đăng nhập để vào không gian riêng tư của bạn trên ANDRENNA.
+              </p>
             </div>
-          )}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {mode === 'signup' && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
+            {error && (
+              <div
+                role="alert"
+                className="flex items-start gap-2.5 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-900"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-700" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleSignIn} className="space-y-4">
+              <div>
+                <label
+                  htmlFor="login-email"
+                  className="block text-xs font-medium text-neutral-500 mb-1.5"
+                >
+                  Email
+                </label>
+                <input
+                  id="login-email"
+                  type="email"
+                  required
+                  value={loginEmail}
+                  onChange={(e) => setLoginEmail(e.target.value)}
+                  placeholder="ban@example.com"
+                  className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] px-4 py-3 text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:bg-[#EFEFEF]"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
                   <label
-                    htmlFor="display-name"
-                    className="block text-xs font-medium text-neutral-500 mb-1.5"
+                    htmlFor="login-password"
+                    className="block text-xs font-medium text-neutral-500"
                   >
-                    Display Name
+                    Mật khẩu
                   </label>
-                  <input
-                    id="display-name"
-                    type="text"
-                    required
-                    value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
-                    placeholder="Minh Anh"
-                    className="w-full min-h-[46px] rounded-2xl bg-white px-4 py-2.5 text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:ring-1 focus:ring-[#111111]/25"
-                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForgotEmail(loginEmail);
+                      setError(null);
+                      setForgotSuccess(null);
+                      setView('forgot');
+                    }}
+                    className="text-xs text-neutral-500 hover:text-[#111111] underline underline-offset-4 cursor-pointer"
+                  >
+                    Quên mật khẩu?
+                  </button>
                 </div>
-                <div>
-                  <label
-                    htmlFor="handle-input"
-                    className="block text-xs font-medium text-neutral-500 mb-1.5"
+                <div className="relative flex items-center">
+                  <input
+                    id="login-password"
+                    type={showLoginPassword ? 'text' : 'password'}
+                    required
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    placeholder="Nhập mật khẩu"
+                    className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] pl-4 pr-12 py-3 text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:bg-[#EFEFEF]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowLoginPassword((v) => !v)}
+                    aria-label={
+                      showLoginPassword ? 'Ẩn mật khẩu' : 'Hiển thị mật khẩu'
+                    }
+                    className="absolute right-2 w-10 h-10 rounded-full flex items-center justify-center text-neutral-500 hover:text-[#111111] cursor-pointer"
                   >
-                    Handle
-                  </label>
-                  <div className="relative flex items-center">
-                    <span className="absolute left-4 text-sm text-neutral-400 select-none">
-                      @
-                    </span>
+                    {showLoginPassword ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full min-h-[50px] mt-2 rounded-full bg-[#111111] hover:bg-neutral-800 text-white text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                <span>{submitting ? 'Đang đăng nhập...' : 'Đăng nhập'}</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </form>
+
+            <div className="text-center text-sm text-neutral-500 pt-2">
+              Chưa có tài khoản?{' '}
+              <button
+                type="button"
+                onClick={() => {
+                  setError(null);
+                  setSignUpStep(1);
+                  setView('signup');
+                }}
+                className="font-medium text-[#111111] underline underline-offset-4 cursor-pointer"
+              >
+                Tạo tài khoản mới
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* FORGOT PASSWORD */}
+        {view === 'forgot' && (
+          <div className="space-y-6">
+            <div className="space-y-2">
+              <h1 className="font-display text-3xl font-semibold tracking-tight text-[#111111]">
+                Khôi phục mật khẩu
+              </h1>
+              <p className="text-sm text-neutral-500">
+                Nhập email đã đăng ký để nhận liên kết đặt lại mật khẩu.
+              </p>
+            </div>
+
+            {error && (
+              <div
+                role="alert"
+                className="flex items-start gap-2.5 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-900"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-700" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            {forgotSuccess && (
+              <div className="flex items-start gap-2.5 rounded-2xl bg-[#F5F5F5] px-4 py-3 text-sm text-[#111111]">
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{forgotSuccess}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleForgotSubmit} className="space-y-4">
+              <div>
+                <label
+                  htmlFor="forgot-email"
+                  className="block text-xs font-medium text-neutral-500 mb-1.5"
+                >
+                  Email của bạn
+                </label>
+                <input
+                  id="forgot-email"
+                  type="email"
+                  required
+                  value={forgotEmail}
+                  onChange={(e) => setForgotEmail(e.target.value)}
+                  placeholder="ban@example.com"
+                  className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] px-4 py-3 text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:bg-[#EFEFEF]"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full min-h-[50px] rounded-full bg-[#111111] hover:bg-neutral-800 text-white text-sm font-medium transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                {submitting ? 'Đang gửi...' : 'Gửi hướng dẫn đặt lại'}
+              </button>
+            </form>
+
+            <div className="text-center pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setError(null);
+                  setView('signin');
+                }}
+                className="text-sm text-neutral-500 hover:text-[#111111] underline underline-offset-4 cursor-pointer"
+              >
+                Quay lại Đăng nhập
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* SIGN UP — MULTI-STEP (1 -> 2 -> 3) */}
+        {view === 'signup' && (
+          <div className="space-y-6">
+            {/* Step Progress Indicator */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between text-xs text-neutral-400 tabular-nums">
+                <span>Bước {signUpStep} / 3</span>
+                <span>
+                  {signUpStep === 1
+                    ? 'Tạo tài khoản'
+                    : signUpStep === 2
+                      ? 'Thông tin cá nhân'
+                      : 'Thiết lập hồ sơ'}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {[1, 2, 3].map((step) => (
+                  <div
+                    key={step}
+                    className={`h-1 rounded-full transition-colors ${
+                      step <= signUpStep ? 'bg-[#111111]' : 'bg-[#EAEAEA]'
+                    }`}
+                  />
+                ))}
+              </div>
+            </div>
+
+            {error && (
+              <div
+                role="alert"
+                className="flex items-start gap-2.5 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-900"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-700" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            {/* STEP 1: Account Creation */}
+            {signUpStep === 1 && (
+              <form onSubmit={handleNextFromStep1} className="space-y-4">
+                <div className="space-y-1.5 pb-1">
+                  <h1 className="font-display text-3xl font-semibold tracking-tight text-[#111111]">
+                    Tạo tài khoản
+                  </h1>
+                  <p className="text-sm text-neutral-500">
+                    Bắt đầu nhẹ nhàng với họ tên, email và mật khẩu của bạn.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      htmlFor="last-name"
+                      className="block text-xs font-medium text-neutral-500 mb-1.5"
+                    >
+                      Họ (Last Name)
+                    </label>
                     <input
-                      id="handle-input"
+                      id="last-name"
                       type="text"
                       required
-                      value={handle}
-                      onChange={(e) =>
-                        setHandle(
-                          e.target.value.replace(/[^a-zA-Z0-9_]/g, '').toLowerCase()
-                        )
-                      }
-                      placeholder="minhanh"
-                      className="w-full min-h-[46px] rounded-2xl bg-white pl-8 pr-4 py-2.5 text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:ring-1 focus:ring-[#111111]/25"
+                      value={lastName}
+                      onChange={(e) => setLastName(e.target.value)}
+                      placeholder="Nguyễn"
+                      className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] px-4 py-3 text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:bg-[#EFEFEF]"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="first-name"
+                      className="block text-xs font-medium text-neutral-500 mb-1.5"
+                    >
+                      Tên (First Name)
+                    </label>
+                    <input
+                      id="first-name"
+                      type="text"
+                      required
+                      value={firstName}
+                      onChange={(e) => setFirstName(e.target.value)}
+                      placeholder="Minh Anh"
+                      className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] px-4 py-3 text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:bg-[#EFEFEF]"
                     />
                   </div>
                 </div>
-              </div>
-            )}
 
-            <div>
-              <label
-                htmlFor="email-input"
-                className="block text-xs font-medium text-neutral-500 mb-1.5"
-              >
-                Email
-              </label>
-              <input
-                id="email-input"
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                className="w-full min-h-[46px] rounded-2xl bg-white px-4 py-2.5 text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:ring-1 focus:ring-[#111111]/25"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="password-input"
-                className="block text-xs font-medium text-neutral-500 mb-1.5"
-              >
-                Password
-              </label>
-              <input
-                id="password-input"
-                type="password"
-                required
-                minLength={6}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="At least 6 characters"
-                className="w-full min-h-[46px] rounded-2xl bg-white px-4 py-2.5 text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:ring-1 focus:ring-[#111111]/25"
-              />
-            </div>
-
-            {mode === 'signup' && (
-              <div className="pt-1">
-                <span className="block text-xs font-medium text-neutral-500 mb-2">
-                  Comfort preferences
-                </span>
-                <div className="flex flex-wrap gap-2">
-                  {COMFORT_TAGS.map((tag) => {
-                    const active = selectedTags.includes(tag);
-                    return (
-                      <button
-                        key={tag}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => toggleTag(tag)}
-                        className={`inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                          active
-                            ? 'bg-[#111111] text-white'
-                            : 'bg-white text-neutral-600 hover:text-[#111111]'
-                        }`}
-                      >
-                        {active && <Check className="w-3.5 h-3.5 shrink-0" />}
-                        <span>{tag}</span>
-                      </button>
-                    );
-                  })}
+                <div>
+                  <label
+                    htmlFor="signup-email"
+                    className="block text-xs font-medium text-neutral-500 mb-1.5"
+                  >
+                    Email
+                  </label>
+                  <input
+                    id="signup-email"
+                    type="email"
+                    required
+                    value={signUpEmail}
+                    onChange={(e) => setSignUpEmail(e.target.value)}
+                    placeholder="ban@example.com"
+                    className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] px-4 py-3 text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:bg-[#EFEFEF]"
+                  />
                 </div>
-              </div>
+
+                <div>
+                  <label
+                    htmlFor="signup-password"
+                    className="block text-xs font-medium text-neutral-500 mb-1.5"
+                  >
+                    Mật khẩu
+                  </label>
+                  <div className="relative flex items-center">
+                    <input
+                      id="signup-password"
+                      type={showSignUpPassword ? 'text' : 'password'}
+                      required
+                      minLength={6}
+                      value={signUpPassword}
+                      onChange={(e) => setSignUpPassword(e.target.value)}
+                      placeholder="Tối thiểu 6 ký tự"
+                      className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] pl-4 pr-12 py-3 text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:bg-[#EFEFEF]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowSignUpPassword((v) => !v)}
+                      aria-label={
+                        showSignUpPassword ? 'Ẩn mật khẩu' : 'Hiển thị mật khẩu'
+                      }
+                      className="absolute right-2 w-10 h-10 rounded-full flex items-center justify-center text-neutral-500 hover:text-[#111111] cursor-pointer"
+                    >
+                      {showSignUpPassword ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="confirm-password"
+                    className="block text-xs font-medium text-neutral-500 mb-1.5"
+                  >
+                    Xác nhận mật khẩu
+                  </label>
+                  <div className="relative flex items-center">
+                    <input
+                      id="confirm-password"
+                      type={showConfirmPassword ? 'text' : 'password'}
+                      required
+                      minLength={6}
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Nhập lại mật khẩu"
+                      className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] pl-4 pr-12 py-3 text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:bg-[#EFEFEF]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPassword((v) => !v)}
+                      aria-label={
+                        showConfirmPassword ? 'Ẩn mật khẩu' : 'Hiển thị mật khẩu'
+                      }
+                      className="absolute right-2 w-10 h-10 rounded-full flex items-center justify-center text-neutral-500 hover:text-[#111111] cursor-pointer"
+                    >
+                      {showConfirmPassword ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="pt-1">
+                  <label className="flex items-start gap-3 rounded-2xl bg-[#F7F7F7] p-4 cursor-pointer">
+                    <input
+                      id="signup-legal-consent"
+                      type="checkbox"
+                      checked={legalConsentAccepted}
+                      onChange={(e) => {
+                        setLegalConsentAccepted(e.target.checked);
+                        if (e.target.checked) setError(null);
+                      }}
+                      className="mt-1 h-4 w-4 rounded accent-[#111111] shrink-0 cursor-pointer"
+                    />
+                    <span className="text-xs sm:text-sm text-neutral-700 leading-relaxed">
+                      Tôi đã đọc và đồng ý với{' '}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          setInlineLegalRoute('terms');
+                        }}
+                        className="font-medium text-[#111111] underline underline-offset-4 cursor-pointer"
+                      >
+                        Điều khoản sử dụng
+                      </button>{' '}
+                      và{' '}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          setInlineLegalRoute('privacy');
+                        }}
+                        className="font-medium text-[#111111] underline underline-offset-4 cursor-pointer"
+                      >
+                        Chính sách quyền riêng tư
+                      </button>{' '}
+                      của ANDRENNA (v{CURRENT_TERMS_VERSION}).
+                    </span>
+                  </label>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="w-full min-h-[50px] mt-2 rounded-full bg-[#111111] hover:bg-neutral-800 text-white text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
+                >
+                  <span>{submitting ? 'Đang kiểm tra...' : 'Tiếp tục'}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+
+                <div className="text-center text-sm text-neutral-500 pt-2">
+                  Đã có tài khoản?{' '}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError(null);
+                      setView('signin');
+                    }}
+                    className="font-medium text-[#111111] underline underline-offset-4 cursor-pointer"
+                  >
+                    Đăng nhập
+                  </button>
+                </div>
+              </form>
             )}
 
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full min-h-[48px] mt-3 inline-flex items-center justify-center gap-2 rounded-full bg-[#111111] hover:bg-neutral-800 text-white font-medium text-sm px-6 py-3 transition-colors disabled:opacity-50 cursor-pointer"
-            >
-              <span>
-                {submitting
-                  ? 'Opening your space...'
-                  : mode === 'signup'
-                    ? 'Enter Andrenna'
-                    : 'Sign In'}
-              </span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </form>
-        </div>
+            {/* STEP 2: Personal Info */}
+            {signUpStep === 2 && (
+              <form onSubmit={handleNextFromStep2} className="space-y-5">
+                <div className="space-y-1.5">
+                  <h1 className="font-display text-3xl font-semibold tracking-tight text-[#111111]">
+                    Thông tin cá nhân
+                  </h1>
+                  <p className="text-sm text-neutral-500">
+                    Chỉ hai thông tin cơ bản để đảm bảo cộng đồng phù hợp độ tuổi.
+                  </p>
+                </div>
+
+                <div>
+                  <span className="block text-xs font-medium text-neutral-500 mb-2">
+                    Ngày sinh (ngày / tháng / năm)
+                  </span>
+                  <div className="grid grid-cols-3 gap-2.5">
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      max={31}
+                      required
+                      value={birthDay}
+                      onChange={(e) => setBirthDay(e.target.value)}
+                      placeholder="Ngày"
+                      aria-label="Ngày sinh"
+                      className="min-h-[48px] rounded-2xl bg-[#F5F5F5] px-4 py-3 text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:bg-[#EFEFEF] tabular-nums"
+                    />
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      max={12}
+                      required
+                      value={birthMonth}
+                      onChange={(e) => setBirthMonth(e.target.value)}
+                      placeholder="Tháng"
+                      aria-label="Tháng sinh"
+                      className="min-h-[48px] rounded-2xl bg-[#F5F5F5] px-4 py-3 text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:bg-[#EFEFEF] tabular-nums"
+                    />
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={1920}
+                      max={new Date().getFullYear()}
+                      required
+                      value={birthYear}
+                      onChange={(e) => setBirthYear(e.target.value)}
+                      placeholder="Năm"
+                      aria-label="Năm sinh"
+                      className="min-h-[48px] rounded-2xl bg-[#F5F5F5] px-4 py-3 text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:bg-[#EFEFEF] tabular-nums"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <span className="block text-xs font-medium text-neutral-500 mb-2">
+                    Giới tính
+                  </span>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {GENDER_OPTIONS.map((opt) => {
+                      const active = gender === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => setGender(opt.value)}
+                          className={`min-h-[46px] px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-medium text-left flex items-center justify-between transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[#111111] text-white'
+                              : 'bg-[#F5F5F5] text-neutral-700 hover:bg-[#EAEAEA]'
+                          }`}
+                        >
+                          <span>{opt.label}</span>
+                          {active && <Check className="w-3.5 h-3.5 shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError(null);
+                      setSignUpStep(1);
+                    }}
+                    className="min-h-[48px] px-5 py-3 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] text-sm font-medium text-[#111111] inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                    <span>Quay lại</span>
+                  </button>
+
+                  <button
+                    type="submit"
+                    className="flex-1 min-h-[48px] px-6 py-3 rounded-full bg-[#111111] hover:bg-neutral-800 text-white text-sm font-medium inline-flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <span>Tiếp tục</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* STEP 3: Profile Setup (Avatar & Cover Photo with live preview + adjustment) */}
+            {signUpStep === 3 && (
+              <form onSubmit={handleCompleteSignUp} className="space-y-5">
+                <div className="space-y-1.5">
+                  <h1 className="font-display text-3xl font-semibold tracking-tight text-[#111111]">
+                    Thiết lập hồ sơ
+                  </h1>
+                  <p className="text-sm text-neutral-500">
+                    Chọn hoặc tải ảnh đại diện và ảnh bìa, xem trước trước khi lưu.
+                  </p>
+                </div>
+
+                {/* Live Cover + Avatar Preview Card */}
+                <div className="rounded-3xl bg-[#F7F7F7] overflow-hidden pb-5">
+                  <div className="h-32 w-full relative overflow-hidden bg-[#EAEAEA]">
+                    {uploadedCover ? (
+                      <img
+                        src={uploadedCover}
+                        alt="Xem trước ảnh bìa"
+                        className="w-full h-full object-cover"
+                        style={{ objectPosition: `center ${coverPosition}` }}
+                      />
+                    ) : (
+                      <div
+                        className="w-full h-full"
+                        style={{ background: activePresetCover.css }}
+                      />
+                    )}
+                  </div>
+
+                  <div className="px-5 -mt-9 flex items-end justify-between gap-3">
+                    <div className="w-18 h-18 rounded-full overflow-hidden bg-white p-1 shrink-0">
+                      {uploadedAvatar ? (
+                        <img
+                          src={uploadedAvatar}
+                          alt="Xem trước ảnh đại diện"
+                          className="w-full h-full rounded-full object-cover transition-transform"
+                          style={{ transform: `scale(${avatarScale})` }}
+                        />
+                      ) : (
+                        <div
+                          className="w-full h-full rounded-full flex items-center justify-center text-2xl font-display"
+                          style={{
+                            backgroundColor: activePresetAvatar.bg,
+                            color: activePresetAvatar.fg,
+                          }}
+                        >
+                          {activePresetAvatar.symbol}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="pb-1 text-right">
+                      <div className="font-display font-semibold text-base text-[#111111]">
+                        {firstName} {lastName}
+                      </div>
+                      <div className="text-xs text-neutral-400">Xem trước hồ sơ</div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Avatar Controls */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-neutral-500">
+                      Ảnh đại diện (Avatar)
+                    </span>
+                    <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[#111111] underline underline-offset-4 cursor-pointer">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>Tải ảnh lên</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleAvatarUpload}
+                        className="sr-only"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    {PRESET_AVATARS.map((av) => {
+                      const active = !uploadedAvatar && selectedPresetAvatar === av.id;
+                      return (
+                        <button
+                          key={av.id}
+                          type="button"
+                          onClick={() => {
+                            setUploadedAvatar('');
+                            setSelectedPresetAvatar(av.id);
+                          }}
+                          className={`w-11 h-11 rounded-full flex items-center justify-center text-base transition-transform cursor-pointer ${
+                            active ? 'ring-2 ring-[#111111] ring-offset-2' : ''
+                          }`}
+                          style={{ backgroundColor: av.bg, color: av.fg }}
+                          aria-label={`Chọn avatar ${av.label}`}
+                        >
+                          {av.symbol}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {uploadedAvatar && (
+                    <div className="flex items-center gap-3 pt-1">
+                      <span className="text-xs text-neutral-400 whitespace-nowrap">
+                        Thu phóng avatar
+                      </span>
+                      <input
+                        type="range"
+                        min={1}
+                        max={1.4}
+                        step={0.05}
+                        value={avatarScale}
+                        onChange={(e) => setAvatarScale(Number(e.target.value))}
+                        className="w-full accent-[#111111]"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {/* Cover Photo Controls */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-neutral-500">
+                      Ảnh bìa (Cover Photo)
+                    </span>
+                    <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[#111111] underline underline-offset-4 cursor-pointer">
+                      <ImageIcon className="w-3.5 h-3.5" />
+                      <span>Tải ảnh bìa</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleCoverUpload}
+                        className="sr-only"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2">
+                    {PRESET_COVERS.map((cv) => {
+                      const active = !uploadedCover && selectedPresetCover === cv.id;
+                      return (
+                        <button
+                          key={cv.id}
+                          type="button"
+                          onClick={() => {
+                            setUploadedCover('');
+                            setSelectedPresetCover(cv.id);
+                          }}
+                          className={`h-11 rounded-2xl text-[11px] font-medium transition-all cursor-pointer ${
+                            active ? 'ring-2 ring-[#111111] ring-offset-2' : ''
+                          }`}
+                          style={{ background: cv.css }}
+                        >
+                          <span className="px-2 py-0.5 rounded-full bg-white/80 text-[#111111]">
+                            {cv.label}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {uploadedCover && (
+                    <div className="flex items-center gap-2 pt-1">
+                      <span className="text-xs text-neutral-400">Căn vị trí:</span>
+                      {(
+                        [
+                          { id: 'top', label: 'Trên' },
+                          { id: 'center', label: 'Giữa' },
+                          { id: 'bottom', label: 'Dưới' },
+                        ] as const
+                      ).map((pos) => (
+                        <button
+                          key={pos.id}
+                          type="button"
+                          onClick={() => setCoverPosition(pos.id)}
+                          className={`px-3 py-1 rounded-full text-xs cursor-pointer ${
+                            coverPosition === pos.id
+                              ? 'bg-[#111111] text-white'
+                              : 'bg-[#F4F4F4] text-neutral-600'
+                          }`}
+                        >
+                          {pos.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError(null);
+                      setSignUpStep(2);
+                    }}
+                    className="min-h-[48px] px-5 py-3 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] text-sm font-medium text-[#111111] inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                    <span>Quay lại</span>
+                  </button>
+
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="flex-1 min-h-[48px] px-6 py-3 rounded-full bg-[#111111] hover:bg-neutral-800 text-white text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
+                  >
+                    <span>
+                      {submitting ? 'Đang tạo hồ sơ...' : 'Hoàn tất & Vào ANDRENNA'}
+                    </span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        )}
       </div>
+
+      <div className="w-full max-w-5xl mx-auto">
+        <MinimalFooter onOpenInfo={setInlineLegalRoute} compact />
+      </div>
+
+      {inlineLegalRoute && (
+        <LegalCenterView
+          activeRoute={inlineLegalRoute}
+          onSelectRoute={setInlineLegalRoute}
+          onClose={() => setInlineLegalRoute(null)}
+          embeddedInModal
+        />
+      )}
     </div>
   );
 };

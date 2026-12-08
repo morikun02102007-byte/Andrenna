@@ -157,7 +157,7 @@ Rules:
    - pace: "gentle", "slow", or "open"
    - seeking: 2-3 short phrases of what kind of presence they're seeking
    - offering: 2-3 short phrases of what they naturally bring to a 1-on-1 chat
-   - comfort_tags: 2-4 tags chosen from ["Text-First", "Deaf / Mute Friendly", "LGBTQ+", "Quiet / Introvert", "Slow Pace", "Night Owl", "Safe Space"]
+   - comfort_tags: 2-4 tags chosen from ["Ưu tiên nhắn tin", "Thân thiện Khiếm thính", "LGBTQ+", "Hướng nội / Yên tĩnh", "Nhịp độ chậm", "Cú đêm", "Không gian an toàn"]
    - implicit_need: 1 warm sentence describing the underlying emotional/connection need
    - icebreaker: 1 gentle, low-pressure first message suggestion in the user's language.
 Member context: Display name "${displayName}", comfort tags: [${profileTags.join(', ')}]. Force match mode: ${forceMatch}.`;

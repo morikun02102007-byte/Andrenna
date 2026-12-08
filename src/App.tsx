@@ -6,7 +6,12 @@ import { CompanionPanel } from './components/CompanionPanel';
 import { DiscoverView } from './components/DiscoverView';
 import { FloatingChrome, type NavSection } from './components/FloatingChrome';
 import { IntentConnectionsView } from './components/IntentConnectionsView';
+import { LandingPage } from './components/LandingPage';
+import { LegalCenterView } from './components/LegalCenterView';
+import { MinimalFooter, type InfoRoute } from './components/MinimalFooter';
+import { OnboardingModal } from './components/OnboardingModal';
 import { MobileProfileDrawer, ProfileView } from './components/ProfileView';
+import { ReconsentModal } from './components/ReconsentModal';
 import {
   closeChatSession,
   fetchActiveIntentsWithProfiles,
@@ -16,10 +21,13 @@ import {
   fetchUserSessions,
   findKindredMatches,
   getCurrentSessionProfile,
+  needsLegalReconsent,
+  recordLegalReconsent,
   saveActiveIntent,
   seedSixDemoMembers,
   signOutMember,
   startOrOpenChatSession,
+  updateProfile,
 } from './lib/andrennaService';
 import type {
   CompanionMessage,
@@ -34,14 +42,20 @@ function createWelcomeMessage(displayName: string): CompanionMessage {
   return {
     id: 'welcome-msg',
     role: 'assistant',
-    content: `Welcome to Andrenna, ${displayName}. There is no newsfeed, no follower count, and no rush here. Share how your day feels—in English or Tiếng Việt—or tap Find Kindred Matches whenever you are ready.`,
+    content: `Chào ${displayName}, mừng bạn đến với ANDRENNA. Ở đây không có newsfeed ồn ào, không đếm lượt thích hay người theo dõi. Bạn cứ thoải mái kể về ngày hôm nay—bằng tiếng Việt hoặc tiếng Anh—hoặc bấm "Tìm người cùng tần số" bất cứ lúc nào nhé.`,
     created_at: new Date().toISOString(),
   };
 }
 
+type PublicView = 'landing' | 'signin' | 'signup';
+
 export default function App() {
   const [initializing, setInitializing] = useState(true);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [publicView, setPublicView] = useState<PublicView>('landing');
+  const [infoRoute, setInfoRoute] = useState<InfoRoute | null>(null);
+  const [showOnboarding, setShowOnboarding] = useState(false);
+
   const [signals, setSignals] = useState<Signal[]>([]);
   const [communityIntents, setCommunityIntents] = useState<Intent[]>([]);
   const [communityProfiles, setCommunityProfiles] = useState<Profile[]>([]);
@@ -85,6 +99,7 @@ export default function App() {
         if (!mounted) return;
         if (p) {
           setProfile(p);
+          setShowOnboarding(p.onboarding_completed === false);
           setCompanionMessages([createWelcomeMessage(p.display_name)]);
           await loadWorkspaceData(p);
         }
@@ -99,14 +114,33 @@ export default function App() {
 
   const handleAuthenticated = async (loggedInProfile: Profile) => {
     setProfile(loggedInProfile);
+    setShowOnboarding(loggedInProfile.onboarding_completed === false);
     setCompanionMessages([createWelcomeMessage(loggedInProfile.display_name)]);
     setActiveSection('discover');
     await loadWorkspaceData(loggedInProfile);
   };
 
+  const handleCompleteOnboarding = async () => {
+    setShowOnboarding(false);
+    if (profile) {
+      const updated = await updateProfile(profile.id, {
+        onboarding_completed: true,
+      });
+      if (updated) setProfile(updated);
+    }
+  };
+
+  const handleAcceptReconsent = async () => {
+    if (!profile) return;
+    const updated = await recordLegalReconsent(profile.id, 'reconsent');
+    if (updated) setProfile(updated);
+  };
+
   const handleSignOut = async () => {
     await signOutMember();
     setProfile(null);
+    setPublicView('landing');
+    setShowOnboarding(false);
     setSignals([]);
     setCommunityIntents([]);
     setCommunityProfiles([]);
@@ -125,10 +159,10 @@ export default function App() {
     try {
       const res = await seedSixDemoMembers();
       if (res.error) {
-        setSeedFeedback(`Unable to seed demo members: ${res.error}`);
+        setSeedFeedback(`Không thể tạo thành viên mẫu: ${res.error}`);
       } else {
         await loadWorkspaceData(profile);
-        setSeedFeedback('6 demo members added across Signals, Discover, and Intents.');
+        setSeedFeedback('Đã thêm 6 thành viên mẫu vào Stories, Khám phá và Intent.');
       }
     } finally {
       setSeeding(false);
@@ -215,7 +249,7 @@ export default function App() {
         id: `ai-err-${Date.now()}`,
         role: 'assistant',
         content:
-          'I had a brief hiccup reaching the companion service, but I am still right here. Please try again whenever you feel ready.',
+          'Kết nối với AI Assistant vừa bị gián đoạn một chút, nhưng mình vẫn ở đây. Bạn thử gửi lại nhé.',
         created_at: new Date().toISOString(),
       };
       setCompanionMessages((prev) => [...prev, errMsg]);
@@ -280,14 +314,48 @@ export default function App() {
   if (initializing) {
     return (
       <div className="min-h-screen bg-white flex items-center justify-center text-sm text-neutral-400">
-        Preparing your quiet space...
+        Đang mở không gian của bạn...
       </div>
     );
   }
 
+  // Khách chưa đăng nhập -> Legal Center / Landing Page / Sign In / Sign Up
   if (!profile) {
-    return <AuthGate onAuthenticated={handleAuthenticated} />;
+    if (infoRoute && publicView === 'landing') {
+      return (
+        <LegalCenterView
+          activeRoute={infoRoute}
+          onSelectRoute={setInfoRoute}
+          onClose={() => setInfoRoute(null)}
+        />
+      );
+    }
+
+    if (publicView === 'landing') {
+      return (
+        <LandingPage
+          onStartSignUp={() => {
+            setInfoRoute(null);
+            setPublicView('signup');
+          }}
+          onStartSignIn={() => {
+            setInfoRoute(null);
+            setPublicView('signin');
+          }}
+          onOpenInfo={setInfoRoute}
+        />
+      );
+    }
+    return (
+      <AuthGate
+        initialView={publicView === 'signin' ? 'signin' : 'signup'}
+        onBackToLanding={() => setPublicView('landing')}
+        onAuthenticated={handleAuthenticated}
+      />
+    );
   }
+
+  const requiresReconsent = needsLegalReconsent(profile);
 
   const isFullHeightView =
     activeSection === 'assistant' || activeSection === 'messages';
@@ -322,9 +390,41 @@ export default function App() {
         seeding={seeding}
         seedFeedback={seedFeedback}
         onSignOut={handleSignOut}
+        onReplayOnboarding={() => {
+          setMobileDrawerOpen(false);
+          setShowOnboarding(true);
+        }}
+        onOpenInfo={(route) => {
+          setMobileDrawerOpen(false);
+          setInfoRoute(route);
+        }}
       />
 
-      {/* Full-Canvas Content Area (Auto-padded around fixed floating menus) */}
+      {requiresReconsent && (
+        <ReconsentModal
+          profile={profile}
+          onAccept={handleAcceptReconsent}
+          onSignOut={handleSignOut}
+        />
+      )}
+
+      {!requiresReconsent && showOnboarding && (
+        <OnboardingModal
+          displayName={profile.display_name}
+          onComplete={handleCompleteOnboarding}
+        />
+      )}
+
+      {infoRoute && (
+        <LegalCenterView
+          activeRoute={infoRoute}
+          onSelectRoute={setInfoRoute}
+          onClose={() => setInfoRoute(null)}
+          embeddedInModal
+        />
+      )}
+
+      {/* Full-Canvas Content Area */}
       <main
         className={
           isFullHeightView
@@ -400,7 +500,15 @@ export default function App() {
             seeding={seeding}
             seedFeedback={seedFeedback}
             onSignOut={handleSignOut}
+            onReplayOnboarding={() => setShowOnboarding(true)}
+            onOpenInfo={setInfoRoute}
           />
+        )}
+
+        {!isFullHeightView && (
+          <div className="max-w-7xl mx-auto mt-10">
+            <MinimalFooter onOpenInfo={setInfoRoute} compact />
+          </div>
         )}
       </main>
     </div>

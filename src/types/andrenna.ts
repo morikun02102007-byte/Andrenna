@@ -1,25 +1,58 @@
 export const COMFORT_TAGS = [
-  'Text-First',
-  'Deaf / Mute Friendly',
+  'Ưu tiên nhắn tin',
+  'Thân thiện Khiếm thính',
   'LGBTQ+',
-  'Quiet / Introvert',
-  'Slow Pace',
-  'Night Owl',
-  'Safe Space',
+  'Hướng nội / Yên tĩnh',
+  'Nhịp độ chậm',
+  'Cú đêm',
+  'Không gian an toàn',
 ] as const;
 
 export type ComfortTag = (typeof COMFORT_TAGS)[number];
 
-export const SIGNAL_SYMBOLS = ['✦', '◌', '☾', '✧', '⌘', '☕'] as const;
-
-export const SIGNAL_ACCENTS = [
-  { label: 'Warm Sun', value: '#FACC15' },
-  { label: 'Soft Amber', value: '#EAB308' },
-  { label: 'Ink Slate', value: '#111111' },
-  { label: 'Stone Mist', value: '#737373' },
+export const GENDER_OPTIONS = [
+  { value: 'female', label: 'Nữ' },
+  { value: 'male', label: 'Nam' },
+  { value: 'non_binary', label: 'Phi nhị nguyên / Khác' },
+  { value: 'prefer_not_to_say', label: 'Không muốn tiết lộ' },
 ] as const;
 
-export interface Profile {
+export const SIGNAL_SYMBOLS = ['✦', '◌', '☾', '✧', '⌘', '☕'] as const;
+
+export const PRESET_AVATARS = [
+  { id: 'mono-1', label: 'Trăng khuyết', symbol: '☾', bg: '#111111', fg: '#FFFFFF' },
+  { id: 'mono-2', label: 'Tĩnh lặng', symbol: '◌', bg: '#EFEFEF', fg: '#111111' },
+  { id: 'mono-3', label: 'Ánh sao', symbol: '✦', bg: '#262626', fg: '#FFFFFF' },
+  { id: 'mono-4', label: 'Nhịp dịu', symbol: '✧', bg: '#E5E5E5', fg: '#111111' },
+] as const;
+
+export const PRESET_COVERS = [
+  { id: 'cover-1', label: 'Sương sớm', css: 'linear-gradient(135deg, #F5F5F5 0%, #E0E0E0 100%)' },
+  { id: 'cover-2', label: 'Đêm tĩnh', css: 'linear-gradient(135deg, #171717 0%, #3F3F46 100%)' },
+  { id: 'cover-3', label: 'Giấy mộc', css: 'linear-gradient(135deg, #FAFAFA 0%, #D4D4D4 100%)' },
+] as const;
+
+export interface LegalConsentRecord {
+  terms_version: string;
+  privacy_version: string;
+  accepted_at: string;
+  source: 'signup' | 'reconsent';
+}
+
+export interface ExtendedProfileMeta {
+  first_name?: string;
+  last_name?: string;
+  birth_date?: string;
+  gender?: string;
+  avatar_url?: string;
+  cover_url?: string;
+  cover_position?: string;
+  onboarding_completed?: boolean;
+  legal_consent?: LegalConsentRecord;
+  legal_consent_history?: LegalConsentRecord[];
+}
+
+export interface Profile extends ExtendedProfileMeta {
   id: string;
   display_name: string;
   handle: string;

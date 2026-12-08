@@ -29,15 +29,15 @@ type FilterKey =
   | 'all'
   | 'signals'
   | 'intents'
-  | 'Text-First'
-  | 'Quiet / Introvert'
+  | 'Ưu tiên nhắn tin'
+  | 'Hướng nội / Yên tĩnh'
   | 'LGBTQ+'
-  | 'Deaf / Mute Friendly';
+  | 'Thân thiện Khiếm thính';
 
 function formatHoursLeft(expiresAt: string): string {
   const diff = new Date(expiresAt).getTime() - Date.now();
-  if (diff <= 0) return 'ending soon';
-  return `${Math.max(1, Math.ceil(diff / (1000 * 60 * 60)))}h left`;
+  if (diff <= 0) return 'sắp hết hạn';
+  return `còn ${Math.max(1, Math.ceil(diff / (1000 * 60 * 60)))} giờ`;
 }
 
 export const DiscoverView: React.FC<DiscoverViewProps> = ({
@@ -102,8 +102,8 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
       await onStartChatWithMember(
         inspectedCard.userId,
         inspectedCard.title
-          ? `Connected over "${inspectedCard.title}"`
-          : 'Started warmly from a 12-hour Signal.',
+          ? `Kết nối qua chủ đề "${inspectedCard.title}"`
+          : 'Mở lời nhẹ nhàng từ Story 12 giờ.',
         directReply.trim() || undefined
       );
       setDirectReply('');
@@ -120,13 +120,13 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
       id: `sig-${s.id}`,
       kind: 'signal' as const,
       userId: s.user_id,
-      displayName: s.profile?.display_name || 'Member',
+      displayName: s.profile?.display_name || 'Thành viên',
       handle: s.profile?.handle || 'member',
       symbol: s.symbol || '✦',
       title: undefined,
       body: s.caption,
       tags: s.profile?.comfort_tags || [],
-      meta: `Signal · ${formatHoursLeft(s.expires_at)}`,
+      meta: `Story · ${formatHoursLeft(s.expires_at)}`,
       artVariant: idx % 3 === 0 ? ((idx % 4) as 0 | 1 | 2 | 3) : null,
       icebreaker: null as string | null,
     }));
@@ -135,13 +135,13 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
       id: `intent-${i.id}`,
       kind: 'intent' as const,
       userId: i.user_id,
-      displayName: i.profile?.display_name || 'Member',
+      displayName: i.profile?.display_name || 'Thành viên',
       handle: i.profile?.handle || 'member',
       symbol: undefined,
-      title: i.inferred_topic || 'Gentle connection',
+      title: i.inferred_topic || 'Kết nối nhẹ nhàng',
       body: i.implicit_need || i.raw_input,
       tags: i.comfort_tags?.length ? i.comfort_tags : i.profile?.comfort_tags || [],
-      meta: `Intent · ${i.pace} pace`,
+      meta: `Intent · nhịp ${i.pace === 'slow' ? 'chậm' : 'dịu nhẹ'}`,
       artVariant: idx % 2 === 1 ? (((idx + 1) % 4) as 0 | 1 | 2 | 3) : null,
       icebreaker: i.icebreaker,
     }));
@@ -175,19 +175,19 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
   }, [signals, intents, filter, searchQuery]);
 
   const filterOptions: Array<{ key: FilterKey; label: string }> = [
-    { key: 'all', label: 'All' },
+    { key: 'all', label: 'Tất cả' },
     { key: 'signals', label: 'Stories' },
-    { key: 'intents', label: 'Intents' },
-    { key: 'Text-First', label: 'Text-First' },
-    { key: 'Quiet / Introvert', label: 'Introvert' },
+    { key: 'intents', label: 'Intent' },
+    { key: 'Ưu tiên nhắn tin', label: 'Ưu tiên chữ' },
+    { key: 'Hướng nội / Yên tĩnh', label: 'Hướng nội' },
     { key: 'LGBTQ+', label: 'LGBTQ+' },
-    { key: 'Deaf / Mute Friendly', label: 'Deaf / Mute' },
+    { key: 'Thân thiện Khiếm thính', label: 'Khiếm thính' },
   ];
 
   return (
     <div className="w-full max-w-7xl mx-auto space-y-8">
-      {/* Stories (12h Signals) Minimal Circular Strip */}
-      <section aria-label="12-hour Stories and Signals" className="space-y-3">
+      {/* Stories (12h Signals) Strip */}
+      <section aria-label="Stories 12 giờ" className="space-y-3">
         <div className="flex items-center gap-4 overflow-x-auto no-scrollbar py-1">
           <button
             type="button"
@@ -198,12 +198,12 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
               <Plus className="w-5 h-5" />
             </span>
             <span className="text-[11px] font-medium text-neutral-500 group-hover:text-[#111111] whitespace-nowrap">
-              Post Signal
+              Đăng Story
             </span>
           </button>
 
           {signals.map((sig) => {
-            const name = sig.profile?.display_name || 'Member';
+            const name = sig.profile?.display_name || 'Thành viên';
             const first = name.split(' ')[0];
             return (
               <button
@@ -218,7 +218,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                     symbol: sig.symbol || '✦',
                     body: sig.caption,
                     tags: sig.profile?.comfort_tags || [],
-                    meta: `12h Signal · ${formatHoursLeft(sig.expires_at)}`,
+                    meta: `Story 12 giờ · ${formatHoursLeft(sig.expires_at)}`,
                     icebreaker: null,
                   });
                   setDirectReply('');
@@ -229,7 +229,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                   {sig.symbol || '✦'}
                 </span>
                 <span className="text-[11px] text-neutral-500 group-hover:text-[#111111] truncate w-full text-center">
-                  {sig.user_id === currentUser.id ? 'You' : first}
+                  {sig.user_id === currentUser.id ? 'Bạn' : first}
                 </span>
               </button>
             );
@@ -262,10 +262,10 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
       {masonryItems.length === 0 ? (
         <div className="py-16 px-6 rounded-3xl bg-[#F7F7F7] text-center space-y-4 max-w-xl mx-auto">
           <h2 className="font-display text-2xl font-semibold text-[#111111]">
-            A quiet canvas waiting for signals
+            Không gian yên tĩnh đang chờ tín hiệu đầu tiên
           </h2>
           <p className="text-sm text-neutral-500 leading-relaxed">
-            Post a 12-hour Signal, talk with the AI Assistant to map an intent, or seed 6 demo members to explore the masonry board immediately.
+            Đăng một Story 12 giờ, trò chuyện với AI Assistant để tìm người cùng tần số, hoặc tạo 6 thành viên mẫu để khám phá bảng thẻ ngay.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
             <button
@@ -273,7 +273,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
               onClick={() => setComposeOpen(true)}
               className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#111111] text-white text-sm font-medium cursor-pointer"
             >
-              Post a Signal
+              Đăng Story đầu tiên
             </button>
             <button
               type="button"
@@ -282,13 +282,13 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
               className="min-h-[44px] px-5 py-2.5 rounded-full bg-white text-[#111111] text-sm font-medium inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
             >
               <Users className="w-4 h-4" />
-              <span>{seeding ? 'Seeding...' : 'Seed 6 Demo Members'}</span>
+              <span>{seeding ? 'Đang tạo...' : 'Tạo 6 thành viên mẫu'}</span>
             </button>
           </div>
         </div>
       ) : (
         <div className="columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-5">
-          {/* Editorial Prompt Tile */}
+          {/* Editorial AI Assistant Prompt Tile */}
           <div
             onClick={onOpenAssistant}
             role="button"
@@ -296,15 +296,15 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
             onKeyDown={(e) => e.key === 'Enter' && onOpenAssistant()}
             className="break-inside-avoid mb-5 rounded-3xl bg-[#111111] text-white p-6 space-y-4 cursor-pointer hover:bg-neutral-900 transition-colors"
           >
-            <div className="text-xs text-neutral-400">AI Companion</div>
+            <div className="text-xs text-neutral-400">AI Assistant</div>
             <h3 className="font-display text-xl font-semibold leading-snug">
-              Need someone who listens without rushing?
+              Muốn tìm ai đó lắng nghe mà không vội vã?
             </h3>
             <p className="text-sm text-neutral-300 leading-relaxed">
-              Share what is on your mind in English or Tiếng Việt and let the Intent Graph find kindred people.
+              Chia sẻ điều bạn đang nghĩ—AI sẽ hiểu Intent và gợi ý những người đang cùng tần số với bạn.
             </p>
             <div className="inline-flex items-center gap-1.5 text-xs font-medium text-white pt-1">
-              <span>Open AI Assistant</span>
+              <span>Mở AI Assistant</span>
               <ArrowUpRight className="w-3.5 h-3.5" />
             </div>
           </div>
@@ -388,23 +388,23 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
         </div>
       )}
 
-      {/* Compose 12h Signal Lightbox */}
+      {/* Compose 12h Story Modal */}
       {composeOpen && (
         <div
           className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
           role="dialog"
           aria-modal="true"
-          aria-label="Post a 12-hour Signal"
+          aria-label="Đăng Story 12 giờ"
         >
           <div className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-6 sm:p-8 space-y-5">
             <div className="flex items-center justify-between">
               <h3 className="font-display text-xl font-semibold text-[#111111]">
-                Share a 12-Hour Signal
+                Chia sẻ Story 12 giờ
               </h3>
               <button
                 type="button"
                 onClick={() => setComposeOpen(false)}
-                aria-label="Close"
+                aria-label="Đóng"
                 className="w-10 h-10 rounded-full bg-[#F4F4F4] flex items-center justify-center text-[#111111] cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -412,7 +412,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
             </div>
 
             <p className="text-sm text-neutral-500">
-              A quiet mood note that fades after 12 hours. No likes, no view counts.
+              Một dòng trạng thái nhẹ nhàng sẽ tự biến mất sau 12 giờ. Không lượt thích, không đếm người xem.
             </p>
 
             <form onSubmit={handlePostSignal} className="space-y-4">
@@ -439,7 +439,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                 required
                 value={caption}
                 onChange={(e) => setCaption(e.target.value)}
-                placeholder="Drinking tea and sketching quietly. Text check-ins welcome..."
+                placeholder="Đang uống trà và đọc sách yên tĩnh. Ai muốn nhắn nhẹ nhàng cứ ghé nhé..."
                 className="w-full rounded-2xl bg-[#F4F4F4] px-4 py-3 text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:bg-[#EFEFEF] resize-none"
               />
 
@@ -449,14 +449,14 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                   onClick={() => setComposeOpen(false)}
                   className="min-h-[44px] px-4 py-2 rounded-full text-sm text-neutral-500 hover:text-[#111111] cursor-pointer"
                 >
-                  Cancel
+                  Hủy
                 </button>
                 <button
                   type="submit"
                   disabled={posting || !caption.trim()}
                   className="min-h-[44px] px-6 py-2 rounded-full bg-[#111111] text-white text-sm font-medium disabled:opacity-40 cursor-pointer"
                 >
-                  {posting ? 'Sharing...' : 'Share Signal'}
+                  {posting ? 'Đang đăng...' : 'Chia sẻ Story'}
                 </button>
               </div>
             </form>
@@ -470,7 +470,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
           className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
           role="dialog"
           aria-modal="true"
-          aria-label="Card details"
+          aria-label="Chi tiết thẻ"
         >
           <div className="w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-3xl p-6 sm:p-8 space-y-5">
             <div className="flex items-start justify-between gap-3">
@@ -492,7 +492,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
               <button
                 type="button"
                 onClick={() => setInspectedCard(null)}
-                aria-label="Close"
+                aria-label="Đóng"
                 className="w-10 h-10 rounded-full bg-[#F4F4F4] flex items-center justify-center text-[#111111] shrink-0 cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -514,7 +514,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
 
             {inspectedCard.icebreaker && (
               <p className="text-xs text-neutral-500">
-                Suggested opener: “{inspectedCard.icebreaker}”
+                Gợi ý mở lời: “{inspectedCard.icebreaker}”
               </p>
             )}
 
@@ -525,7 +525,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                     type="text"
                     value={directReply}
                     onChange={(e) => setDirectReply(e.target.value)}
-                    placeholder="Write a gentle hello (or leave empty to open room)..."
+                    placeholder="Gửi lời chào nhẹ (hoặc để trống để mở phòng)..."
                     className="flex-1 min-h-[46px] rounded-full bg-[#F4F4F4] px-4 py-2 text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none focus:bg-[#ECECEC]"
                   />
                   <button
@@ -534,13 +534,13 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                     className="min-h-[46px] px-5 py-2 rounded-full bg-[#111111] text-white text-sm font-medium inline-flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50"
                   >
                     <Send className="w-3.5 h-3.5" />
-                    <span>{sendingChat ? 'Opening...' : 'Chat 1-on-1'}</span>
+                    <span>{sendingChat ? 'Đang mở...' : 'Nhắn 1-1'}</span>
                   </button>
                 </div>
               </form>
             ) : (
               <div className="text-xs text-neutral-400">
-                This is your active note. Only you can edit or wait for gentle 1-on-1 replies.
+                Đây là Story đang hiển thị của bạn. Ở đây không theo dõi lượt xem hay thả tim.
               </div>
             )}
           </div>

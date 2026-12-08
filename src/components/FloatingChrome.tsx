@@ -11,7 +11,12 @@ import {
   Waypoints,
   X,
 } from 'lucide-react';
-import type { IntentMatch, Profile, Signal } from '../types/andrenna';
+import {
+  PRESET_AVATARS,
+  type IntentMatch,
+  type Profile,
+  type Signal,
+} from '../types/andrenna';
 
 export type NavSection =
   | 'discover'
@@ -41,12 +46,51 @@ const NAV_ITEMS: Array<{
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { id: 'discover', label: 'Discover & Stories', icon: LayoutGrid },
+  { id: 'discover', label: 'Khám phá & Stories', icon: LayoutGrid },
   { id: 'assistant', label: 'AI Assistant', icon: Feather },
-  { id: 'intents', label: 'Intent Connections', icon: Waypoints },
+  { id: 'intents', label: 'Kết nối Intent', icon: Waypoints },
   { id: 'community', label: 'Community & Role-play', icon: Users },
-  { id: 'messages', label: 'Messages', icon: MessageCircle },
+  { id: 'messages', label: 'Tin nhắn', icon: MessageCircle },
 ];
+
+export const AvatarBadge: React.FC<{
+  profile: Profile;
+  sizeClass?: string;
+  textClass?: string;
+}> = ({ profile, sizeClass = 'w-10 h-10', textClass = 'text-sm' }) => {
+  const av = profile.avatar_url || '';
+  if (av.startsWith('data:image')) {
+    return (
+      <img
+        src={av}
+        alt={profile.display_name}
+        className={`${sizeClass} rounded-full object-cover`}
+      />
+    );
+  }
+  if (av.startsWith('preset:')) {
+    const presetId = av.replace('preset:', '');
+    const preset = PRESET_AVATARS.find((p) => p.id === presetId);
+    if (preset) {
+      return (
+        <span
+          className={`${sizeClass} rounded-full flex items-center justify-center font-display ${textClass}`}
+          style={{ backgroundColor: preset.bg, color: preset.fg }}
+        >
+          {preset.symbol}
+        </span>
+      );
+    }
+  }
+  const initial = (profile.display_name || 'A').trim().charAt(0).toUpperCase();
+  return (
+    <span
+      className={`${sizeClass} rounded-full bg-[#111111] text-white font-display font-semibold flex items-center justify-center ${textClass}`}
+    >
+      {initial}
+    </span>
+  );
+};
 
 export const FloatingChrome: React.FC<FloatingChromeProps> = ({
   activeSection,
@@ -82,12 +126,11 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
     return () => document.removeEventListener('mousedown', handleOutside);
   }, []);
 
-  const initial = (profile.display_name || 'A').trim().charAt(0).toUpperCase();
   const recentSignals = signals.slice(0, 3);
 
   return (
     <>
-      {/* DESKTOP TOP FLOATING CONTROLS (No traditional header bar, no border, no shadow) */}
+      {/* DESKTOP TOP FLOATING CONTROLS */}
       <div className="hidden md:flex fixed top-5 left-24 right-6 z-30 items-center justify-between gap-6 pointer-events-none">
         <div className="flex items-center gap-6 pointer-events-auto">
           <button
@@ -105,19 +148,23 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
               value={searchQuery}
               onChange={(e) => {
                 onSearchChange(e.target.value);
-                if (activeSection !== 'discover' && activeSection !== 'community' && activeSection !== 'intents') {
+                if (
+                  activeSection !== 'discover' &&
+                  activeSection !== 'community' &&
+                  activeSection !== 'intents'
+                ) {
                   onNavigate('discover');
                 }
               }}
-              placeholder="Search signals, intents, members..."
-              aria-label="Search Andrenna"
+              placeholder="Tìm Stories, Intent, mọi người..."
+              aria-label="Tìm kiếm trên ANDRENNA"
               className="w-full bg-transparent text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => onSearchChange('')}
-                aria-label="Clear search"
+                aria-label="Xóa tìm kiếm"
                 className="text-neutral-400 hover:text-[#111111] cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
@@ -135,7 +182,7 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
                 setNotifOpen((v) => !v);
                 setProfileMenuOpen(false);
               }}
-              aria-label="Recent activity"
+              aria-label="Hoạt động gần đây"
               className="w-10 h-10 rounded-full bg-[#F4F4F4] hover:bg-[#E8E8E8] text-[#111111] flex items-center justify-center transition-colors relative cursor-pointer"
             >
               <Bell className="w-4 h-4" />
@@ -148,16 +195,16 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
               <div className="absolute right-0 mt-2 w-80 rounded-3xl bg-[#F7F7F7] p-4 space-y-3 z-50">
                 <div className="flex items-center justify-between px-1">
                   <span className="font-display text-sm font-semibold text-[#111111]">
-                    Quiet Activity
+                    Hoạt động gần đây
                   </span>
                   <span className="text-xs text-neutral-400 tabular-nums">
-                    {sessions.length} chats · {signals.length} signals
+                    {sessions.length} chat · {signals.length} story
                   </span>
                 </div>
 
                 {sessions.length === 0 && recentSignals.length === 0 ? (
                   <p className="text-xs text-neutral-500 px-1 py-2">
-                    No active chats or signals right now.
+                    Chưa có cuộc trò chuyện hay Story mới nào lúc này.
                   </p>
                 ) : (
                   <div className="space-y-1.5 max-h-72 overflow-y-auto calm-scroll">
@@ -172,10 +219,10 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
                         className="w-full text-left rounded-2xl bg-white hover:bg-neutral-100 px-3.5 py-2.5 transition-colors cursor-pointer"
                       >
                         <div className="text-xs font-medium text-[#111111] truncate">
-                          1-on-1 with {s.partner?.display_name || 'Member'}
+                          Nhắn 1-1 với {s.partner?.display_name || 'Thành viên'}
                         </div>
                         <div className="text-[11px] text-neutral-500 truncate">
-                          @{s.partner?.handle || 'member'} · {s.match_score}% fit
+                          @{s.partner?.handle || 'member'} · {s.match_score}% phù hợp
                         </div>
                       </button>
                     ))}
@@ -190,7 +237,7 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
                         className="w-full text-left rounded-2xl bg-white hover:bg-neutral-100 px-3.5 py-2.5 transition-colors cursor-pointer"
                       >
                         <div className="text-xs font-medium text-[#111111] truncate">
-                          {sig.symbol} {sig.profile?.display_name || 'Member'} posted a Signal
+                          {sig.symbol} {sig.profile?.display_name || 'Thành viên'} vừa đăng Story
                         </div>
                         <div className="text-[11px] text-neutral-500 truncate">
                           {sig.caption}
@@ -211,10 +258,10 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
                 setProfileMenuOpen((v) => !v);
                 setNotifOpen(false);
               }}
-              aria-label="Open profile menu"
-              className="w-10 h-10 rounded-full bg-[#111111] hover:bg-neutral-800 text-white font-display text-sm font-semibold flex items-center justify-center transition-colors cursor-pointer"
+              aria-label="Mở menu hồ sơ"
+              className="rounded-full overflow-hidden hover:opacity-90 transition-opacity cursor-pointer flex items-center justify-center"
             >
-              {initial}
+              <AvatarBadge profile={profile} sizeClass="w-10 h-10" />
             </button>
 
             {profileMenuOpen && (
@@ -224,7 +271,7 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
                     {profile.display_name}
                   </div>
                   <div className="text-xs text-neutral-500 truncate tabular-nums">
-                    @{profile.handle} · {profile.completed_connections} sessions
+                    @{profile.handle} · {profile.completed_connections} phiên
                   </div>
                 </div>
 
@@ -237,7 +284,7 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
                   className="w-full text-left rounded-2xl px-3 py-2.5 text-sm text-[#111111] hover:bg-white flex items-center gap-2.5 transition-colors cursor-pointer"
                 >
                   <User className="w-4 h-4 text-neutral-500" />
-                  <span>Profile & Comfort Tags</span>
+                  <span>Hồ sơ & Tùy chỉnh</span>
                 </button>
 
                 <button
@@ -250,7 +297,7 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
                   className="w-full text-left rounded-2xl px-3 py-2.5 text-sm text-[#111111] hover:bg-white flex items-center gap-2.5 transition-colors cursor-pointer disabled:opacity-50"
                 >
                   <Users className="w-4 h-4 text-neutral-500" />
-                  <span>{seeding ? 'Seeding...' : 'Seed 6 Demo Members'}</span>
+                  <span>{seeding ? 'Đang tạo...' : 'Tạo 6 thành viên mẫu'}</span>
                 </button>
 
                 <button
@@ -262,7 +309,7 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
                   className="w-full text-left rounded-2xl px-3 py-2.5 text-sm text-neutral-600 hover:bg-white hover:text-[#111111] flex items-center gap-2.5 transition-colors cursor-pointer"
                 >
                   <LogOut className="w-4 h-4 text-neutral-500" />
-                  <span>Sign Out</span>
+                  <span>Đăng xuất</span>
                 </button>
               </div>
             )}
@@ -272,7 +319,7 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
 
       {/* DESKTOP LEFT FLOATING VERTICAL ICON MENU (Icon-only, tooltips, zero text labels) */}
       <nav
-        aria-label="Primary desktop navigation"
+        aria-label="Điều hướng chính"
         className="hidden md:flex fixed left-5 top-1/2 -translate-y-1/2 z-40 flex-col items-center gap-1.5 rounded-full bg-[#111111] p-1.5"
       >
         {NAV_ITEMS.map((item) => {
@@ -303,7 +350,7 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
         })}
       </nav>
 
-      {/* MOBILE TOP FLOATING CORNER CONTROLS (No traditional header bar) */}
+      {/* MOBILE TOP FLOATING CORNER CONTROLS */}
       <div className="md:hidden fixed top-4 left-4 right-4 z-30 pointer-events-none flex flex-col gap-2.5">
         <div className="flex items-center justify-between">
           <button
@@ -318,7 +365,7 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
             <button
               type="button"
               onClick={() => setMobileSearchOpen((v) => !v)}
-              aria-label="Toggle search"
+              aria-label="Tìm kiếm"
               className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                 mobileSearchOpen
                   ? 'bg-[#111111] text-white'
@@ -331,10 +378,10 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
             <button
               type="button"
               onClick={onOpenProfileDrawer}
-              aria-label="Open profile menu"
-              className="w-11 h-11 rounded-full bg-[#111111] text-white font-display text-sm font-semibold flex items-center justify-center cursor-pointer"
+              aria-label="Mở menu cá nhân"
+              className="rounded-full overflow-hidden flex items-center justify-center cursor-pointer"
             >
-              {initial}
+              <AvatarBadge profile={profile} sizeClass="w-11 h-11" />
             </button>
           </div>
         </div>
@@ -348,11 +395,15 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
               value={searchQuery}
               onChange={(e) => {
                 onSearchChange(e.target.value);
-                if (activeSection !== 'discover' && activeSection !== 'community' && activeSection !== 'intents') {
+                if (
+                  activeSection !== 'discover' &&
+                  activeSection !== 'community' &&
+                  activeSection !== 'intents'
+                ) {
                   onNavigate('discover');
                 }
               }}
-              placeholder="Search signals, intents, members..."
+              placeholder="Tìm Stories, Intent, mọi người..."
               className="w-full bg-transparent text-sm text-[#111111] placeholder:text-neutral-400 focus:outline-none"
             />
             <button
@@ -361,7 +412,7 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
                 onSearchChange('');
                 setMobileSearchOpen(false);
               }}
-              aria-label="Close search"
+              aria-label="Đóng tìm kiếm"
               className="text-neutral-500 p-1 cursor-pointer"
             >
               <X className="w-4 h-4" />
@@ -370,9 +421,9 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
         )}
       </div>
 
-      {/* MOBILE BOTTOM FLOATING PILL MENU (Icon-only, zero text labels, pinned) */}
+      {/* MOBILE BOTTOM FLOATING PILL MENU (Icon-only, zero text labels) */}
       <nav
-        aria-label="Primary mobile navigation"
+        aria-label="Điều hướng di động"
         className="md:hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-40 rounded-full bg-[#111111] px-2 py-1.5 flex items-center gap-1"
       >
         {NAV_ITEMS.map((item) => {
