@@ -121,6 +121,57 @@ export interface MatchCandidate {
   icebreaker: string;
 }
 
+export type IntentDomainCategory =
+  | 'confide'
+  | 'cowork'
+  | 'hangout'
+  | 'aesthetic'
+  | 'roleplay'
+  | 'support'
+  | 'collab'
+  | 'general';
+
+export interface LifeNeedSuggestion {
+  id: string;
+  category: IntentDomainCategory;
+  title: string;
+  scenario: string;
+  fit_reason: string;
+  suggested_tags: string[];
+  partner_id?: string;
+  partner_name?: string;
+  partner_handle?: string;
+}
+
+export interface SpaceSuggestion {
+  id: string;
+  action: 'small-group' | 'slow-letter' | 'short-signal' | 'saved-space' | 'intents' | 'roleplay';
+  title: string;
+  subtitle: string;
+  cta_label: string;
+  room_id?: string;
+}
+
+export interface GreetingDraft {
+  id: string;
+  tone_label: string;
+  tone_key: 'gentle' | 'direct_collab' | 'everyday';
+  text: string;
+}
+
+export interface ConnectTarget {
+  source: 'peer' | 'life_need';
+  partnerId?: string;
+  displayName: string;
+  handle?: string;
+  intentId?: string | null;
+  category: IntentDomainCategory;
+  topic: string;
+  matchScore?: number;
+  summaryReason: string;
+  comfortTags: string[];
+}
+
 export interface CompanionMessage {
   id: string;
   role: 'user' | 'assistant';
@@ -128,4 +179,47 @@ export interface CompanionMessage {
   created_at: string;
   matches?: MatchCandidate[];
   inferred_topic?: string | null;
+  intent_category?: IntentDomainCategory;
+  is_collab_intent?: boolean;
+  life_suggestions?: LifeNeedSuggestion[];
+  space_suggestions?: SpaceSuggestion[];
+  connect_status_note?: string;
+}
+
+export interface SmallGroupRoom {
+  id: string;
+  title: string;
+  subtitle: string;
+  rhythm_label: string;
+}
+
+export interface SmallGroupMessage {
+  id: string;
+  room_id: string;
+  sender_id: string;
+  sender_name: string;
+  sender_handle: string;
+  content: string;
+  created_at: string;
+}
+
+export interface SlowLetter {
+  id: string;
+  author_id: string;
+  author_name: string;
+  title: string;
+  content: string;
+  mood_label: string;
+  pace_label: string;
+  created_at: string;
+}
+
+export interface SavedSpaceItem {
+  id: string;
+  user_id: string;
+  kind: 'note' | 'image';
+  title: string;
+  content: string;
+  image_url?: string;
+  created_at: string;
 }

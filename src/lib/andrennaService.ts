@@ -6,8 +6,12 @@ import type {
   LegalConsentRecord,
   MatchCandidate,
   Profile,
+  SavedSpaceItem,
   SessionMessage,
   Signal,
+  SlowLetter,
+  SmallGroupMessage,
+  SmallGroupRoom,
 } from '../types/andrenna';
 import {
   CURRENT_PRIVACY_VERSION,
@@ -1219,6 +1223,38 @@ export async function findKindredMatches(
     candidates.push(scoreComplementarity(userProfile, userIntent, intent.profile, intent));
   }
 
+  // Also include compatible real registered community members who haven't opened a separate intent yet
+  if (candidates.length < 5) {
+    const communityMembers = await fetchCommunityProfiles(userProfile.id);
+    for (const member of communityMembers) {
+      if (seenUsers.has(member.id)) continue;
+      seenUsers.add(member.id);
+      const syntheticIntent: Intent = {
+        id: '',
+        user_id: member.id,
+        raw_input: member.bio || 'Thành viên cùng tần số trên ANDRENNA',
+        inferred_topic: member.bio
+          ? member.bio.slice(0, 72)
+          : 'Kết nối nhẹ nhàng qua văn bản',
+        pace: 'gentle',
+        seeking: ['trò chuyện tôn trọng', 'nhịp độ chậm rãi'],
+        offering: ['sự lắng nghe chân thành'],
+        comfort_tags: member.comfort_tags || [],
+        implicit_need: member.bio || 'Yêu thích không gian yên tĩnh và trò chuyện 1-1 không áp lực.',
+        icebreaker: `Chào ${member.display_name}, mình thấy nhịp giao tiếp của tụi mình khá hợp nhau. Hôm nay của bạn thế nào?`,
+        status: 'active',
+        expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+        created_at: member.created_at,
+      };
+      const scored = scoreComplementarity(userProfile, userIntent, member, syntheticIntent);
+      candidates.push({
+        ...scored,
+        intent: { ...scored.intent, id: '' },
+      });
+      if (candidates.length >= 5) break;
+    }
+  }
+
   candidates.sort((a, b) => b.match_score - a.match_score);
   return candidates.slice(0, 5);
 }
@@ -1596,4 +1632,169 @@ export async function fetchCommunityProfiles(excludeUserId?: string): Promise<Pr
     .filter((p) => !excludeUserId || p.id !== excludeUserId)
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
     .map((p) => mergeProfileWithMeta(p));
+}
+
+// --- Feature Universe inside AI Assistant: Small Group Rooms, Slow Letters, Saved Spaces ---
+
+const SMALL_GROUP_STORAGE_KEY = 'andrenna_small_groups_v1';
+const SLOW_LETTERS_STORAGE_KEY = 'andrenna_slow_letters_v1';
+const SAVED_SPACES_STORAGE_KEY = 'andrenna_saved_spaces_v1';
+
+export const SMALL_GROUP_ROOMS: SmallGroupRoom[] = [
+  {
+    id: 'quiet-life',
+    title: 'Góc nhỏ cùng nhịp sống',
+    subtitle: 'Trò chuyện ngắn nhẹ nhàng về ngày hôm nay, không ồn ào.',
+    rhythm_label: 'Nhịp dịu · Ưu tiên chữ',
+  },
+  {
+    id: 'silent-cowork',
+    title: 'Học & làm việc im lặng',
+    subtitle: 'Nhắn mục tiêu đầu giờ rồi tự tập trung làm việc riêng.',
+    rhythm_label: 'Tập trung · Không áp lực',
+  },
+  {
+    id: 'minimal-collab',
+    title: 'Sáng tạo & Collab tối giản',
+    subtitle: 'Trao đổi ý tưởng, góp ý gu thẩm mỹ hoặc tìm bạn làm dự án nhỏ.',
+    rhythm_label: 'Rõ ràng · Tôn trọng nhịp riêng',
+  },
+  {
+    id: 'safe-harbor',
+    title: 'Hòa nhập & Lắng nghe',
+    subtitle: 'Không gian an toàn cho người hướng nội, LGBTQ+ và người khiếm thính.',
+    rhythm_label: 'Không phán xét · An toàn',
+  },
+];
+
+export function fetchSmallGroupMessages(roomId: string): SmallGroupMessage[] {
+  try {
+    const raw = localStorage.getItem(SMALL_GROUP_STORAGE_KEY);
+    const list = raw ? (JSON.parse(raw) as SmallGroupMessage[]) : [];
+    return list
+      .filter((m) => m.room_id === roomId)
+      .sort((a, b) => a.created_at.localeCompare(b.created_at));
+  } catch {
+    return [];
+  }
+}
+
+export function sendSmallGroupMessage(params: {
+  roomId: string;
+  sender: Profile;
+  content: string;
+}): SmallGroupMessage | null {
+  const text = params.content.trim();
+  if (!text) return null;
+  const entry: SmallGroupMessage = {
+    id: makeUuid(),
+    room_id: params.roomId,
+    sender_id: params.sender.id,
+    sender_name: params.sender.display_name,
+    sender_handle: params.sender.handle,
+    content: text,
+    created_at: new Date().toISOString(),
+  };
+  try {
+    const raw = localStorage.getItem(SMALL_GROUP_STORAGE_KEY);
+    const list = raw ? (JSON.parse(raw) as SmallGroupMessage[]) : [];
+    list.push(entry);
+    localStorage.setItem(SMALL_GROUP_STORAGE_KEY, JSON.stringify(list));
+  } catch {
+    // Ignore storage quota errors
+  }
+  return entry;
+}
+
+export function fetchSlowLetters(): SlowLetter[] {
+  try {
+    const raw = localStorage.getItem(SLOW_LETTERS_STORAGE_KEY);
+    const list = raw ? (JSON.parse(raw) as SlowLetter[]) : [];
+    return list.sort((a, b) => b.created_at.localeCompare(a.created_at));
+  } catch {
+    return [];
+  }
+}
+
+export function createSlowLetter(params: {
+  author: Profile;
+  title: string;
+  content: string;
+  moodLabel: string;
+  paceLabel: string;
+}): SlowLetter | null {
+  const title = params.title.trim();
+  const content = params.content.trim();
+  if (!title || !content) return null;
+  const entry: SlowLetter = {
+    id: makeUuid(),
+    author_id: params.author.id,
+    author_name: params.author.display_name,
+    title,
+    content,
+    mood_label: params.moodLabel || 'Tĩnh lặng',
+    pace_label: params.paceLabel || 'Nhịp chậm 12h–24h',
+    created_at: new Date().toISOString(),
+  };
+  try {
+    const existing = fetchSlowLetters();
+    localStorage.setItem(SLOW_LETTERS_STORAGE_KEY, JSON.stringify([entry, ...existing]));
+  } catch {
+    // Ignore storage quota errors
+  }
+  return entry;
+}
+
+export function fetchSavedSpaces(userId: string): SavedSpaceItem[] {
+  try {
+    const raw = localStorage.getItem(SAVED_SPACES_STORAGE_KEY);
+    const list = raw ? (JSON.parse(raw) as SavedSpaceItem[]) : [];
+    return list
+      .filter((item) => item.user_id === userId)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  } catch {
+    return [];
+  }
+}
+
+export function saveSpaceItem(params: {
+  userId: string;
+  kind: 'note' | 'image';
+  title: string;
+  content: string;
+  imageUrl?: string;
+}): SavedSpaceItem | null {
+  const title = params.title.trim();
+  const content = params.content.trim();
+  if (!title && !content && !params.imageUrl) return null;
+  const entry: SavedSpaceItem = {
+    id: makeUuid(),
+    user_id: params.userId,
+    kind: params.kind,
+    title: title || 'Khoảnh khắc lưu giữ',
+    content,
+    image_url: params.imageUrl,
+    created_at: new Date().toISOString(),
+  };
+  try {
+    const raw = localStorage.getItem(SAVED_SPACES_STORAGE_KEY);
+    const list = raw ? (JSON.parse(raw) as SavedSpaceItem[]) : [];
+    localStorage.setItem(SAVED_SPACES_STORAGE_KEY, JSON.stringify([entry, ...list]));
+  } catch {
+    // Ignore storage quota errors
+  }
+  return entry;
+}
+
+export function deleteSavedSpaceItem(itemId: string): void {
+  try {
+    const raw = localStorage.getItem(SAVED_SPACES_STORAGE_KEY);
+    const list = raw ? (JSON.parse(raw) as SavedSpaceItem[]) : [];
+    localStorage.setItem(
+      SAVED_SPACES_STORAGE_KEY,
+      JSON.stringify(list.filter((i) => i.id !== itemId))
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
 }

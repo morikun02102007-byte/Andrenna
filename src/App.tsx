@@ -3,7 +3,7 @@ import { useAuth, useClerk, useUser } from '@clerk/react';
 import { AuthGate } from './components/AuthGate';
 import { ChatRoomPanel } from './components/ChatRoomPanel';
 import { CommunityRoleplayView } from './components/CommunityRoleplayView';
-import { CompanionPanel } from './components/CompanionPanel';
+import { CompanionPanel, type CompleteConnectPayload } from './components/CompanionPanel';
 import { DiscoverView } from './components/DiscoverView';
 import { FloatingChrome, type NavSection } from './components/FloatingChrome';
 import { IntentConnectionsView } from './components/IntentConnectionsView';
@@ -38,17 +38,20 @@ import {
 import type {
   CompanionMessage,
   Intent,
+  IntentDomainCategory,
   IntentMatch,
+  LifeNeedSuggestion,
   MatchCandidate,
   Profile,
   Signal,
+  SpaceSuggestion,
 } from './types/andrenna';
 
 function createWelcomeMessage(displayName: string): CompanionMessage {
   return {
     id: 'welcome-msg',
     role: 'assistant',
-    content: `Chào ${displayName}, mừng bạn đến với ANDRENNA. Ở đây không có newsfeed ồn ào, không đếm lượt thích hay người theo dõi. Bạn cứ thoải mái kể về ngày hôm nay—bằng tiếng Việt hoặc tiếng Anh—hoặc bấm "Tìm người cùng tần số" bất cứ lúc nào nhé.`,
+    content: `Chào ${displayName}, mình là AI Assistant của ANDRENNA. Bạn cứ trò chuyện tự nhiên về tâm trạng, việc cần làm hôm nay, chuyện muốn tâm sự, nhu cầu collab hay kiểu kết nối đời sống bạn đang tìm—mình sẽ lắng nghe và gợi ý những người cùng ý định cũng như các không gian phù hợp ngay dưới đây nhé.`,
     created_at: new Date().toISOString(),
   };
 }
@@ -85,7 +88,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   const [sessions, setSessions] = useState<IntentMatch[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
 
-  const [activeSection, setActiveSection] = useState<NavSection>('discover');
+  const [activeSection, setActiveSection] = useState<NavSection>('assistant');
   const [searchQuery, setSearchQuery] = useState('');
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
@@ -130,7 +133,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     setProfile(loggedInProfile);
     setShowOnboarding(loggedInProfile.onboarding_completed === false);
     setCompanionMessages([createWelcomeMessage(loggedInProfile.display_name)]);
-    setActiveSection('discover');
+    setActiveSection('assistant');
     await loadWorkspaceData(loggedInProfile);
   };
 
@@ -215,12 +218,16 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
         intent: {
           inferred_topic: string;
           pace: string;
+          category?: IntentDomainCategory;
+          is_collab?: boolean;
           seeking: string[];
           offering: string[];
           comfort_tags: string[];
           implicit_need: string;
           icebreaker: string;
         } | null;
+        life_suggestions?: LifeNeedSuggestion[];
+        space_suggestions?: SpaceSuggestion[];
       };
 
       let savedIntent: Intent | null = activeIntent;
@@ -249,6 +256,10 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
         created_at: new Date().toISOString(),
         matches,
         inferred_topic: data.intent?.inferred_topic ?? null,
+        intent_category: data.intent?.category,
+        is_collab_intent: data.intent?.is_collab,
+        life_suggestions: data.life_suggestions || [],
+        space_suggestions: data.space_suggestions || [],
       };
       setCompanionMessages((prev) => [...prev, aiMsg]);
     } catch {
@@ -303,6 +314,65 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
       setActiveSessionId(session.id);
       setActiveSection('messages');
     }
+  };
+
+  const handleCompleteConnect = async ({
+    target,
+    conditionsSummary,
+    greetingText,
+  }: CompleteConnectPayload) => {
+    if (!profile) return;
+
+    const fullReason = conditionsSummary
+      ? `${target.summaryReason} · Điều kiện & lưu ý: ${conditionsSummary}`
+      : target.summaryReason;
+
+    if (target.partnerId) {
+      const session = await startOrOpenChatSession({
+        currentUserId: profile.id,
+        partnerId: target.partnerId,
+        intentAId: activeIntent?.id || null,
+        intentBId: target.intentId || null,
+        matchScore: target.matchScore ?? 90,
+        matchReason: fullReason,
+        initialMessage: greetingText,
+      });
+      if (session) {
+        const updated = await fetchUserSessions(profile.id);
+        setSessions(updated);
+        setActiveSessionId(session.id);
+        setActiveSection('messages');
+      }
+      return;
+    }
+
+    // Open life-need invitation when no specific partnerId is attached yet:
+    // Save enriched intent with Step A requirements and chosen greeting as icebreaker
+    const saved = await saveActiveIntent({
+      userId: profile.id,
+      rawInput: `${target.topic}${conditionsSummary ? ` (${conditionsSummary})` : ''}`,
+      inferredTopic: target.topic,
+      pace: 'gentle',
+      seeking: conditionsSummary ? conditionsSummary.split(' · ') : [target.topic],
+      offering: ['sự tôn trọng', 'nhịp giao tiếp nhẹ nhàng'],
+      comfortTags:
+        target.comfortTags.length > 0 ? target.comfortTags : profile.comfort_tags,
+      implicitNeed: target.summaryReason,
+      icebreaker: greetingText,
+    });
+    if (saved) {
+      setActiveIntent(saved);
+    }
+
+    const confirmMsg: CompanionMessage = {
+      id: `ai-connect-${Date.now()}`,
+      role: 'assistant',
+      content: `Mình đã lưu ý định "${target.topic}"${
+        conditionsSummary ? ` cùng lưu ý (${conditionsSummary})` : ''
+      } và lời chào mở đầu của bạn:\n“${greetingText}”\n\nKhi có thành viên cùng tần số ghé qua hoặc bạn mời bạn bè tham gia, lời chào và bối cảnh này sẽ sẵn sàng để mở phòng trò chuyện 1-1 ngay nhé.`,
+      created_at: new Date().toISOString(),
+    };
+    setCompanionMessages((prev) => [...prev, confirmMsg]);
   };
 
   const handleCloseSession = async (matchId: string) => {
@@ -453,7 +523,9 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
             messages={companionMessages}
             loadingReply={loadingReply}
             onSendMessage={handleSendCompanion}
-            onStartChat={handleStartChatFromCandidate}
+            onCompleteConnect={handleCompleteConnect}
+            onSignalCreated={(sig) => setSignals((prev) => [sig, ...prev])}
+            onNavigateSection={setActiveSection}
           />
         )}
 

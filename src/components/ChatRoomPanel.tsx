@@ -224,7 +224,17 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
 
           {/* Messages */}
           <div className="flex-1 overflow-y-auto calm-scroll space-y-3 py-2">
-            <div className="rounded-2xl bg-white dark:bg-[#1E1E1E] p-4 space-y-2">
+            <div className="rounded-2xl bg-white dark:bg-[#1E1E1E] p-4 space-y-2.5">
+              {resolvedActive.match_reason && (
+                <div className="space-y-1 pb-2 border-b border-black/[0.06] dark:border-white/[0.08]">
+                  <div className="text-[11px] text-neutral-400 dark:text-neutral-500">
+                    Bối cảnh & lưu ý kết nối
+                  </div>
+                  <p className="text-xs text-[#111111] dark:text-[#F5F5F5] leading-relaxed">
+                    {resolvedActive.match_reason}
+                  </p>
+                </div>
+              )}
               <div className="text-[11px] text-neutral-400 dark:text-neutral-500">
                 Gợi ý mở lời · Nhịp độ nhẹ nhàng
               </div>
