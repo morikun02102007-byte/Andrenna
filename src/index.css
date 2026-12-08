@@ -78,3 +78,16 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+html.reduce-motion *,
+html.reduce-motion *::before,
+html.reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+html.font-comfortable {
+  font-size: 17px;
+}
+

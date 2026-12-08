@@ -828,7 +828,7 @@ export async function signOutLocalFallback(): Promise<void> {
 
 export async function updateProfile(
   profileId: string,
-  updates: Partial<Pick<Profile, 'display_name' | 'bio' | 'comfort_tags'>> &
+  updates: Partial<Pick<Profile, 'display_name' | 'handle' | 'bio' | 'comfort_tags'>> &
     ExtendedProfileMeta,
   clerkUser?: ClerkUserLike | null
 ): Promise<Profile | null> {
@@ -837,6 +837,16 @@ export async function updateProfile(
   const nowIso = new Date().toISOString();
   const dbFields: Record<string, unknown> = { updated_at: nowIso };
   if (updates.display_name !== undefined) dbFields.display_name = updates.display_name;
+  if (updates.handle !== undefined) {
+    const cleanHandle = updates.handle
+      .trim()
+      .toLowerCase()
+      .replace(/^@+/, '')
+      .replace(/[^a-z0-9_]/g, '');
+    if (cleanHandle.length >= 2) {
+      dbFields.handle = cleanHandle;
+    }
+  }
   if (updates.bio !== undefined) dbFields.bio = updates.bio;
   if (updates.comfort_tags !== undefined) dbFields.comfort_tags = updates.comfort_tags;
   if (updates.first_name !== undefined) dbFields.first_name = updates.first_name;
@@ -902,6 +912,7 @@ export async function updateProfile(
     if (error) {
       const coreFields: Record<string, unknown> = {};
       if (updates.display_name !== undefined) coreFields.display_name = updates.display_name;
+      if (dbFields.handle !== undefined) coreFields.handle = dbFields.handle;
       if (updates.bio !== undefined) coreFields.bio = updates.bio;
       if (updates.comfort_tags !== undefined) coreFields.comfort_tags = updates.comfort_tags;
 

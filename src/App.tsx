@@ -12,11 +12,15 @@ import { LegalCenterView } from './components/LegalCenterView';
 import { MinimalFooter, type InfoRoute } from './components/MinimalFooter';
 import { OnboardingModal } from './components/OnboardingModal';
 import {
-  MobileProfileDrawer,
   ProfileView,
   type ProfileUpdateInput,
 } from './components/ProfileView';
 import { ReconsentModal } from './components/ReconsentModal';
+import { SettingsView } from './components/SettingsView';
+import {
+  applyUserSettingsToDocument,
+  loadUserSettings,
+} from './lib/userSettings';
 import {
   closeChatSession,
   fetchActiveSignals,
@@ -88,7 +92,6 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
 
   const [activeSection, setActiveSection] = useState<NavSection>('assistant');
   const [searchQuery, setSearchQuery] = useState('');
-  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
   const [companionMessages, setCompanionMessages] = useState<CompanionMessage[]>([]);
   const [loadingReply, setLoadingReply] = useState(false);
@@ -117,6 +120,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
       initializedForIdRef.current = null;
       return;
     }
+    applyUserSettingsToDocument(loadUserSettings(profile.id));
     if (initializedForIdRef.current === profile.id) return;
     initializedForIdRef.current = profile.id;
     setShowOnboarding(profile.onboarding_completed === false);
@@ -169,7 +173,6 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     setSessions([]);
     setActiveSessionId(null);
     setCompanionMessages([]);
-    setMobileDrawerOpen(false);
   };
 
 
@@ -448,24 +451,8 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
           setActiveSection('messages');
         }}
         onSignOut={handleSignOut}
-        onOpenProfileDrawer={() => setMobileDrawerOpen(true)}
-      />
-
-      <MobileProfileDrawer
-        open={mobileDrawerOpen}
-        onClose={() => setMobileDrawerOpen(false)}
-        profile={profile}
-        activeIntent={activeIntent}
-        onUpdateProfile={handleUpdateProfile}
-        onSignOut={handleSignOut}
-        onReplayOnboarding={() => {
-          setMobileDrawerOpen(false);
-          setShowOnboarding(true);
-        }}
-        onOpenInfo={(route) => {
-          setMobileDrawerOpen(false);
-          setInfoRoute(route);
-        }}
+        onReplayOnboarding={() => setShowOnboarding(true)}
+        onOpenInfo={setInfoRoute}
       />
 
       {requiresReconsent && (
@@ -563,10 +550,25 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
           <ProfileView
             profile={profile}
             activeIntent={activeIntent}
+            signals={signals}
             onUpdateProfile={handleUpdateProfile}
-            onSignOut={handleSignOut}
+            onSignalDeleted={(signalId) =>
+              setSignals((prev) => prev.filter((s) => s.id !== signalId))
+            }
+            onOpenSettings={() => setActiveSection('settings')}
+            onOpenAssistant={() => setActiveSection('assistant')}
+            onOpenSignals={() => setActiveSection('discover')}
+          />
+        )}
+
+        {activeSection === 'settings' && (
+          <SettingsView
+            profile={profile}
+            onUpdateProfile={handleUpdateProfile}
+            onOpenProfile={() => setActiveSection('profile')}
             onReplayOnboarding={() => setShowOnboarding(true)}
             onOpenInfo={setInfoRoute}
+            onSignOut={handleSignOut}
           />
         )}
 

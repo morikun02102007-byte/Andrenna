@@ -1,11 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Bell,
+  Compass,
   Feather,
   LayoutGrid,
   LogOut,
   MessageCircle,
   Search,
+  Settings,
+  ShieldCheck,
   User,
   Users,
   Waypoints,
@@ -17,6 +20,7 @@ import {
   type Profile,
   type Signal,
 } from '../types/andrenna';
+import type { InfoRoute } from './MinimalFooter';
 import { ThemeSwitcher } from './ThemeSwitcher';
 
 export type NavSection =
@@ -25,7 +29,8 @@ export type NavSection =
   | 'intents'
   | 'community'
   | 'messages'
-  | 'profile';
+  | 'profile'
+  | 'settings';
 
 interface FloatingChromeProps {
   activeSection: NavSection;
@@ -37,11 +42,12 @@ interface FloatingChromeProps {
   sessions: IntentMatch[];
   onOpenSession: (matchId: string) => void;
   onSignOut: () => Promise<void>;
-  onOpenProfileDrawer: () => void;
+  onReplayOnboarding: () => void;
+  onOpenInfo: (route: InfoRoute) => void;
 }
 
 const NAV_ITEMS: Array<{
-  id: Exclude<NavSection, 'profile'>;
+  id: Exclude<NavSection, 'profile' | 'settings'>;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
@@ -91,6 +97,138 @@ export const AvatarBadge: React.FC<{
   );
 };
 
+interface UserMenuPanelProps {
+  profile: Profile;
+  activeSection: NavSection;
+  onNavigate: (section: NavSection) => void;
+  onClose: () => void;
+  onSignOut: () => Promise<void>;
+  onReplayOnboarding: () => void;
+  onOpenInfo: (route: InfoRoute) => void;
+}
+
+const UserMenuPanel: React.FC<UserMenuPanelProps> = ({
+  profile,
+  activeSection,
+  onNavigate,
+  onClose,
+  onSignOut,
+  onReplayOnboarding,
+  onOpenInfo,
+}) => {
+  return (
+    <div
+      role="menu"
+      aria-label="User Menu"
+      className="absolute right-0 mt-2 w-72 max-h-[82vh] overflow-y-auto calm-scroll rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] border border-black/5 dark:border-white/10 shadow-[0_14px_40px_rgba(0,0,0,0.09)] dark:shadow-[0_14px_40px_rgba(0,0,0,0.5)] p-3 space-y-1.5 z-50"
+    >
+      {/* Header Summary */}
+      <div className="flex items-center gap-3 px-2.5 py-2">
+        <AvatarBadge profile={profile} sizeClass="w-10 h-10 shrink-0" />
+        <div className="min-w-0 flex-1">
+          <div className="font-display text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] truncate">
+            {profile.display_name}
+          </div>
+          <div className="text-xs text-neutral-500 dark:text-neutral-400 truncate tabular-nums">
+            @{profile.handle} · {profile.completed_connections} phiên
+          </div>
+        </div>
+      </div>
+
+      <div className="h-px bg-black/5 dark:bg-white/10 mx-2" />
+
+      {/* Main User Menu Items */}
+      <div className="space-y-0.5">
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            onNavigate('profile');
+            onClose();
+          }}
+          className={`w-full text-left rounded-2xl px-3 py-2.5 text-sm flex items-center gap-2.5 transition-colors cursor-pointer ${
+            activeSection === 'profile'
+              ? 'bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111] font-medium'
+              : 'text-[#111111] dark:text-[#F5F5F5] hover:bg-white dark:hover:bg-[#222222]'
+          }`}
+        >
+          <User className="w-4 h-4 shrink-0 opacity-75" />
+          <span>Profile · Trang cá nhân</span>
+        </button>
+
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            onNavigate('settings');
+            onClose();
+          }}
+          className={`w-full text-left rounded-2xl px-3 py-2.5 text-sm flex items-center gap-2.5 transition-colors cursor-pointer ${
+            activeSection === 'settings'
+              ? 'bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111] font-medium'
+              : 'text-[#111111] dark:text-[#F5F5F5] hover:bg-white dark:hover:bg-[#222222]'
+          }`}
+        >
+          <Settings className="w-4 h-4 shrink-0 opacity-75" />
+          <span>Settings · Cài đặt</span>
+        </button>
+
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            onClose();
+            onReplayOnboarding();
+          }}
+          className="w-full text-left rounded-2xl px-3 py-2.5 text-sm text-[#111111] dark:text-[#F5F5F5] hover:bg-white dark:hover:bg-[#222222] flex items-center gap-2.5 transition-colors cursor-pointer"
+        >
+          <Compass className="w-4 h-4 shrink-0 text-neutral-500 dark:text-neutral-400" />
+          <span>Hướng dẫn sử dụng</span>
+        </button>
+
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            onClose();
+            onOpenInfo('hub');
+          }}
+          className="w-full text-left rounded-2xl px-3 py-2.5 text-sm text-[#111111] dark:text-[#F5F5F5] hover:bg-white dark:hover:bg-[#222222] flex items-center gap-2.5 transition-colors cursor-pointer"
+        >
+          <ShieldCheck className="w-4 h-4 shrink-0 text-neutral-500 dark:text-neutral-400" />
+          <span>Pháp lý & Quyền riêng tư</span>
+        </button>
+      </div>
+
+      <div className="h-px bg-black/5 dark:bg-white/10 mx-2" />
+
+      {/* Theme Mode */}
+      <div className="px-2.5 py-1.5 space-y-1.5">
+        <div className="text-[11px] text-neutral-400 dark:text-neutral-500">
+          Chế độ giao diện
+        </div>
+        <ThemeSwitcher variant="segmented" />
+      </div>
+
+      <div className="h-px bg-black/5 dark:bg-white/10 mx-2" />
+
+      {/* Log Out */}
+      <button
+        type="button"
+        role="menuitem"
+        onClick={async () => {
+          onClose();
+          await onSignOut();
+        }}
+        className="w-full text-left rounded-2xl px-3 py-2.5 text-sm text-neutral-600 dark:text-neutral-300 hover:bg-white dark:hover:bg-[#222222] hover:text-red-600 dark:hover:text-red-400 flex items-center gap-2.5 transition-colors cursor-pointer"
+      >
+        <LogOut className="w-4 h-4 shrink-0" />
+        <span>Log Out · Đăng xuất</span>
+      </button>
+    </div>
+  );
+};
+
 export const FloatingChrome: React.FC<FloatingChromeProps> = ({
   activeSection,
   onNavigate,
@@ -101,29 +239,49 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
   sessions,
   onOpenSession,
   onSignOut,
-  onOpenProfileDrawer,
+  onReplayOnboarding,
+  onOpenInfo,
 }) => {
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
 
   const notifRef = useRef<HTMLDivElement>(null);
-  const profileRef = useRef<HTMLDivElement>(null);
+  const desktopProfileRef = useRef<HTMLDivElement>(null);
+  const mobileProfileRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
-      if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (notifRef.current && !notifRef.current.contains(target)) {
         setNotifOpen(false);
       }
-      if (profileRef.current && !profileRef.current.contains(e.target as Node)) {
+      const inDesktopProfile =
+        desktopProfileRef.current && desktopProfileRef.current.contains(target);
+      const inMobileProfile =
+        mobileProfileRef.current && mobileProfileRef.current.contains(target);
+      if (!inDesktopProfile && !inMobileProfile) {
         setProfileMenuOpen(false);
       }
     };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setProfileMenuOpen(false);
+        setNotifOpen(false);
+      }
+    };
+
     document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
   const recentSignals = signals.slice(0, 3);
+  const isAccountSection = activeSection === 'profile' || activeSection === 'settings';
 
   return (
     <>
@@ -191,7 +349,7 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
             </button>
 
             {notifOpen && (
-              <div className="absolute right-0 mt-2 w-80 rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-4 space-y-3 z-50">
+              <div className="absolute right-0 mt-2 w-80 rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] border border-black/5 dark:border-white/10 shadow-[0_14px_40px_rgba(0,0,0,0.09)] dark:shadow-[0_14px_40px_rgba(0,0,0,0.5)] p-4 space-y-3 z-50">
                 <div className="flex items-center justify-between px-1">
                   <span className="font-display text-sm font-semibold text-[#111111] dark:text-[#F5F5F5]">
                     Hoạt động gần đây
@@ -249,63 +407,36 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
             )}
           </div>
 
-          {/* Profile Avatar Dropdown */}
-          <div className="relative" ref={profileRef}>
+          {/* Desktop Profile Avatar Dropdown */}
+          <div className="relative" ref={desktopProfileRef}>
             <button
               type="button"
               onClick={() => {
                 setProfileMenuOpen((v) => !v);
                 setNotifOpen(false);
               }}
-              aria-label="Mở menu hồ sơ"
-              className="rounded-full overflow-hidden hover:opacity-90 transition-opacity cursor-pointer flex items-center justify-center"
+              aria-haspopup="menu"
+              aria-expanded={profileMenuOpen}
+              aria-label="Mở User Menu"
+              className={`rounded-full overflow-hidden transition-all cursor-pointer flex items-center justify-center ${
+                profileMenuOpen || isAccountSection
+                  ? 'ring-2 ring-[#111111] dark:ring-[#F5F5F5] ring-offset-2 ring-offset-white dark:ring-offset-[#0B0B0B]'
+                  : 'hover:opacity-90'
+              }`}
             >
               <AvatarBadge profile={profile} sizeClass="w-10 h-10" />
             </button>
 
             {profileMenuOpen && (
-              <div className="absolute right-0 mt-2 w-72 rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-3 space-y-1 z-50">
-                <div className="px-3 py-2">
-                  <div className="font-display text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] truncate">
-                    {profile.display_name}
-                  </div>
-                  <div className="text-xs text-neutral-500 dark:text-neutral-400 truncate tabular-nums">
-                    @{profile.handle} · {profile.completed_connections} phiên
-                  </div>
-                </div>
-
-                <div className="px-3 py-2 space-y-1.5">
-                  <div className="text-[11px] text-neutral-400 dark:text-neutral-500">
-                    Chế độ giao diện
-                  </div>
-                  <ThemeSwitcher variant="segmented" />
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    onNavigate('profile');
-                    setProfileMenuOpen(false);
-                  }}
-                  className="w-full text-left rounded-2xl px-3 py-2.5 text-sm text-[#111111] dark:text-[#F5F5F5] hover:bg-white dark:hover:bg-[#222222] flex items-center gap-2.5 transition-colors cursor-pointer"
-                >
-                  <User className="w-4 h-4 text-neutral-500 dark:text-neutral-400" />
-                  <span>Hồ sơ & Tùy chỉnh</span>
-                </button>
-
-
-                <button
-                  type="button"
-                  onClick={async () => {
-                    setProfileMenuOpen(false);
-                    await onSignOut();
-                  }}
-                  className="w-full text-left rounded-2xl px-3 py-2.5 text-sm text-neutral-600 dark:text-neutral-300 hover:bg-white dark:hover:bg-[#222222] hover:text-[#111111] dark:hover:text-[#F5F5F5] flex items-center gap-2.5 transition-colors cursor-pointer"
-                >
-                  <LogOut className="w-4 h-4 text-neutral-500 dark:text-neutral-400" />
-                  <span>Đăng xuất</span>
-                </button>
-              </div>
+              <UserMenuPanel
+                profile={profile}
+                activeSection={activeSection}
+                onNavigate={onNavigate}
+                onClose={() => setProfileMenuOpen(false)}
+                onSignOut={onSignOut}
+                onReplayOnboarding={onReplayOnboarding}
+                onOpenInfo={onOpenInfo}
+              />
             )}
           </div>
         </div>
@@ -360,7 +491,10 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
 
             <button
               type="button"
-              onClick={() => setMobileSearchOpen((v) => !v)}
+              onClick={() => {
+                setMobileSearchOpen((v) => !v);
+                setProfileMenuOpen(false);
+              }}
               aria-label="Tìm kiếm"
               className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                 mobileSearchOpen
@@ -371,14 +505,35 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
               <Search className="w-4 h-4" />
             </button>
 
-            <button
-              type="button"
-              onClick={onOpenProfileDrawer}
-              aria-label="Mở menu cá nhân"
-              className="rounded-full overflow-hidden flex items-center justify-center cursor-pointer"
-            >
-              <AvatarBadge profile={profile} sizeClass="w-10 h-10" />
-            </button>
+            {/* Mobile Profile Avatar Dropdown */}
+            <div className="relative" ref={mobileProfileRef}>
+              <button
+                type="button"
+                onClick={() => setProfileMenuOpen((v) => !v)}
+                aria-haspopup="menu"
+                aria-expanded={profileMenuOpen}
+                aria-label="Mở User Menu"
+                className={`rounded-full overflow-hidden flex items-center justify-center cursor-pointer transition-all ${
+                  profileMenuOpen || isAccountSection
+                    ? 'ring-2 ring-[#111111] dark:ring-[#F5F5F5] ring-offset-2 ring-offset-white dark:ring-offset-[#0B0B0B]'
+                    : ''
+                }`}
+              >
+                <AvatarBadge profile={profile} sizeClass="w-10 h-10" />
+              </button>
+
+              {profileMenuOpen && (
+                <UserMenuPanel
+                  profile={profile}
+                  activeSection={activeSection}
+                  onNavigate={onNavigate}
+                  onClose={() => setProfileMenuOpen(false)}
+                  onSignOut={onSignOut}
+                  onReplayOnboarding={onReplayOnboarding}
+                  onOpenInfo={onOpenInfo}
+                />
+              )}
+            </div>
           </div>
         </div>
 
