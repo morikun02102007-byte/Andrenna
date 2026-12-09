@@ -24,11 +24,6 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {}
   ) as GreetingRequestBody;
 
-  const headerGroqKey = req.headers?.['x-groq-api-key'];
-  if (headerGroqKey && typeof headerGroqKey === 'string' && !body.groqApiKey) {
-    body.groqApiKey = headerGroqKey.trim();
-  }
-
   try {
     const drafts = await generateGreetingDrafts(body);
     res.status(200).json({ drafts });

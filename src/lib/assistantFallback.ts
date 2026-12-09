@@ -1,4 +1,5 @@
 import type {
+  DifyIntentSection,
   GreetingDraft,
   IntentDomainCategory,
   LifeNeedSuggestion,
@@ -22,10 +23,13 @@ export interface AssistantResponsePayload {
   thinking?: string | null;
   follow_ups: string[];
   model_used?: string;
+  conversation_id?: string | null;
+  error_notice?: string | null;
   hasIntent: boolean;
   intent: InferredIntentPayload | null;
   life_suggestions: LifeNeedSuggestion[];
   space_suggestions: SpaceSuggestion[];
+  dify_sections?: DifyIntentSection[];
 }
 
 export interface GreetingRequestBody {
@@ -42,7 +46,7 @@ export interface GreetingRequestBody {
     comfort_tags?: string[];
   };
   userMessage?: string;
-  groqApiKey?: string;
+  user?: string;
 }
 
 export function detectLifeCategory(text: string): IntentDomainCategory {
@@ -505,19 +509,17 @@ export function buildSmartFallback(
 
   const needsReasoning =
     Boolean(options?.reasoningEnabled) ||
-    options?.modelId === 'deepseek-r1-distill-llama-70b' ||
-    options?.modelId === 'qwen-qwq-32b' ||
-    options?.modelId === 'qwen/qwen3-32b';
+    options?.modelId === 'deep_reasoning';
 
   const thinkingText = needsReasoning
-    ? `Thành viên đang bày tỏ nhu cầu thuộc nhóm "${category}" (${topic}) với mong muốn giao tiếp bằng chữ an toàn, không áp lực. Định hướng phù hợp: phản hồi tự nhiên, giữ khoảng lặng tôn trọng, đồng thời chuẩn bị các Card Section người có cùng tần số và 3 gợi ý tiếp nối để bạn ấy chạm nhanh nếu ngại gõ dài.`
+    ? `Thành viên đang bày tỏ nhu cầu thuộc nhóm "${category}" (${topic}) với mong muốn giao tiếp bằng chữ an toàn, không áp lực. Định hướng phù hợp: phản hồi tự nhiên, giữ khoảng lặng tôn trọng, đồng thời chuẩn bị các Card Section phù hợp và 3 gợi ý tiếp nối để bạn ấy chạm nhanh nếu ngại gõ dài.`
     : null;
 
   return {
     reply: contextualReply,
     thinking: thinkingText,
     follow_ups: buildSmartFollowUps(category, topic, isCollab),
-    model_used: options?.modelId || 'llama-3.3-70b-versatile',
+    model_used: options?.modelId || 'companion',
     hasIntent: shouldInferIntent,
     intent: shouldInferIntent
       ? {

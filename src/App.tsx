@@ -31,7 +31,7 @@ import {
   applyUserSettingsToDocument,
   loadUserSettings,
 } from './lib/userSettings';
-import { loadUserGroqKey } from './lib/groqSettings';
+import { getOrCreateDifyUserId } from './lib/difySettings';
 import {
   closeChatSession,
   fetchActiveSignals,
@@ -50,8 +50,8 @@ import {
   type ClerkUserLike,
 } from './lib/andrennaService';
 import type {
+  AndrennaModeId,
   CompanionMessage,
-  GroqModelId,
   Intent,
   IntentDomainCategory,
   IntentMatch,
@@ -100,9 +100,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   const [companionMessages, setCompanionMessages] = useState<CompanionMessage[]>([]);
   const [loadingReply, setLoadingReply] = useState(false);
 
-  const [selectedGroqModel, setSelectedGroqModel] = useState<GroqModelId>(
-    'companion'
-  );
+  const [selectedMode, setSelectedMode] = useState<AndrennaModeId>('companion');
   const [reasoningEnabled, setReasoningEnabled] = useState(false);
   const [incognitoMode, setIncognitoMode] = useState(false);
   const [privateConversations, setPrivateConversations] = useState<
@@ -111,6 +109,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   const [activeConversationId, setActiveConversationId] = useState<string>(() =>
     createPrivateConversationId()
   );
+  const [difyConversationId, setDifyConversationId] = useState<string | null>(null);
 
   const initializedForIdRef = useRef<string | null>(null);
 
@@ -142,6 +141,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     setShowOnboarding(profile.onboarding_completed === false);
     setCompanionMessages([]);
     setActiveConversationId(createPrivateConversationId());
+    setDifyConversationId(null);
     setPrivateConversations(loadPrivateConversations(profile.id));
     loadWorkspaceData(profile);
   }, [profile, loadWorkspaceData]);
@@ -152,8 +152,9 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     setPrivateConversations((prev) => {
       const next = upsertConversationInList(prev, {
         id: activeConversationId,
+        difyConversationId,
         messages: companionMessages,
-        modelId: selectedGroqModel,
+        modelId: selectedMode,
         reasoningEnabled,
       });
       savePrivateConversations(profile.id, next);
@@ -164,7 +165,8 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     incognitoMode,
     companionMessages,
     activeConversationId,
-    selectedGroqModel,
+    difyConversationId,
+    selectedMode,
     reasoningEnabled,
   ]);
 
@@ -186,6 +188,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     setShowOnboarding(loggedInProfile.onboarding_completed === false);
     setCompanionMessages([]);
     setActiveConversationId(createPrivateConversationId());
+    setDifyConversationId(null);
     setPrivateConversations(loadPrivateConversations(loggedInProfile.id));
     setActiveSection('assistant');
     await loadWorkspaceData(loggedInProfile);
@@ -230,6 +233,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     setPrivateConversations([]);
     setIncognitoMode(false);
     setActiveConversationId(createPrivateConversationId());
+    setDifyConversationId(null);
   };
 
 
@@ -277,14 +281,13 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
 
     try {
       let data: AssistantResponsePayload | null = null;
-      const savedGroqKey = loadUserGroqKey();
+      const difyAnonUser = getOrCreateDifyUserId();
       try {
         const response = await fetch('/api/assistant', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Accept: 'application/x-ndjson, application/json',
-            ...(savedGroqKey ? { 'x-groq-api-key': savedGroqKey } : {}),
+            Accept: 'application/json',
           },
           body: JSON.stringify({
             message: text,
@@ -295,89 +298,16 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
             },
             forceMatch,
             stream: false,
-            model: selectedGroqModel,
+            model: selectedMode,
             reasoningEnabled,
-            groqApiKey: savedGroqKey || undefined,
-            difyApiKey: savedGroqKey || undefined,
-            conversation_id: activeConversationId,
-            user: profile.id,
+            conversation_id: difyConversationId || '',
+            user: difyAnonUser,
           }),
         });
 
         const contentType = response.headers.get('content-type') || '';
 
-        if (response.ok && contentType.includes('application/x-ndjson') && response.body) {
-          const reader = response.body.getReader();
-          const decoder = new TextDecoder();
-          let buffer = '';
-
-          while (true) {
-            const { value, done } = await reader.read();
-            if (done) break;
-            buffer += decoder.decode(value, { stream: true });
-            const lines = buffer.split('\n');
-            buffer = lines.pop() ?? '';
-
-            for (const line of lines) {
-              const trimmed = line.trim();
-              if (!trimmed) continue;
-              try {
-                const evt = JSON.parse(trimmed) as {
-                  type?: 'thinking' | 'partial' | 'done';
-                  thinking?: string;
-                  reply?: string;
-                  payload?: Partial<AssistantResponsePayload>;
-                };
-                if (evt.type === 'thinking' && typeof evt.thinking === 'string' && evt.thinking) {
-                  upsertAssistantBubble({ thinking: evt.thinking });
-                } else if (evt.type === 'partial' && typeof evt.reply === 'string' && evt.reply) {
-                  upsertAssistantBubble({ content: evt.reply });
-                } else if (evt.type === 'done' && evt.payload && typeof evt.payload.reply === 'string') {
-                  data = {
-                    reply: evt.payload.reply,
-                    thinking: evt.payload.thinking ?? null,
-                    follow_ups: evt.payload.follow_ups || [],
-                    model_used: evt.payload.model_used,
-                    hasIntent: Boolean(evt.payload.hasIntent),
-                    intent: evt.payload.intent ?? null,
-                    life_suggestions: evt.payload.life_suggestions || [],
-                    space_suggestions: evt.payload.space_suggestions || [],
-                  };
-                  upsertAssistantBubble({
-                    content: data.reply,
-                    thinking: data.thinking,
-                    model_used: data.model_used,
-                  });
-                }
-              } catch {
-                // Ignore incomplete NDJSON line
-              }
-            }
-          }
-
-          if (buffer.trim()) {
-            try {
-              const evt = JSON.parse(buffer.trim()) as {
-                type?: 'thinking' | 'partial' | 'done';
-                payload?: Partial<AssistantResponsePayload>;
-              };
-              if (evt.type === 'done' && evt.payload && typeof evt.payload.reply === 'string') {
-                data = {
-                  reply: evt.payload.reply,
-                  thinking: evt.payload.thinking ?? null,
-                  follow_ups: evt.payload.follow_ups || [],
-                  model_used: evt.payload.model_used,
-                  hasIntent: Boolean(evt.payload.hasIntent),
-                  intent: evt.payload.intent ?? null,
-                  life_suggestions: evt.payload.life_suggestions || [],
-                  space_suggestions: evt.payload.space_suggestions || [],
-                };
-              }
-            } catch {
-              // Ignore trailing fragment
-            }
-          }
-        } else if (response.ok && contentType.includes('application/json')) {
+        if (response.ok && contentType.includes('application/json')) {
           const parsed = (await response.json()) as Partial<AssistantResponsePayload>;
           if (parsed && typeof parsed.reply === 'string') {
             data = {
@@ -385,22 +315,34 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
               thinking: parsed.thinking ?? null,
               follow_ups: parsed.follow_ups || [],
               model_used: parsed.model_used,
+              conversation_id: parsed.conversation_id ?? null,
+              error_notice: parsed.error_notice ?? null,
               hasIntent: Boolean(parsed.hasIntent),
               intent: parsed.intent ?? null,
               life_suggestions: parsed.life_suggestions || [],
               space_suggestions: parsed.space_suggestions || [],
+              dify_sections: parsed.dify_sections,
             };
           }
         }
       } catch {
-        // Fall through to resilient local assistant analyzer
+        // Fall through with friendly error notice below
       }
 
       if (!data) {
-        data = buildSmartFallback(text, profile.comfort_tags || [], forceMatch, {
+        const fallback = buildSmartFallback(text, profile.comfort_tags || [], forceMatch, {
           reasoningEnabled,
-          modelId: selectedGroqModel,
+          modelId: selectedMode,
         });
+        data = {
+          ...fallback,
+          error_notice:
+            'Kết nối tới Dify.ai đang tạm gián đoạn, hệ thống tạm dùng chế độ phản hồi dự phòng để giữ mạch trò chuyện.',
+        };
+      }
+
+      if (data.conversation_id) {
+        setDifyConversationId(data.conversation_id);
       }
 
       let savedIntent: Intent | null = activeIntent;
@@ -430,13 +372,16 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
         content: data.reply,
         thinking: data.thinking ?? null,
         follow_ups: data.follow_ups || [],
-        model_used: data.model_used || selectedGroqModel,
+        model_used: data.model_used || selectedMode,
+        conversation_id: data.conversation_id ?? difyConversationId,
+        error_notice: data.error_notice ?? null,
         matches,
         inferred_topic: data.intent?.inferred_topic ?? null,
         intent_category: data.intent?.category,
         is_collab_intent: data.intent?.is_collab,
         life_suggestions: data.life_suggestions || [],
         space_suggestions: data.space_suggestions || [],
+        dify_sections: data.dify_sections,
       });
     } finally {
       setLoadingReply(false);
@@ -677,20 +622,16 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
             currentUser={profile}
             messages={companionMessages}
             loadingReply={loadingReply}
-            selectedModel={selectedGroqModel}
-            onSelectModel={setSelectedGroqModel}
+            selectedModel={selectedMode}
+            onSelectModel={setSelectedMode}
             reasoningEnabled={reasoningEnabled}
             onToggleReasoning={setReasoningEnabled}
             incognitoMode={incognitoMode}
             onToggleIncognito={(next) => {
               setIncognitoMode(next);
-              if (next) {
-                setCompanionMessages([]);
-                setActiveConversationId(createPrivateConversationId());
-              } else {
-                setCompanionMessages([]);
-                setActiveConversationId(createPrivateConversationId());
-              }
+              setCompanionMessages([]);
+              setActiveConversationId(createPrivateConversationId());
+              setDifyConversationId(null);
             }}
             conversations={privateConversations}
             activeConversationId={activeConversationId}
@@ -699,8 +640,13 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
               if (!found) return;
               setIncognitoMode(false);
               setActiveConversationId(found.id);
+              setDifyConversationId(found.dify_conversation_id ?? null);
               setCompanionMessages(found.messages);
-              setSelectedGroqModel(found.model_id);
+              const safeMode: AndrennaModeId =
+                found.model_id === 'deep_reasoning' || found.model_id === 'intent_iseo'
+                  ? found.model_id
+                  : 'companion';
+              setSelectedMode(safeMode);
               setReasoningEnabled(found.reasoning_enabled);
             }}
             onRenameConversation={(convId, newTitle) => {
@@ -723,6 +669,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
               if (activeConversationId === convId) {
                 setCompanionMessages([]);
                 setActiveConversationId(createPrivateConversationId());
+                setDifyConversationId(null);
               }
             }}
             onSendMessage={handleSendCompanion}
@@ -735,6 +682,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
             onResetChat={() => {
               setCompanionMessages([]);
               setActiveConversationId(createPrivateConversationId());
+              setDifyConversationId(null);
             }}
           />
         )}

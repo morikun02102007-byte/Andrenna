@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
+import Markdown from 'react-markdown';
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowUpRight,
   Bookmark,
@@ -12,7 +14,6 @@ import {
   EyeOff,
   Feather,
   History,
-  Key,
   Mail,
   MoreHorizontal,
   PenLine,
@@ -25,12 +26,12 @@ import {
   X,
 } from 'lucide-react';
 import {
-  GROQ_MODEL_OPTIONS,
+  ANDRENNA_MODE_OPTIONS,
+  type AndrennaModeId,
   type CompanionMessage,
   type ConnectTarget,
+  type DifyCardItem,
   type GreetingDraft,
-  type GroqModelId,
-  type GroqModelOption,
   type IntentDomainCategory,
   type LifeNeedSuggestion,
   type MatchCandidate,
@@ -40,15 +41,7 @@ import {
   type SpaceSuggestion,
 } from '../types/andrenna';
 import { formatConversationDate } from '../lib/privateChatHistory';
-import {
-  addCustomGroqModel,
-  clearUserGroqKey,
-  getAllGroqModelOptions,
-  loadCustomGroqModels,
-  loadUserGroqKey,
-  removeCustomGroqModel,
-  saveUserGroqKey,
-} from '../lib/groqSettings';
+import { getOrCreateDifyUserId } from '../lib/difySettings';
 import {
   AssistantFeatureDrawers,
   type AssistantDrawerKind,
@@ -65,8 +58,8 @@ interface CompanionPanelProps {
   currentUser: Profile;
   messages: CompanionMessage[];
   loadingReply: boolean;
-  selectedModel: GroqModelId;
-  onSelectModel: (model: GroqModelId) => void;
+  selectedModel: AndrennaModeId;
+  onSelectModel: (model: AndrennaModeId) => void;
   reasoningEnabled: boolean;
   onToggleReasoning: (enabled: boolean) => void;
   incognitoMode: boolean;
@@ -216,69 +209,11 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
 
   const isChatStarted = messages.length > 0 || loadingReply;
 
-  // Custom Groq models & personal API key state
-  const [customModels, setCustomModels] = useState<GroqModelOption[]>(() =>
-    loadCustomGroqModels()
-  );
-  const [userGroqKey, setUserGroqKey] = useState<string>(() => loadUserGroqKey());
-  const [keyInputDraft, setKeyInputDraft] = useState('');
-  const [showKeySection, setShowKeySection] = useState(false);
-  const [keySaveSuccess, setKeySaveSuccess] = useState(false);
-  const [newModelDraft, setNewModelDraft] = useState('');
-  const [newModelReasoning, setNewModelReasoning] = useState(false);
-  const [showNewModelSection, setShowNewModelSection] = useState(false);
-
-  const allAvailableModels = getAllGroqModelOptions(customModels);
   const activeModelMeta =
-    allAvailableModels.find((m) => m.id === selectedModel) || {
-      id: selectedModel,
-      label: selectedModel,
-      shortLabel:
-        selectedModel.length > 18 ? `${selectedModel.slice(0, 16)}…` : selectedModel,
-      description: `Model: ${selectedModel}`,
-      isReasoningNative: /r1|qwq|reasoning|deepseek/i.test(selectedModel),
-    };
+    ANDRENNA_MODE_OPTIONS.find((m) => m.id === selectedModel) ||
+    ANDRENNA_MODE_OPTIONS[0];
   const isEffectiveReasoning =
     reasoningEnabled || Boolean(activeModelMeta.isReasoningNative);
-
-  const handleAddCustomModel = (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    const trimmed = newModelDraft.trim();
-    if (!trimmed) return;
-    const added = addCustomGroqModel(trimmed, newModelReasoning);
-    if (added) {
-      setCustomModels(loadCustomGroqModels());
-      onSelectModel(added.id);
-      setNewModelDraft('');
-      setNewModelReasoning(false);
-      setShowNewModelSection(false);
-    }
-  };
-
-  const handleRemoveCustomModel = (modelId: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    removeCustomGroqModel(modelId);
-    setCustomModels(loadCustomGroqModels());
-    if (selectedModel === modelId) {
-      onSelectModel('llama-3.3-70b-versatile');
-    }
-  };
-
-  const handleSaveGroqKey = (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    const trimmed = keyInputDraft.trim();
-    saveUserGroqKey(trimmed);
-    setUserGroqKey(trimmed);
-    setKeyInputDraft('');
-    setKeySaveSuccess(true);
-    setTimeout(() => setKeySaveSuccess(false), 2500);
-  };
-
-  const handleClearGroqKey = () => {
-    clearUserGroqKey();
-    setUserGroqKey('');
-    setKeyInputDraft('');
-  };
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -306,18 +241,15 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
 
   useEffect(() => {
     let active = true;
-    const savedKey = loadUserGroqKey();
     fetch('/api/assistant/home-title', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...(savedKey ? { 'x-groq-api-key': savedKey } : {}),
       },
       body: JSON.stringify({
         displayName: currentUser.display_name,
         comfortTags: currentUser.comfort_tags,
         hour: new Date().getHours(),
-        groqApiKey: savedKey || undefined,
       }),
     })
       .then((r) => (r.ok ? r.json() : null))
@@ -405,6 +337,23 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
     });
   };
 
+  const handleConnectFromDifyCard = (
+    card: DifyCardItem,
+    category?: IntentDomainCategory
+  ) => {
+    openConnectFlow({
+      source: 'life_need',
+      partnerId: card.partner_id,
+      displayName: card.partner_name || card.title,
+      handle: card.partner_handle,
+      category: category || 'general',
+      topic: card.title,
+      matchScore: card.score,
+      summaryReason: card.reason || card.description,
+      comfortTags: card.tags || [],
+    });
+  };
+
   const toggleCondition = (label: string) => {
     setSelectedConditions((prev) =>
       prev.includes(label) ? prev.filter((item) => item !== label) : [...prev, label]
@@ -433,12 +382,10 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
     setLoadingDrafts(true);
 
     try {
-      const savedKey = loadUserGroqKey();
       const res = await fetch('/api/assistant/greetings', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(savedKey ? { 'x-groq-api-key': savedKey } : {}),
         },
         body: JSON.stringify({
           target: {
@@ -453,7 +400,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
             display_name: currentUser.display_name,
             comfort_tags: currentUser.comfort_tags,
           },
-          groqApiKey: savedKey || undefined,
+          user: getOrCreateDifyUserId(),
         }),
       });
       if (!res.ok) throw new Error('Draft request failed');
@@ -512,34 +459,29 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
   const renderModelDropdown = (placement: 'up' | 'down') => (
     <div
       role="listbox"
-      aria-label="Chọn chế độ Dify AI"
+      aria-label="Chọn chế độ trí tuệ Andrenna"
       className={`absolute ${
         placement === 'up' ? 'left-0 bottom-full mb-2' : 'right-0 top-full mt-2'
       } w-80 max-w-[90vw] rounded-2xl bg-white dark:bg-[#191919] border border-black/10 dark:border-white/10 shadow-2xl p-2 space-y-2 z-50`}
     >
       <div className="px-2 pt-1 pb-0.5 flex items-center justify-between">
         <span className="text-[11px] font-semibold text-neutral-400 dark:text-neutral-500 uppercase tracking-wider">
-          Dify Intelligence Modes ({allAvailableModels.length})
+          Chế độ trí tuệ Andrenna
         </span>
-        {userGroqKey && (
-          <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
-            Key riêng đang bật
-          </span>
-        )}
       </div>
 
-      {/* Model list */}
-      <div className="max-h-52 overflow-y-auto calm-scroll space-y-1 pr-0.5">
-        {allAvailableModels.map((m) => {
-          const selected = m.id === selectedModel;
+      <div className="space-y-1">
+        {ANDRENNA_MODE_OPTIONS.map((m) => {
+          const selected = m.id === activeModelMeta.id;
           return (
-            <div
+            <button
               key={m.id}
+              type="button"
               onClick={() => {
                 onSelectModel(m.id);
                 setModelMenuOpen(false);
               }}
-              className={`w-full text-left rounded-xl px-2.5 py-2 transition-colors cursor-pointer flex items-start justify-between gap-2 group ${
+              className={`w-full text-left rounded-xl px-2.5 py-2 transition-colors cursor-pointer flex items-start justify-between gap-2 ${
                 selected
                   ? 'bg-[#FEF9C3] text-[#111111] dark:bg-[#2A2410] dark:text-[#F5F5F5]'
                   : 'hover:bg-[#F5F5F5] dark:hover:bg-[#242424] text-[#111111] dark:text-[#F5F5F5]'
@@ -553,37 +495,19 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                       Suy luận
                     </span>
                   )}
-                  {m.isCustom && (
-                    <span className="text-[10px] font-normal px-1.5 py-0.2 rounded-full bg-neutral-200 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300">
-                      Tùy chỉnh
-                    </span>
-                  )}
                 </div>
-                <div className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5 leading-snug truncate">
+                <div className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5 leading-snug">
                   {m.description}
                 </div>
               </div>
-              <div className="flex items-center gap-1 shrink-0 mt-0.5">
-                {m.isCustom && (
-                  <button
-                    type="button"
-                    onClick={(e) => handleRemoveCustomModel(m.id, e)}
-                    title="Xóa model tùy chỉnh này"
-                    className="w-5 h-5 rounded flex items-center justify-center text-neutral-400 hover:text-red-500 opacity-60 group-hover:opacity-100 transition-opacity"
-                  >
-                    <Trash2 className="w-3 h-3" />
-                  </button>
-                )}
-                {selected && (
-                  <Check className="w-3.5 h-3.5 text-[#111111] dark:text-[#FACC15]" />
-                )}
-              </div>
-            </div>
+              {selected && (
+                <Check className="w-3.5 h-3.5 text-[#111111] dark:text-[#FACC15] shrink-0 mt-0.5" />
+              )}
+            </button>
           );
         })}
       </div>
-
-      </div>
+    </div>
   );
 
   return (
@@ -814,7 +738,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
               {homeTitle}
             </h1>
 
-            {/* 2. Input + Groq Model Switcher + Suy luận sâu + attached actions */}
+            {/* 2. Input + Andrenna Intelligence Mode Switcher + Suy luận sâu + attached actions */}
             <form
               onSubmit={handleSubmit}
               className="w-full rounded-3xl bg-[#F6F6F6] dark:bg-[#161616] border border-black/[0.06] dark:border-white/[0.08] p-3 sm:p-4 space-y-3 text-left"
@@ -1054,7 +978,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
               </button>
             </div>
 
-            {/* Active Chat Groq Model Switcher anchored cleanly outside overflow-x-auto */}
+            {/* Active Chat Andrenna Intelligence Mode Switcher */}
             <div className="relative shrink-0" ref={modelMenuRef}>
               <button
                 type="button"
@@ -1065,7 +989,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
               >
                 <SlidersHorizontal className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">{activeModelMeta.shortLabel}</span>
-                <span className="sm:hidden">Model</span>
+                <span className="sm:hidden">Chế độ</span>
                 <ChevronDown className="w-3 h-3 opacity-70" />
               </button>
 
@@ -1100,7 +1024,8 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                   msg.inferred_topic ||
                     msg.matches !== undefined ||
                     (msg.life_suggestions && msg.life_suggestions.length > 0) ||
-                    (msg.space_suggestions && msg.space_suggestions.length > 0)
+                    (msg.space_suggestions && msg.space_suggestions.length > 0) ||
+                    (msg.dify_sections && msg.dify_sections.length > 0)
                 );
 
               const isLatestMessage = msgIdx === messages.length - 1;
@@ -1109,6 +1034,16 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
 
               return (
                 <div key={msg.id} className="space-y-4">
+                  {/* Friendly Vietnamese Dify Error Notice (non-crashing) */}
+                  {msg.role === 'assistant' && msg.error_notice && (
+                    <div className="flex justify-start">
+                      <div className="max-w-[88%] rounded-2xl bg-[#FEF9C3]/90 dark:bg-[#2A2410] border border-[#FACC15]/50 px-4 py-2.5 text-xs text-[#111111] dark:text-[#FDE68A] inline-flex items-start gap-2 leading-relaxed">
+                        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#CA8A04] dark:text-[#FACC15]" />
+                        <span>{msg.error_notice}</span>
+                      </div>
+                    </div>
+                  )}
+
                   {/* Collapsible AI Reasoning / Thinking Process Box above AI reply */}
                   {msg.role === 'assistant' && msg.thinking && (
                     <div className="flex justify-start">
@@ -1162,100 +1097,186 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                             </span>
                           </div>
                         )}
-                        <p className="whitespace-pre-wrap">{msg.content}</p>
+                        {msg.role === 'assistant' ? (
+                          <div className="space-y-2 [&>p]:leading-relaxed [&>ul]:list-disc [&>ul]:pl-5 [&>ul]:space-y-1 [&>ol]:list-decimal [&>ol]:pl-5 [&>ol]:space-y-1 [&>blockquote]:border-l-2 [&>blockquote]:border-[#FACC15] [&>blockquote]:pl-3 [&>blockquote]:text-neutral-600 dark:[&>blockquote]:text-neutral-300 [&>blockquote]:italic [&_strong]:font-semibold">
+                            <Markdown>{msg.content}</Markdown>
+                          </div>
+                        ) : (
+                          <p className="whitespace-pre-wrap">{msg.content}</p>
+                        )}
                       </div>
                     </div>
                   )}
 
                   {showCardSections && (
                     <div className="space-y-6 pt-1">
-                      {/* CARD SECTION 1: Những người có cùng ý định với bạn */}
-                      <section
-                        className="space-y-3"
-                        aria-label="Những người có cùng ý định với bạn"
-                      >
-                        <div className="flex items-baseline justify-between gap-2 px-1">
-                          <h2 className="font-display text-sm font-semibold text-[#111111] dark:text-[#F5F5F5]">
-                            Những người có cùng ý định với bạn
-                          </h2>
-                          {msg.matches && msg.matches.length > 0 && (
-                            <span className="text-xs text-neutral-400 dark:text-neutral-500 tabular-nums">
-                              {msg.matches.length} gợi ý phù hợp nhất
-                            </span>
-                          )}
-                        </div>
+                      {/* Dynamic Dify Card Sections (ISEO, Intent Search Engine, custom cards returned by Dify) */}
+                      {msg.dify_sections &&
+                        msg.dify_sections.map((section) => (
+                          <section
+                            key={section.id}
+                            className="space-y-3"
+                            aria-label={section.section_title}
+                          >
+                            <div className="flex items-baseline justify-between gap-2 px-1">
+                              <h2 className="font-display text-sm font-semibold text-[#111111] dark:text-[#F5F5F5]">
+                                {section.section_title}
+                              </h2>
+                              <span className="text-xs text-neutral-400 dark:text-neutral-500 tabular-nums">
+                                {section.cards.length} gợi ý
+                              </span>
+                            </div>
 
-                        {msg.matches && msg.matches.length > 0 ? (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                            {msg.matches.slice(0, 5).map((candidate) => {
-                              const rhythmLabels = candidate.profile.comfort_tags?.length
-                                ? candidate.profile.comfort_tags.slice(0, 3).join(' · ')
-                                : 'Ưu tiên nhắn chữ · Nhịp độ chậm';
-                              const intentSummary =
-                                candidate.intent?.inferred_topic ||
-                                candidate.intent?.raw_input ||
-                                candidate.match_reason;
-
-                              return (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                              {section.cards.map((card) => (
                                 <div
-                                  key={candidate.profile.id}
+                                  key={card.id}
                                   className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-5 flex flex-col justify-between gap-4"
                                 >
                                   <div className="space-y-2">
                                     <div className="flex items-baseline justify-between gap-2">
-                                      <span className="font-display text-base font-semibold text-[#111111] dark:text-[#F5F5F5] truncate">
-                                        {candidate.profile.display_name}
+                                      <span className="font-display text-base font-semibold text-[#111111] dark:text-[#F5F5F5]">
+                                        {card.title}
                                       </span>
-                                      <span className="text-xs font-medium text-[#111111] dark:text-[#F5F5F5] tabular-nums shrink-0">
-                                        {candidate.match_score}% đồng điệu
-                                      </span>
-                                    </div>
-
-                                    <div className="text-xs text-neutral-400 dark:text-neutral-500 leading-relaxed">
-                                      @{candidate.profile.handle} · {rhythmLabels}
-                                    </div>
-
-                                    <p className="text-sm text-neutral-700 dark:text-neutral-300 leading-relaxed">
-                                      {intentSummary}
-                                    </p>
-
-                                    {candidate.match_reason &&
-                                      candidate.match_reason !== intentSummary && (
-                                        <p className="text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">
-                                          {candidate.match_reason}
-                                        </p>
+                                      {typeof card.score === 'number' && (
+                                        <span className="text-xs font-medium text-[#111111] dark:text-[#F5F5F5] tabular-nums shrink-0">
+                                          {card.score}% đồng điệu
+                                        </span>
                                       )}
+                                    </div>
+
+                                    {(card.subtitle || (card.tags && card.tags.length > 0)) && (
+                                      <div className="text-xs text-neutral-400 dark:text-neutral-500">
+                                        {[card.subtitle, ...(card.tags || [])]
+                                          .filter(Boolean)
+                                          .join(' · ')}
+                                      </div>
+                                    )}
+
+                                    {card.description && (
+                                      <p className="text-sm text-neutral-700 dark:text-neutral-300 leading-relaxed">
+                                        {card.description}
+                                      </p>
+                                    )}
+
+                                    {card.reason && (
+                                      <p className="text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">
+                                        {card.reason}
+                                      </p>
+                                    )}
                                   </div>
 
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      handleConnectFromPeer(candidate, msg.intent_category)
-                                    }
-                                    className="min-h-[42px] px-4 py-2 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                                  >
-                                    <span>Kết nối</span>
-                                    <ArrowUpRight className="w-3.5 h-3.5" />
-                                  </button>
+                                  {card.connectable !== false && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleConnectFromDifyCard(card, msg.intent_category)
+                                      }
+                                      className="min-h-[42px] px-4 py-2 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                                    >
+                                      <span>{card.action_label || 'Kết nối'}</span>
+                                      <ArrowUpRight className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
                                 </div>
-                              );
-                            })}
+                              ))}
+                            </div>
+                          </section>
+                        ))}
+                      {/* CARD SECTION 1: Những người có cùng ý định với bạn */}
+                      {!(
+                        (!msg.matches || msg.matches.length === 0) &&
+                        msg.dify_sections?.some(
+                          (sec) => sec.section_type === 'matching_people' && sec.cards.length > 0
+                        )
+                      ) && (
+                        <section
+                          className="space-y-3"
+                          aria-label="Những người có cùng ý định với bạn"
+                        >
+                          <div className="flex items-baseline justify-between gap-2 px-1">
+                            <h2 className="font-display text-sm font-semibold text-[#111111] dark:text-[#F5F5F5]">
+                              Những người có cùng ý định với bạn
+                            </h2>
+                            {msg.matches && msg.matches.length > 0 && (
+                              <span className="text-xs text-neutral-400 dark:text-neutral-500 tabular-nums">
+                                {msg.matches.length} gợi ý phù hợp nhất
+                              </span>
+                            )}
                           </div>
-                        ) : (
-                          <div className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                            <p className="text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
-                              Hiện chưa có thành viên nào khác mở Intent trùng nhịp lúc này. Bạn có thể chọn gợi ý kết nối bên dưới hoặc đăng một Signal 12h để người cùng tần số ghé qua.
-                            </p>
-                            <button
-                              type="button"
-                              onClick={() => setDrawerKind('short-signal')}
-                              className="min-h-[38px] px-4 py-2 rounded-full bg-white hover:bg-neutral-100 dark:bg-[#222222] dark:hover:bg-[#2A2A2A] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] shrink-0 whitespace-nowrap cursor-pointer"
-                            >
-                              Đăng Signal 12h
-                            </button>
-                          </div>
-                        )}
-                      </section>
+
+                          {msg.matches && msg.matches.length > 0 ? (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                              {msg.matches.slice(0, 5).map((candidate) => {
+                                const rhythmLabels = candidate.profile.comfort_tags?.length
+                                  ? candidate.profile.comfort_tags.slice(0, 3).join(' · ')
+                                  : 'Ưu tiên nhắn chữ · Nhịp độ chậm';
+                                const intentSummary =
+                                  candidate.intent?.inferred_topic ||
+                                  candidate.intent?.raw_input ||
+                                  candidate.match_reason;
+
+                                return (
+                                  <div
+                                    key={candidate.profile.id}
+                                    className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-5 flex flex-col justify-between gap-4"
+                                  >
+                                    <div className="space-y-2">
+                                      <div className="flex items-baseline justify-between gap-2">
+                                        <span className="font-display text-base font-semibold text-[#111111] dark:text-[#F5F5F5] truncate">
+                                          {candidate.profile.display_name}
+                                        </span>
+                                        <span className="text-xs font-medium text-[#111111] dark:text-[#F5F5F5] tabular-nums shrink-0">
+                                          {candidate.match_score}% đồng điệu
+                                        </span>
+                                      </div>
+
+                                      <div className="text-xs text-neutral-400 dark:text-neutral-500 leading-relaxed">
+                                        @{candidate.profile.handle} · {rhythmLabels}
+                                      </div>
+
+                                      <p className="text-sm text-neutral-700 dark:text-neutral-300 leading-relaxed">
+                                        {intentSummary}
+                                      </p>
+
+                                      {candidate.match_reason &&
+                                        candidate.match_reason !== intentSummary && (
+                                          <p className="text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">
+                                            {candidate.match_reason}
+                                          </p>
+                                        )}
+                                    </div>
+
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleConnectFromPeer(candidate, msg.intent_category)
+                                      }
+                                      className="min-h-[42px] px-4 py-2 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                                    >
+                                      <span>Kết nối</span>
+                                      <ArrowUpRight className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <div className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                              <p className="text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
+                                Hiện chưa có thành viên nào khác mở Intent trùng nhịp lúc này. Bạn có thể chọn gợi ý kết nối bên dưới hoặc đăng một Signal 12h để người cùng tần số ghé qua.
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => setDrawerKind('short-signal')}
+                                className="min-h-[38px] px-4 py-2 rounded-full bg-white hover:bg-neutral-100 dark:bg-[#222222] dark:hover:bg-[#2A2A2A] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] shrink-0 whitespace-nowrap cursor-pointer"
+                              >
+                                Đăng Signal 12h
+                              </button>
+                            </div>
+                          )}
+                        </section>
+                      )}
 
                       {/* CARD SECTION 2: Gợi ý kết nối theo nhu cầu cuộc sống cá nhân */}
                       {msg.life_suggestions && msg.life_suggestions.length > 0 && (

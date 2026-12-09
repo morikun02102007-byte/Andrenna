@@ -12,8 +12,10 @@ import {
   type InferredIntentPayload,
 } from '../src/lib/assistantFallback.ts';
 import type {
+  AndrennaModeId,
+  DifyCardItem,
+  DifyIntentSection,
   GreetingDraft,
-  GroqModelId,
   IntentDomainCategory,
   LifeNeedSuggestion,
   SpaceSuggestion,
@@ -33,11 +35,11 @@ export interface AssistantRequestBody {
   };
   forceMatch?: boolean;
   stream?: boolean;
-  model?: GroqModelId | string;
+  model?: AndrennaModeId | string;
   reasoningEnabled?: boolean;
-  groqApiKey?: string;
   difyApiKey?: string;
-  conversation_id?: string;
+  difyApiUrl?: string;
+  conversation_id?: string | null;
   user?: string;
 }
 
@@ -45,6 +47,40 @@ export type AssistantStreamEvent =
   | { type: 'thinking'; thinking: string }
   | { type: 'partial'; reply: string }
   | { type: 'done'; payload: AssistantResponsePayload };
+
+interface RawDifyCardInput {
+  id?: string;
+  title?: string;
+  name?: string;
+  display_name?: string;
+  subtitle?: string;
+  handle?: string;
+  description?: string;
+  scenario?: string;
+  summary?: string;
+  reason?: string;
+  fit_reason?: string;
+  match_reason?: string;
+  tags?: string[];
+  suggested_tags?: string[];
+  comfort_tags?: string[];
+  score?: number;
+  match_score?: number;
+  partner_id?: string;
+  partner_name?: string;
+  partner_handle?: string;
+  connectable?: boolean;
+  action_label?: string;
+}
+
+interface RawDifyIntentSectionInput {
+  id?: string;
+  section_title?: string;
+  title?: string;
+  section_type?: string;
+  type?: string;
+  cards?: RawDifyCardInput[];
+}
 
 interface RawAssistantJson {
   reply?: string;
@@ -54,6 +90,7 @@ interface RawAssistantJson {
   intent?: Partial<InferredIntentPayload> | null;
   life_suggestions?: Array<Partial<LifeNeedSuggestion>>;
   space_suggestions?: Array<Partial<SpaceSuggestion>>;
+  intent_sections?: RawDifyIntentSectionInput[];
 }
 
 const VALID_CATEGORIES: IntentDomainCategory[] = [
@@ -76,38 +113,37 @@ const VALID_ACTIONS = new Set([
   'roleplay',
 ]);
 
-const KNOWN_REASONING_MODELS = new Set<string>([
-  'deepseek-r1-distill-llama-70b',
-  'qwen-qwq-32b',
-  'qwen/qwen3-32b',
-]);
+const VALID_MODES = new Set<string>(['companion', 'deep_reasoning', 'intent_iseo']);
 
-const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
+const DIFY_DEFAULT_ENDPOINT = 'https://api.dify.ai/v1';
+const USER_PROVIDED_DIFY_KEY = 'app-PRFugELl6EISasTiMUqB0TCK';
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function resolveGroqKey(customKey?: string): string {
-  const candidate = (customKey || process.env.GROQ_API_KEY || '').trim();
-  if (!candidate || candidate === 'MY_GROQ_API_KEY') return '';
+export function resolveDifyKey(customKey?: string): string {
+  const candidate = (customKey || process.env.DIFY_API_KEY || '').trim();
+  if (!candidate || candidate === 'MY_DIFY_API_KEY') {
+    return USER_PROVIDED_DIFY_KEY;
+  }
   return candidate;
 }
 
-function resolveRequestedGroqModel(requested?: string): string {
-  const trimmed = (requested || '').trim();
-  if (trimmed) return trimmed;
-  const envDefault = (process.env.GROQ_MODEL || '').trim();
-  if (envDefault) return envDefault;
-  return 'llama-3.3-70b-versatile';
+export function resolveDifyEndpoint(customUrl?: string): string {
+  const url = (customUrl || process.env.DIFY_API_URL || '').trim();
+  if (!url || url === 'MY_DIFY_API_URL') return DIFY_DEFAULT_ENDPOINT;
+  return url.replace(/\/+$/, '');
 }
 
-function getGroqModelChain(requested?: string): string[] {
-  const primary = resolveRequestedGroqModel(requested);
-  const fallbacks = [
-    primary,
-    'llama-3.3-70b-versatile',
-    'llama-3.1-8b-instant',
-    'deepseek-r1-distill-llama-70b',
-    'qwen-2.5-32b',
-  ];
-  return Array.from(new Set(fallbacks.filter(Boolean)));
+function resolveRequestedMode(requested?: string): AndrennaModeId {
+  const trimmed = (requested || '').trim();
+  if (trimmed && VALID_MODES.has(trimmed)) {
+    return trimmed as AndrennaModeId;
+  }
+  return 'companion';
+}
+
+function sanitizeDifyConversationId(raw?: string | null): string {
+  const trimmed = (raw || '').trim();
+  return UUID_REGEX.test(trimmed) ? trimmed : '';
 }
 
 function getGeminiClient(): GoogleGenAI | null {
@@ -196,20 +232,49 @@ function stripAnyThinkTags(text: string): string {
   return text.replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, '').trim();
 }
 
-function extractBalancedJsonObject(raw: string): string | null {
-  const cleaned = raw
-    .replace(/```json\s*/gi, '')
-    .replace(/```/g, '')
-    .trim();
-  const start = cleaned.indexOf('{');
-  if (start === -1) return null;
+/**
+ * Extracts a JSON object from fenced ```json ... ``` blocks or raw balanced braces,
+ * AND returns the natural prose with the JSON block cleanly stripped out.
+ */
+function extractJsonAndStripFromProse<T>(raw: string): {
+  parsed: T | null;
+  proseWithoutJson: string;
+} {
+  const text = raw || '';
+
+  // 1. Prefer fenced ```json ... ``` or ``` ... ``` blocks (common in Dify LLM outputs)
+  const fencedRegex = /```(?:json)?\s*(\{[\s\S]*?\})\s*```/gi;
+  let match: RegExpExecArray | null = null;
+  let lastParsed: T | null = null;
+  let cleanedProse = text;
+
+  while ((match = fencedRegex.exec(text)) !== null) {
+    try {
+      const candidate = JSON.parse(match[1]) as T;
+      lastParsed = candidate;
+      cleanedProse = cleanedProse.replace(match[0], '').trim();
+    } catch {
+      // Ignore non-JSON code block
+    }
+  }
+
+  if (lastParsed) {
+    return { parsed: lastParsed, proseWithoutJson: cleanedProse };
+  }
+
+  // 2. Fallback: find balanced {...} object in raw string
+  const firstBrace = text.indexOf('{');
+  if (firstBrace === -1) {
+    return { parsed: null, proseWithoutJson: text.trim() };
+  }
 
   let depth = 0;
   let inString = false;
   let escaped = false;
+  let endBrace = -1;
 
-  for (let i = start; i < cleaned.length; i++) {
-    const ch = cleaned[i];
+  for (let i = firstBrace; i < text.length; i++) {
+    const ch = text[i];
     if (inString) {
       if (escaped) {
         escaped = false;
@@ -227,26 +292,33 @@ function extractBalancedJsonObject(raw: string): string | null {
     } else if (ch === '}') {
       depth--;
       if (depth === 0) {
-        return cleaned.slice(start, i + 1);
+        endBrace = i;
+        break;
       }
     }
   }
-  return null;
+
+  if (endBrace !== -1) {
+    const jsonCandidate = text.slice(firstBrace, endBrace + 1);
+    try {
+      const parsedObj = JSON.parse(jsonCandidate) as T;
+      const before = text.slice(0, firstBrace).trim();
+      const after = text.slice(endBrace + 1).trim();
+      const remainingProse = [before, after].filter(Boolean).join('\n\n').trim();
+      return { parsed: parsedObj, proseWithoutJson: remainingProse };
+    } catch {
+      // Not valid JSON
+    }
+  }
+
+  return { parsed: null, proseWithoutJson: text.trim() };
 }
 
 function parseJsonSafe<T>(rawText: string): T | null {
-  const extracted = extractBalancedJsonObject(rawText);
-  if (!extracted) return null;
-  try {
-    return JSON.parse(extracted) as T;
-  } catch {
-    return null;
-  }
+  const { parsed } = extractJsonAndStripFromProse<T>(rawText);
+  return parsed;
 }
 
-/**
- * Incrementally extracts the "reply" string from a partial JSON buffer for live streaming.
- */
 function extractPartialReplyFromJson(rawJson: string): string | null {
   const match = /"reply"\s*:\s*"/.exec(rawJson);
   if (!match) return null;
@@ -293,11 +365,9 @@ function buildAssistantPromptContext(body: AssistantRequestBody) {
     : [];
   const displayName = body.profile?.display_name || 'bạn';
   const forceMatch = Boolean(body.forceMatch);
-  const requestedModel = resolveRequestedGroqModel(body.model);
+  const requestedMode = resolveRequestedMode(body.model);
   const wantsThinking =
-    Boolean(body.reasoningEnabled) ||
-    KNOWN_REASONING_MODELS.has(requestedModel) ||
-    /r1|qwq|reasoning|deepseek/i.test(requestedModel);
+    Boolean(body.reasoningEnabled) || requestedMode === 'deep_reasoning';
 
   const effectiveMessage =
     message ||
@@ -305,59 +375,11 @@ function buildAssistantPromptContext(body: AssistantRequestBody) {
       ? 'Giúp mình tìm một kết nối 1-1 nhẹ nhàng, cùng tần số dựa trên nhãn thoải mái của mình.'
       : 'Xin chào');
 
-  const thinkingInstruction = wantsThinking
-    ? `CHẾ ĐỘ SUY LUẬN ĐANG BẬT:
-- Trước khi xuất JSON, hãy viết quá trình phân tích nội tâm & ý định ngắn gọn (2–4 câu tiếng Việt tự nhiên, sâu sắc, thấu cảm: phân tích tâm trạng ngầm, ranh giới thoải mái và hướng gợi ý phù hợp) bên trong đúng cặp thẻ <think>...</think>.
-- Ngay sau thẻ đóng </think>, trả về ĐÚNG 1 đối tượng JSON thuần (không markdown, không \`\`\`).`
-    : `CHỈ trả về ĐÚNG 1 đối tượng JSON thuần (không markdown, không \`\`\`, không văn bản thừa).`;
-
-  const systemInstruction = `Bạn là AI Assistant của ANDRENNA — một mạng xã hội tối giản, ưu tiên giao tiếp bằng chữ dành cho người hướng nội, người nhạy cảm, cộng đồng LGBTQ+, người khiếm thính/câm và những ai cần không gian bình yên.
-
-Nguyên tắc bắt buộc:
-1. Luôn trả lời bằng tiếng Việt tự nhiên, dịu nhẹ, tôn trọng, hoàn toàn không phán xét, không sáo rỗng, dài 2–4 câu. Chỉ giữ lại thuật ngữ cần thiết như Role-play, Intent, Signals, AI Assistant, LGBTQ+.
-2. Không bao giờ thúc ép gọi thoại/video nếu người dùng chưa chủ động nhắc tới.
-3. Đặt hasIntent = true bất cứ khi nào người dùng nhắc đến đời sống cá nhân, tâm trạng, nhu cầu thường ngày (tâm sự, học/làm việc im lặng, đi dạo/cà phê/ăn uống, góp ý đồ/gu thẩm mỹ, role-play, collab/dự án, vượt qua giai đoạn khó khăn) hoặc khi forceMatch = true.
-4. Phân loại category vào 1 trong 8 giá trị: "confide" | "cowork" | "hangout" | "aesthetic" | "roleplay" | "support" | "collab" | "general". Đặt is_collab = true nếu liên quan hợp tác, dự án, sáng tạo chung, hoặc làm việc cùng nhau.
-5. Luôn tạo "follow_ups": mảng gồm đúng 3 câu gợi ý tiếp nối ngắn gọn (5–14 từ tiếng Việt, góc nhìn ngôi thứ nhất "Mình...") để người dùng ít nói chỉ cần chạm nhẹ là tiếp tục trò chuyện được ngay.
-6. ${thinkingInstruction}
-
-Cấu trúc JSON bắt buộc (đặt "reply" làm trường ĐẦU TIÊN để stream mượt mà):
-{
-  "reply": "string (2-4 câu tiếng Việt tự nhiên, KHÔNG chứa thẻ <think>)",
-  "hasIntent": boolean,
-  "intent": null | {
-    "inferred_topic": "string",
-    "pace": "gentle" | "slow" | "open",
-    "category": "confide" | "cowork" | "hangout" | "aesthetic" | "roleplay" | "support" | "collab" | "general",
-    "is_collab": boolean,
-    "seeking": ["2-3 cụm tiếng Việt"],
-    "offering": ["2-3 cụm tiếng Việt"],
-    "comfort_tags": ["chọn 2-4 từ: Ưu tiên nhắn tin, Thân thiện Khiếm thính, LGBTQ+, Hướng nội / Yên tĩnh, Nhịp độ chậm, Cú đêm, Không gian an toàn"],
-    "implicit_need": "1 câu tiếng Việt ấm áp",
-    "icebreaker": "1 câu mở lời nhẹ nhàng bằng tiếng Việt"
-  },
-  "life_suggestions": [
-    {
-      "id": "string",
-      "category": "string",
-      "title": "string",
-      "scenario": "mô tả bối cảnh kết nối",
-      "fit_reason": "lý do vì sao hai người hợp nhau",
-      "suggested_tags": ["string"]
-    }
-  ],
-  "space_suggestions": [
-    {
-      "id": "string",
-      "action": "small-group" | "slow-letter" | "short-signal" | "saved-space" | "intents" | "roleplay",
-      "title": "string",
-      "subtitle": "string",
-      "cta_label": "string"
-    }
-  ],
-  "follow_ups": ["3 câu gợi ý tiếp nối ngắn gọn bằng tiếng Việt"]
-}
-Ngữ cảnh thành viên: Tên "${displayName}", nhãn thoải mái: [${profileTags.join(', ')}]. Chế độ gợi ý chủ động: ${forceMatch}.`;
+  const systemInstruction = `Bạn là AI Assistant của ANDRENNA — mạng xã hội tối giản, ưu tiên giao tiếp bằng chữ.
+Hãy trả lời bằng tiếng Việt tự nhiên, dịu nhẹ, tôn trọng, dài 2–4 câu.
+${wantsThinking ? 'Viết suy luận ngắn gọn trong <think>...</think> trước khi trả lời.' : ''}
+Trả về JSON hợp lệ với "reply", "hasIntent", "intent", "life_suggestions", "space_suggestions", "follow_ups".
+Thành viên: "${displayName}", nhãn thoải mái: [${profileTags.join(', ')}].`;
 
   const conversationTranscript = [
     ...history.map((h) => `${h.role === 'user' ? 'Thành viên' : 'AI Assistant'}: ${h.content}`),
@@ -368,7 +390,7 @@ Ngữ cảnh thành viên: Tên "${displayName}", nhãn thoải mái: [${profile
     effectiveMessage,
     profileTags,
     forceMatch,
-    requestedModel,
+    requestedMode,
     wantsThinking,
     systemInstruction,
     conversationTranscript,
@@ -376,8 +398,68 @@ Ngữ cảnh thành viên: Tên "${displayName}", nhãn thoải mái: [${profile
   };
 }
 
+function normalizeDifySections(
+  rawSections?: RawDifyIntentSectionInput[]
+): DifyIntentSection[] {
+  if (!Array.isArray(rawSections)) return [];
+
+  return rawSections
+    .map((sec, sIdx): DifyIntentSection | null => {
+      const title = (sec.section_title || sec.title || '').trim();
+      const sectionType = (sec.section_type || sec.type || 'general').trim();
+      const rawCards = Array.isArray(sec.cards) ? sec.cards : [];
+
+      const cards: DifyCardItem[] = rawCards
+        .map((c, cIdx): DifyCardItem | null => {
+          const cardTitle = (c.title || c.display_name || c.name || '').trim();
+          const cardDesc = (c.description || c.scenario || c.summary || '').trim();
+          if (!cardTitle && !cardDesc) return null;
+
+          const tags = Array.isArray(c.tags)
+            ? c.tags
+            : Array.isArray(c.suggested_tags)
+              ? c.suggested_tags
+              : Array.isArray(c.comfort_tags)
+                ? c.comfort_tags
+                : [];
+
+          return {
+            id: c.id || `dify-card-${sIdx}-${cIdx}`,
+            title: cardTitle || 'Gợi ý kết nối',
+            subtitle: (c.subtitle || (c.handle ? `@${c.handle}` : '') || '').trim() || undefined,
+            description: cardDesc,
+            reason: (c.reason || c.fit_reason || c.match_reason || '').trim() || undefined,
+            tags: tags.filter((t): t is string => typeof t === 'string' && Boolean(t.trim())).slice(0, 4),
+            score: typeof c.score === 'number' ? c.score : typeof c.match_score === 'number' ? c.match_score : undefined,
+            partner_id: c.partner_id,
+            partner_name: c.partner_name || c.display_name || c.name,
+            partner_handle: c.partner_handle || c.handle,
+            connectable:
+              c.connectable ??
+              (sectionType === 'matching_people' ||
+                sectionType === 'life_needs' ||
+                sectionType === 'intent_search' ||
+                Boolean(c.partner_id || c.partner_name)),
+            action_label: c.action_label,
+          };
+        })
+        .filter((c): c is DifyCardItem => c !== null);
+
+      if (cards.length === 0) return null;
+
+      return {
+        id: sec.id || `dify-sec-${sIdx}`,
+        section_title: title || 'Gợi ý từ Andrenna',
+        section_type: sectionType,
+        cards,
+      };
+    })
+    .filter((s): s is DifyIntentSection => s !== null);
+}
+
 function normalizeAssistantOutput(
   parsed: RawAssistantJson,
+  proseReply: string,
   effectiveMessage: string,
   profileTags: string[],
   forceMatch: boolean,
@@ -385,13 +467,14 @@ function normalizeAssistantOutput(
     extractedThinking?: string;
     wantsThinking: boolean;
     modelUsed: string;
+    conversationId?: string | null;
+    extraFollowUps?: string[];
   }
 ): AssistantResponsePayload {
-  const hasIntent = Boolean(parsed.hasIntent || forceMatch);
-  const paceValue: 'gentle' | 'slow' | 'open' =
-    parsed.intent?.pace === 'slow' || parsed.intent?.pace === 'open'
-      ? parsed.intent.pace
-      : 'gentle';
+  const difySections = normalizeDifySections(parsed.intent_sections);
+  const hasSectionsSignal =
+    Array.isArray(parsed.intent_sections) && parsed.intent_sections.length > 0;
+
   const detectedCat = detectLifeCategory(effectiveMessage);
   const resolvedCategory: IntentDomainCategory =
     parsed.intent?.category &&
@@ -404,7 +487,23 @@ function normalizeAssistantOutput(
       (resolvedCategory === 'collab' || resolvedCategory === 'cowork')
   );
 
-  const topic = parsed.intent?.inferred_topic || 'Kết nối 1-1 nhẹ nhàng';
+  const hasIntent = Boolean(
+    parsed.hasIntent ||
+      forceMatch ||
+      hasSectionsSignal ||
+      options.modelUsed.includes('intent_iseo') ||
+      effectiveMessage.trim().length > 10
+  );
+
+  const paceValue: 'gentle' | 'slow' | 'open' =
+    parsed.intent?.pace === 'slow' || parsed.intent?.pace === 'open'
+      ? parsed.intent.pace
+      : 'gentle';
+
+  const topic =
+    parsed.intent?.inferred_topic ||
+    buildSmartFallback(effectiveMessage, profileTags, forceMatch).intent?.inferred_topic ||
+    'Kết nối 1-1 nhẹ nhàng';
 
   const fallbackSuggestions = buildLifeSuggestionsForCategory(
     resolvedCategory,
@@ -492,8 +591,8 @@ function normalizeAssistantOutput(
       }
     : null;
 
-  // Separate any embedded <think> block that leaked inside parsed.reply
-  const replySplit = extractThinkAndRest(parsed.reply || '');
+  const rawReplySource = (parsed.reply || proseReply || '').trim();
+  const replySplit = extractThinkAndRest(rawReplySource);
   const cleanReply =
     replySplit.rest ||
     buildSmartFallback(effectiveMessage, profileTags, forceMatch).reply;
@@ -514,30 +613,39 @@ function normalizeAssistantOutput(
       }).thinking
     : null;
 
-  const rawFollowUps = Array.isArray(parsed.follow_ups)
-    ? parsed.follow_ups
-        .map((item) => (typeof item === 'string' ? item.trim() : ''))
-        .filter((item) => item.length >= 4 && item.length <= 120)
-    : [];
+  const candidateFollowUps = [
+    ...(Array.isArray(parsed.follow_ups) ? parsed.follow_ups : []),
+    ...(Array.isArray(options.extraFollowUps) ? options.extraFollowUps : []),
+  ]
+    .map((item) => (typeof item === 'string' ? item.trim() : ''))
+    .filter((item) => item.length >= 4 && item.length <= 120);
 
+  const uniqueFollowUps = Array.from(new Set(candidateFollowUps));
   const followUps =
-    rawFollowUps.length >= 2
-      ? rawFollowUps.slice(0, 3)
-      : buildSmartFollowUps(resolvedCategory, topic, isCollab);
+    uniqueFollowUps.length >= 2
+      ? uniqueFollowUps.slice(0, 3)
+      : uniqueFollowUps.length === 1
+        ? [
+            ...uniqueFollowUps,
+            ...buildSmartFollowUps(resolvedCategory, topic, isCollab),
+          ].slice(0, 3)
+        : buildSmartFollowUps(resolvedCategory, topic, isCollab);
 
   return {
     reply: cleanReply,
     thinking: combinedThinking || fallbackThinking || null,
     follow_ups: followUps,
     model_used: options.modelUsed,
+    conversation_id: options.conversationId ?? null,
     hasIntent,
     intent: intentPayload,
     life_suggestions: lifeSuggestions,
     space_suggestions: spaceSuggestions,
+    dify_sections: difySections.length > 0 ? difySections : undefined,
   };
 }
 
-function buildResponseFromNaturalTextOrJson(
+function buildResponseFromDifyOrAiOutput(
   rawContent: string,
   rawReasoning: string,
   effectiveMessage: string,
@@ -546,6 +654,8 @@ function buildResponseFromNaturalTextOrJson(
   options: {
     wantsThinking: boolean;
     modelUsed: string;
+    conversationId?: string | null;
+    extraFollowUps?: string[];
   }
 ): AssistantResponsePayload {
   const { thinking: tagThinking, rest } = extractThinkAndRest(rawContent);
@@ -554,80 +664,129 @@ function buildResponseFromNaturalTextOrJson(
     .join('\n\n')
     .trim();
 
-  // 1. Try balanced JSON object parse
-  const parsed = parseJsonSafe<RawAssistantJson>(rest);
-  if (parsed && typeof parsed.reply === 'string' && parsed.reply.trim()) {
-    return normalizeAssistantOutput(parsed, effectiveMessage, profileTags, forceMatch, {
-      extractedThinking: combinedThinking,
-      wantsThinking: options.wantsThinking,
-      modelUsed: options.modelUsed,
-    });
+  // Extract fenced ```json ... ``` or embedded {...} JSON while cleanly stripping it from prose
+  const { parsed, proseWithoutJson } =
+    extractJsonAndStripFromProse<RawAssistantJson>(rest);
+
+  if (parsed) {
+    return normalizeAssistantOutput(
+      parsed,
+      proseWithoutJson,
+      effectiveMessage,
+      profileTags,
+      forceMatch,
+      {
+        extractedThinking: combinedThinking,
+        wantsThinking: options.wantsThinking,
+        modelUsed: options.modelUsed,
+        conversationId: options.conversationId,
+        extraFollowUps: options.extraFollowUps,
+      }
+    );
   }
 
-  // 2. If the model responded in natural text (e.g. DeepSeek R1, Qwen, or direct conversational output)
-  // NEVER discard the model's actual words!
-  const cleanNaturalText = rest
-    .replace(/^```json\s*/i, '')
-    .replace(/^```[a-z]*\s*/i, '')
-    .replace(/```$/g, '')
-    .trim();
-
+  // Pure natural text output without any JSON block
   const finalReply =
-    cleanNaturalText ||
+    proseWithoutJson ||
     buildSmartFallback(effectiveMessage, profileTags, forceMatch).reply;
 
   const category = detectLifeCategory(effectiveMessage);
   const isCollab = category === 'collab' || category === 'cowork';
-  const hasIntent = forceMatch || effectiveMessage.length > 8 || Boolean(cleanNaturalText);
+  const hasIntent = forceMatch || effectiveMessage.length > 8;
 
   const fallback = buildSmartFallback(effectiveMessage, profileTags, forceMatch, {
     reasoningEnabled: options.wantsThinking,
     modelId: options.modelUsed,
   });
 
+  const extra = (options.extraFollowUps || [])
+    .map((f) => f.trim())
+    .filter((f) => f.length >= 4 && f.length <= 120);
+
   return {
     reply: finalReply,
     thinking: combinedThinking || (options.wantsThinking ? fallback.thinking : null),
-    follow_ups: buildSmartFollowUps(category, fallback.intent?.inferred_topic, isCollab),
+    follow_ups:
+      extra.length >= 2
+        ? extra.slice(0, 3)
+        : buildSmartFollowUps(category, fallback.intent?.inferred_topic, isCollab),
     model_used: options.modelUsed,
+    conversation_id: options.conversationId ?? null,
     hasIntent,
     intent: hasIntent ? fallback.intent : null,
-    life_suggestions: hasIntent ? buildLifeSuggestionsForCategory(category, profileTags) : [],
+    life_suggestions: hasIntent
+      ? buildLifeSuggestionsForCategory(category, profileTags)
+      : [],
     space_suggestions: hasIntent ? buildSpaceSuggestions(category) : [],
   };
 }
 
-const DIFY_DEFAULT_ENDPOINT = 'https://api.dify.ai/v1';
-
-export function resolveDifyKey(customKey?: string): string {
-  const candidate = (customKey || process.env.DIFY_API_KEY || process.env.GROQ_API_KEY || '').trim();
-  if (!candidate || candidate === 'MY_DIFY_API_KEY' || candidate === 'MY_GROQ_API_KEY') {
-    return 'app-PRFugELl6EISasTiMUqB0TCK';
-  }
-  return candidate;
+interface DifyCallSuccess {
+  ok: true;
+  content: string;
+  reasoning: string;
+  modelUsed: string;
+  conversationId?: string;
+  suggestedQuestions?: string[];
 }
 
-export function resolveDifyEndpoint(): string {
-  const url = (process.env.DIFY_API_URL || '').trim();
-  if (!url || url === 'MY_DIFY_API_URL') return DIFY_DEFAULT_ENDPOINT;
-  return url.replace(/\/+$/, '');
+interface DifyCallError {
+  ok: false;
+  errorMessage: string;
+}
+
+async function fetchDifySuggestedQuestions(
+  endpointBase: string,
+  difyKey: string,
+  messageId: string,
+  userIdentifier: string
+): Promise<string[]> {
+  try {
+    const res = await fetch(
+      `${endpointBase}/messages/${encodeURIComponent(messageId)}/suggested?user=${encodeURIComponent(userIdentifier)}`,
+      {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${difyKey}`,
+          'Content-Type': 'application/json',
+        },
+      }
+    );
+    if (!res.ok) return [];
+    const data = (await res.json()) as { data?: string[] };
+    return Array.isArray(data.data)
+      ? data.data.filter((item): item is string => typeof item === 'string')
+      : [];
+  } catch {
+    return [];
+  }
 }
 
 async function callDifyAssistant(params: {
   message: string;
-  mode: string;
+  mode: AndrennaModeId;
   wantsThinking: boolean;
   difyKey: string;
-  conversationId?: string;
+  difyUrl?: string;
+  conversationId?: string | null;
   userIdentifier?: string;
-}): Promise<{ content: string; reasoning: string; modelUsed: string; conversationId?: string } | null> {
+}): Promise<DifyCallSuccess | DifyCallError> {
   const difyKey = params.difyKey;
-  if (!difyKey) return null;
+  if (!difyKey) {
+    return {
+      ok: false,
+      errorMessage:
+        'Chưa cấu hình DIFY_API_KEY nên chưa thể kết nối tới trợ lý Dify.ai.',
+    };
+  }
 
-  const endpoint = `${resolveDifyEndpoint()}/chat-messages`;
+  const endpointBase = resolveDifyEndpoint(params.difyUrl);
+  const endpoint = `${endpointBase}/chat-messages`;
+  const userIdentifier = (params.userIdentifier || 'andrenna-anon-user').trim();
+  const validConversationId = sanitizeDifyConversationId(params.conversationId);
 
-  try {
-    const response = await fetch(endpoint, {
+  const performRequest = async (convId: string) => {
+    return fetch(endpoint, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${difyKey}`,
@@ -636,206 +795,123 @@ async function callDifyAssistant(params: {
       body: JSON.stringify({
         inputs: {
           mode: params.mode || 'companion',
-          deep_reasoning: Boolean(params.wantsThinking),
+          deep_reasoning: params.wantsThinking ? 'true' : 'false',
           platform_context: 'Andrenna Intent Social Native Platform',
         },
         query: params.message,
         response_mode: 'blocking',
-        conversation_id: params.conversationId || '',
-        user: params.userIdentifier || 'andrenna-local-user',
+        conversation_id: convId,
+        user: userIdentifier,
       }),
     });
+  };
 
-    if (!response.ok) return null;
+  try {
+    let response = await performRequest(validConversationId);
+
+    // If a stored Dify conversation expired or doesn't exist, retry fresh cleanly
+    if (response.status === 404 && validConversationId) {
+      response = await performRequest('');
+    }
+
+    if (!response.ok) {
+      let detail = `Mã lỗi ${response.status}`;
+      try {
+        const errBody = (await response.json()) as { message?: string; code?: string };
+        if (response.status === 401 || response.status === 403) {
+          detail = 'DIFY_API_KEY không hợp lệ hoặc đã hết quyền truy cập.';
+        } else if (response.status === 429) {
+          detail = 'Dify.ai đang tạm giới hạn lượt gọi, bạn đợi một chút rồi thử lại nhé.';
+        } else if (errBody?.message) {
+          detail = `Dify phản hồi lỗi (${response.status}): ${errBody.message}`;
+        }
+      } catch {
+        // Keep status message
+      }
+      return { ok: false, errorMessage: detail };
+    }
 
     const data = (await response.json()) as {
+      id?: string;
+      message_id?: string;
       answer?: string;
       conversation_id?: string;
+      metadata?: {
+        reasoning?: {
+          llm?: string;
+        };
+      };
     };
 
-    const answer = data.answer?.trim() || '';
-    if (!answer) return null;
+    const answer = (data.answer || '').trim();
+    const metadataReasoning = (data.metadata?.reasoning?.llm || '').trim();
+    const { thinking: tagThinking } = extractThinkAndRest(answer);
+    const combinedReasoning = [metadataReasoning, tagThinking]
+      .filter(Boolean)
+      .join('\n\n')
+      .trim();
 
-    const { thinking } = extractThinkAndRest(answer);
+    if (!answer && !combinedReasoning) {
+      return {
+        ok: false,
+        errorMessage: 'Dify.ai chưa trả về nội dung phản hồi cho tin nhắn này.',
+      };
+    }
+
+    let suggestedQuestions: string[] = [];
+    const messageId = data.message_id || data.id;
+    if (messageId && !answer.includes('"follow_ups"')) {
+      suggestedQuestions = await fetchDifySuggestedQuestions(
+        endpointBase,
+        difyKey,
+        messageId,
+        userIdentifier
+      );
+    }
 
     return {
+      ok: true,
       content: answer,
-      reasoning: thinking,
-      modelUsed: `dify-${params.mode || 'companion'}`,
+      reasoning: combinedReasoning,
+      modelUsed: params.mode || 'companion',
       conversationId: data.conversation_id,
+      suggestedQuestions,
     };
-  } catch {
-    return null;
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : '';
+    return {
+      ok: false,
+      errorMessage: errMsg
+        ? `Không thể kết nối tới Dify.ai (${errMsg}).`
+        : 'Không thể kết nối tới máy chủ Dify.ai lúc này.',
+    };
   }
 }
 
-async function callGroqText(
+async function callDifyText(
   prompt: string,
-  requestedModel?: string,
-  customGroqKey?: string
+  userIdentifier = 'andrenna-system-helper',
+  customKey?: string,
+  customUrl?: string
 ): Promise<string | null> {
-  const groqKey = resolveGroqKey(customGroqKey);
-  if (!groqKey) return null;
+  const difyKey = resolveDifyKey(customKey);
+  if (!difyKey) return null;
 
-  for (const model of getGroqModelChain(requestedModel)) {
-    try {
-      const response = await fetch(GROQ_ENDPOINT, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${groqKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          model,
-          messages: [{ role: 'user', content: prompt }],
-          temperature: 0.7,
-        }),
-      });
-      if (!response.ok) continue;
-      const data = (await response.json()) as {
-        choices?: Array<{ message?: { content?: string } }>;
-      };
-      const raw = data.choices?.[0]?.message?.content?.trim();
-      if (raw) {
-        return stripAnyThinkTags(raw);
-      }
-    } catch {
-      // Try next model
-    }
-  }
-  return null;
-}
+  const result = await callDifyAssistant({
+    message: prompt,
+    mode: 'companion',
+    wantsThinking: false,
+    difyKey,
+    difyUrl: customUrl,
+    conversationId: '',
+    userIdentifier,
+  });
 
-async function* streamGroqAssistant(params: {
-  models: string[];
-  systemPrompt: string;
-  userPrompt: string;
-  history: HistoryMessage[];
-  wantsThinking: boolean;
-  groqKey: string;
-}): AsyncGenerator<{
-  partialThinking?: string;
-  partialReply?: string;
-  done?: { content: string; reasoning: string; modelUsed: string };
-}> {
-  const groqKey = params.groqKey;
-  if (!groqKey) return;
-
-  const messages = [
-    { role: 'system', content: params.systemPrompt },
-    ...params.history.map((h) => ({ role: h.role, content: h.content })),
-    { role: 'user', content: params.userPrompt },
-  ];
-
-  for (const model of params.models) {
-    try {
-      const isReasoning =
-        params.wantsThinking ||
-        KNOWN_REASONING_MODELS.has(model) ||
-        /r1|qwq|reasoning|deepseek/i.test(model);
-      const useJsonObjectFormat = !isReasoning;
-
-      const response = await fetch(GROQ_ENDPOINT, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${groqKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          model,
-          messages,
-          temperature: isReasoning ? 0.6 : 0.65,
-          stream: true,
-          ...(useJsonObjectFormat ? { response_format: { type: 'json_object' } } : {}),
-        }),
-      });
-
-      if (!response.ok || !response.body) continue;
-
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let sseBuffer = '';
-      let contentBuffer = '';
-      let reasoningFieldBuffer = '';
-      let lastEmittedThinking = '';
-      let lastEmittedReply = '';
-
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        sseBuffer += decoder.decode(value, { stream: true });
-        const lines = sseBuffer.split('\n');
-        sseBuffer = lines.pop() ?? '';
-
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed.startsWith('data:')) continue;
-          const payload = trimmed.slice(5).trim();
-          if (payload === '[DONE]') continue;
-
-          try {
-            const parsed = JSON.parse(payload) as {
-              choices?: Array<{
-                delta?: { content?: string; reasoning?: string };
-              }>;
-            };
-            const deltaContent = parsed.choices?.[0]?.delta?.content || '';
-            const deltaReasoning = parsed.choices?.[0]?.delta?.reasoning || '';
-
-            if (deltaReasoning) {
-              reasoningFieldBuffer += deltaReasoning;
-            }
-            if (deltaContent) {
-              contentBuffer += deltaContent;
-            }
-
-            const { thinking: tagThinking, rest } = extractThinkAndRest(contentBuffer);
-            const combinedThinking = [reasoningFieldBuffer.trim(), tagThinking.trim()]
-              .filter(Boolean)
-              .join('\n\n')
-              .trim();
-
-            if (
-              combinedThinking &&
-              combinedThinking.length > lastEmittedThinking.length
-            ) {
-              lastEmittedThinking = combinedThinking;
-              yield { partialThinking: combinedThinking };
-            }
-
-            if (rest) {
-              const trimmedRest = rest.trim();
-              let replySoFar = '';
-              if (trimmedRest.startsWith('{')) {
-                replySoFar = extractPartialReplyFromJson(trimmedRest) || '';
-              } else {
-                replySoFar = stripAnyThinkTags(rest).trim();
-              }
-              if (replySoFar && replySoFar.length > lastEmittedReply.length) {
-                lastEmittedReply = replySoFar;
-                yield { partialReply: replySoFar };
-              }
-            }
-          } catch {
-            // Ignore malformed SSE fragment
-          }
-        }
-      }
-
-      if (contentBuffer.trim() || reasoningFieldBuffer.trim()) {
-        yield {
-          done: {
-            content: contentBuffer,
-            reasoning: reasoningFieldBuffer,
-            modelUsed: model,
-          },
-        };
-        return;
-      }
-    } catch {
-      // Automatically fallback to next Groq model in chain
-    }
-  }
+  if (!result.ok || !result.content) return null;
+  const { proseWithoutJson } = extractJsonAndStripFromProse<unknown>(
+    stripAnyThinkTags(result.content)
+  );
+  return proseWithoutJson || stripAnyThinkTags(result.content);
 }
 
 const GEMINI_RESPONSE_SCHEMA = {
@@ -912,42 +988,42 @@ export async function generateAssistantReply(
     effectiveMessage,
     profileTags,
     forceMatch,
-    requestedModel,
+    requestedMode,
     wantsThinking,
     systemInstruction,
     conversationTranscript,
-    history,
   } = buildAssistantPromptContext(body);
 
-  const difyKey = resolveDifyKey(body.difyApiKey || body.groqApiKey);
+  const difyKey = resolveDifyKey(body.difyApiKey);
 
-  // 1. Primary: Dify Chat Messages API
-  if (difyKey) {
-    const difyResult = await callDifyAssistant({
-      message: effectiveMessage,
-      mode: requestedModel || 'companion',
-      wantsThinking,
-      difyKey,
-      conversationId: body.conversation_id,
-      userIdentifier: body.user,
-    });
+  // 1. Primary: Dify.ai Chat Messages API (blocking mode for clean JSON Card Section parsing)
+  const difyResult = await callDifyAssistant({
+    message: effectiveMessage,
+    mode: requestedMode,
+    wantsThinking,
+    difyKey,
+    difyUrl: body.difyApiUrl,
+    conversationId: body.conversation_id,
+    userIdentifier: body.user,
+  });
 
-    if (difyResult) {
-      return buildResponseFromNaturalTextOrJson(
-        difyResult.content,
-        difyResult.reasoning,
-        effectiveMessage,
-        profileTags,
-        forceMatch,
-        {
-          wantsThinking,
-          modelUsed: difyResult.modelUsed,
-        }
-      );
-    }
+  if (difyResult.ok) {
+    return buildResponseFromDifyOrAiOutput(
+      difyResult.content,
+      difyResult.reasoning,
+      effectiveMessage,
+      profileTags,
+      forceMatch,
+      {
+        wantsThinking,
+        modelUsed: difyResult.modelUsed,
+        conversationId: difyResult.conversationId,
+        extraFollowUps: difyResult.suggestedQuestions,
+      }
+    );
   }
 
-  // 2. Fallback: Gemini (@google/genai) when GROQ_API_KEY is not configured
+  // 2. Optional Fallback: Gemini (@google/genai) if configured
   const ai = getGeminiClient();
   if (ai) {
     for (const modelName of ['gemini-3.1-flash-lite', 'gemini-4-hydrogen']) {
@@ -963,7 +1039,7 @@ export async function generateAssistantReply(
         });
         const text = response.text ?? '';
         if (text) {
-          return buildResponseFromNaturalTextOrJson(
+          return buildResponseFromDifyOrAiOutput(
             text,
             '',
             effectiveMessage,
@@ -971,7 +1047,7 @@ export async function generateAssistantReply(
             forceMatch,
             {
               wantsThinking,
-              modelUsed: requestedModel,
+              modelUsed: requestedMode,
             }
           );
         }
@@ -981,124 +1057,26 @@ export async function generateAssistantReply(
     }
   }
 
-  return buildSmartFallback(effectiveMessage, profileTags, forceMatch, {
+  // 3. Resilient safe local response + friendly Vietnamese Dify error notice
+  const fallback = buildSmartFallback(effectiveMessage, profileTags, forceMatch, {
     reasoningEnabled: wantsThinking,
-    modelId: requestedModel,
+    modelId: requestedMode,
   });
+  return {
+    ...fallback,
+    error_notice: difyResult.errorMessage,
+  };
 }
 
 export async function* streamAssistantReply(
   body: AssistantRequestBody
 ): AsyncGenerator<AssistantStreamEvent> {
-  const {
-    effectiveMessage,
-    profileTags,
-    forceMatch,
-    requestedModel,
-    wantsThinking,
-    systemInstruction,
-    conversationTranscript,
-    history,
-  } = buildAssistantPromptContext(body);
-
-  const groqKey = resolveGroqKey(body.groqApiKey);
-
-  // 1. Primary: Groq Direct API SSE streaming with model fallback chain
-  if (groqKey) {
-    for await (const chunk of streamGroqAssistant({
-      models: getGroqModelChain(requestedModel),
-      systemPrompt: systemInstruction,
-      userPrompt: effectiveMessage,
-      history,
-      wantsThinking,
-      groqKey,
-    })) {
-      if (chunk.partialThinking) {
-        yield { type: 'thinking', thinking: chunk.partialThinking };
-      } else if (chunk.partialReply) {
-        yield { type: 'partial', reply: chunk.partialReply };
-      } else if (chunk.done) {
-        const normalized = buildResponseFromNaturalTextOrJson(
-          chunk.done.content,
-          chunk.done.reasoning,
-          effectiveMessage,
-          profileTags,
-          forceMatch,
-          {
-            wantsThinking,
-            modelUsed: chunk.done.modelUsed,
-          }
-        );
-        yield { type: 'done', payload: normalized };
-        return;
-      }
-    }
+  const result = await generateAssistantReply(body);
+  if (result.thinking) {
+    yield { type: 'thinking', thinking: result.thinking };
   }
-
-  // 2. Fallback: Gemini streaming (@google/genai)
-  const ai = getGeminiClient();
-  if (ai) {
-    for (const modelName of ['gemini-3.1-flash-lite', 'gemini-4-hydrogen']) {
-      try {
-        const stream = await ai.models.generateContentStream({
-          model: modelName,
-          contents: conversationTranscript,
-          config: {
-            systemInstruction,
-            responseMimeType: 'application/json',
-            responseSchema: GEMINI_RESPONSE_SCHEMA,
-          },
-        });
-
-        let rawBuffer = '';
-        let lastPartialThinking = '';
-        let lastPartialReply = '';
-        for await (const chunk of stream) {
-          const piece = chunk.text ?? '';
-          if (!piece) continue;
-          rawBuffer += piece;
-          const { thinking: tagThinking, rest } = extractThinkAndRest(rawBuffer);
-          if (tagThinking && tagThinking.length > lastPartialThinking.length) {
-            lastPartialThinking = tagThinking;
-            yield { type: 'thinking', thinking: tagThinking };
-          }
-          const replySoFar = extractPartialReplyFromJson(rest);
-          if (replySoFar && replySoFar.length > lastPartialReply.length) {
-            lastPartialReply = replySoFar;
-            yield { type: 'partial', reply: replySoFar };
-          }
-        }
-
-        if (rawBuffer.trim()) {
-          const normalized = buildResponseFromNaturalTextOrJson(
-            rawBuffer,
-            '',
-            effectiveMessage,
-            profileTags,
-            forceMatch,
-            {
-              wantsThinking,
-              modelUsed: requestedModel,
-            }
-          );
-          yield { type: 'done', payload: normalized };
-          return;
-        }
-      } catch {
-        // Try next model
-      }
-    }
-  }
-
-  const fallback = buildSmartFallback(effectiveMessage, profileTags, forceMatch, {
-    reasoningEnabled: wantsThinking,
-    modelId: requestedModel,
-  });
-  if (fallback.thinking) {
-    yield { type: 'thinking', thinking: fallback.thinking };
-  }
-  yield { type: 'partial', reply: fallback.reply };
-  yield { type: 'done', payload: fallback };
+  yield { type: 'partial', reply: result.reply };
+  yield { type: 'done', payload: result };
 }
 
 export async function generateGreetingDrafts(
@@ -1144,43 +1122,20 @@ Mỗi câu chào dài 2-3 câu ngắn, tự nhiên như người Việt nhắn t
     }));
   };
 
-  // 1. Primary: Groq Direct API
-  const groqKey = resolveGroqKey(body.groqApiKey);
-  if (groqKey) {
-    for (const model of getGroqModelChain()) {
-      try {
-        const res = await fetch(GROQ_ENDPOINT, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${groqKey}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            model,
-            messages: [
-              {
-                role: 'system',
-                content:
-                  'Bạn là trợ lý viết lời chào tiếng Việt tự nhiên, tinh tế. Chỉ trả về JSON hợp lệ.',
-              },
-              { role: 'user', content: prompt },
-            ],
-            temperature: 0.7,
-            response_format: { type: 'json_object' },
-          }),
-        });
-        if (!res.ok) continue;
-        const data = (await res.json()) as {
-          choices?: Array<{ message?: { content?: string } }>;
-        };
-        const raw = data.choices?.[0]?.message?.content?.trim();
-        if (raw) {
-          const mapped = mapDrafts(parseJsonSafe<RawDrafts>(raw));
-          if (mapped) return mapped;
-        }
-      } catch {
-        // Fallback
-      }
+  // 1. Primary: Dify.ai Chat Messages API
+  const difyKey = resolveDifyKey();
+  if (difyKey) {
+    const difyRes = await callDifyAssistant({
+      message: prompt,
+      mode: 'companion',
+      wantsThinking: false,
+      difyKey,
+      conversationId: '',
+      userIdentifier: body.user || 'andrenna-greeting-helper',
+    });
+    if (difyRes.ok && difyRes.content) {
+      const mapped = mapDrafts(parseJsonSafe<RawDrafts>(difyRes.content));
+      if (mapped) return mapped;
     }
   }
 
@@ -1224,16 +1179,18 @@ export async function generateHomeTitle(params: {
   displayName?: string;
   comfortTags?: string[];
   hour?: number;
-  groqApiKey?: string;
 }): Promise<string> {
   const fallback = buildFallbackHomeTitle(params.displayName, params.hour);
   const hour = typeof params.hour === 'number' ? params.hour : new Date().getHours();
   const prompt = `Viết đúng 1 câu tiêu đề mở đầu thật ngắn (8 đến 14 từ) bằng tiếng Việt tự nhiên, nhẹ nhàng, không phán xét để chào "${params.displayName || 'bạn'}" khi mở trang chủ ANDRENNA AI lúc ${hour} giờ. Nhãn thoải mái của bạn ấy: ${(params.comfortTags || []).join(', ') || 'nhắn chữ nhẹ nhàng'}. Mục đích: khơi gợi bạn ấy gõ ý định, tâm trạng hoặc nhu cầu kết nối hiện tại. Chỉ trả về đúng 1 câu văn bản thuần, không ngoặc kép, không emoji.`;
 
-  // 1. Primary: Groq Direct API
-  const groqText = await callGroqText(prompt, undefined, params.groqApiKey);
-  if (groqText) {
-    const cleaned = groqText.replace(/^["'“”]+|["'“”]+$/g, '').trim();
+  // 1. Primary: Dify.ai Chat Messages API
+  const difyText = await callDifyText(prompt, 'andrenna-home-title');
+  if (difyText) {
+    const cleaned = difyText
+      .split('\n')[0]
+      .replace(/^["'“”]+|["'“”]+$/g, '')
+      .trim();
     if (cleaned && cleaned.length >= 12 && cleaned.length <= 120) {
       return cleaned;
     }

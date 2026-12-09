@@ -1,6 +1,6 @@
 import type {
+  AndrennaModeId,
   CompanionMessage,
-  GroqModelId,
   PrivateConversationSession,
 } from '../types/andrenna';
 
@@ -62,8 +62,9 @@ export function upsertConversationInList(
   list: PrivateConversationSession[],
   params: {
     id: string;
+    difyConversationId?: string | null;
     messages: CompanionMessage[];
-    modelId: GroqModelId;
+    modelId: AndrennaModeId;
     reasoningEnabled: boolean;
     customTitle?: string;
   }
@@ -78,6 +79,10 @@ export function upsertConversationInList(
 
   const updated: PrivateConversationSession = {
     id: params.id,
+    dify_conversation_id:
+      params.difyConversationId !== undefined
+        ? params.difyConversationId
+        : existing?.dify_conversation_id ?? null,
     title,
     created_at: existing?.created_at || now,
     updated_at: now,

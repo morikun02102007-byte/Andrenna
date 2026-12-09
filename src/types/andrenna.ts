@@ -226,18 +226,17 @@ export interface ConnectTarget {
   comfortTags: string[];
 }
 
-export type GroqModelId = string;
+export type AndrennaModeId = 'companion' | 'deep_reasoning' | 'intent_iseo';
 
-export interface GroqModelOption {
-  id: string;
+export interface AndrennaModeOption {
+  id: AndrennaModeId;
   label: string;
   shortLabel: string;
   description: string;
   isReasoningNative?: boolean;
-  isCustom?: boolean;
 }
 
-export const GROQ_MODEL_OPTIONS: GroqModelOption[] = [
+export const ANDRENNA_MODE_OPTIONS: AndrennaModeOption[] = [
   {
     id: 'companion',
     label: 'Andrenna Đồng Hành',
@@ -259,6 +258,28 @@ export const GROQ_MODEL_OPTIONS: GroqModelOption[] = [
   },
 ];
 
+export interface DifyCardItem {
+  id: string;
+  title: string;
+  subtitle?: string;
+  description: string;
+  reason?: string;
+  tags?: string[];
+  score?: number;
+  partner_id?: string;
+  partner_name?: string;
+  partner_handle?: string;
+  connectable?: boolean;
+  action_label?: string;
+}
+
+export interface DifyIntentSection {
+  id: string;
+  section_title: string;
+  section_type: string;
+  cards: DifyCardItem[];
+}
+
 export interface CompanionMessage {
   id: string;
   role: 'user' | 'assistant';
@@ -267,21 +288,25 @@ export interface CompanionMessage {
   thinking?: string | null;
   follow_ups?: string[];
   model_used?: string | null;
+  conversation_id?: string | null;
+  error_notice?: string | null;
   matches?: MatchCandidate[];
   inferred_topic?: string | null;
   intent_category?: IntentDomainCategory;
   is_collab_intent?: boolean;
   life_suggestions?: LifeNeedSuggestion[];
   space_suggestions?: SpaceSuggestion[];
+  dify_sections?: DifyIntentSection[];
   connect_status_note?: string;
 }
 
 export interface PrivateConversationSession {
   id: string;
+  dify_conversation_id?: string | null;
   title: string;
   created_at: string;
   updated_at: string;
-  model_id: GroqModelId;
+  model_id: AndrennaModeId;
   reasoning_enabled: boolean;
   messages: CompanionMessage[];
 }

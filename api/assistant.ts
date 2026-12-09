@@ -29,11 +29,6 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {}
   ) as AssistantRequestBody;
 
-  const headerGroqKey = req.headers?.['x-groq-api-key'];
-  if (headerGroqKey && typeof headerGroqKey === 'string' && !body.groqApiKey) {
-    body.groqApiKey = headerGroqKey.trim();
-  }
-
   const acceptHeader = Array.isArray(req.headers?.accept)
     ? req.headers?.accept.join(',')
     : req.headers?.accept || '';
