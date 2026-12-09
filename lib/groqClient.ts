@@ -39,7 +39,12 @@ const GROQ_FRIENDLY_META: Record<
 let cachedLiveModels: { expiresAt: number; ids: string[]; options: GroqModelOption[] } | null = null;
 
 export function getGroqApiKey(): string {
-  const raw = (process.env.GROQ_API_KEY || '').trim();
+  const raw = (
+    process.env.GROQ_API_KEY ||
+    process.env.VITE_GROQ_API_KEY ||
+    process.env.NEXT_PUBLIC_GROQ_API_KEY ||
+    ''
+  ).trim();
   if (!raw || raw.startsWith('MY_')) return '';
   return raw;
 }
