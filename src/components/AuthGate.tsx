@@ -32,7 +32,6 @@ import {
 } from '../data/legalDocuments';
 import { useLanguage } from '../lib/i18n';
 import { translateGender, translatePresetCover } from '../lib/i18nPages';
-import { LanguageSwitcher } from './LanguageSwitcher';
 import { LegalCenterView } from './LegalCenterView';
 import { MinimalFooter, type InfoRoute } from './MinimalFooter';
 import { ThemeSwitcher } from './ThemeSwitcher';
@@ -729,7 +728,6 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
           <span className="font-display text-sm font-bold tracking-[0.14em] uppercase text-[#111111] dark:text-[#F5F5F5]">
             ANDRENNA
           </span>
-          <LanguageSwitcher variant="header" />
           <ThemeSwitcher variant="icon" />
         </div>
       </div>

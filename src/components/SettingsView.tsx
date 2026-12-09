@@ -20,7 +20,6 @@ import {
 } from '../lib/userSettings';
 import { useLanguage } from '../lib/i18n';
 import { translateComfortTag, translateGender } from '../lib/i18nPages';
-import { LanguageSwitcher } from './LanguageSwitcher';
 import type { InfoRoute } from './MinimalFooter';
 import type { ProfileUpdateInput } from './ProfileView';
 import { ThemeSwitcher } from './ThemeSwitcher';
@@ -358,20 +357,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
 
               <div className="space-y-4">
-                <div className="rounded-2xl bg-white dark:bg-[#222222] p-4 flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <div className="text-sm font-medium text-[#111111] dark:text-[#F5F5F5]">
-                      {t.settings.languageTitle}
-                    </div>
-                    <div className="text-xs text-neutral-500 dark:text-neutral-400">
-                      {t.settings.languageDesc}
-                    </div>
-                  </div>
-                  <div className="w-48">
-                    <LanguageSwitcher variant="full" align="right" />
-                  </div>
-                </div>
-
                 <div className="rounded-2xl bg-white dark:bg-[#222222] p-4 flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <div className="text-sm font-medium text-[#111111] dark:text-[#F5F5F5]">

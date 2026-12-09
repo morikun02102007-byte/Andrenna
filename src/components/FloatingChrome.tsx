@@ -22,7 +22,6 @@ import {
   type Signal,
 } from '../types/andrenna';
 import { useLanguage } from '../lib/i18n';
-import { LanguageSwitcher } from './LanguageSwitcher';
 import type { InfoRoute } from './MinimalFooter';
 import { ThemeSwitcher } from './ThemeSwitcher';
 
@@ -220,14 +219,6 @@ const UserMenuPanel: React.FC<UserMenuPanelProps> = ({
         <ThemeSwitcher variant="segmented" />
       </div>
 
-      {/* Language Switcher */}
-      <div className="px-2.5 py-1.5 space-y-1.5">
-        <div className="text-[11px] text-neutral-400 dark:text-neutral-500">
-          {t.nav.language}
-        </div>
-        <LanguageSwitcher variant="full" align="left" />
-      </div>
-
       <div className="h-px bg-black/5 dark:bg-white/10 mx-2" />
 
       {/* Log Out */}
@@ -382,7 +373,6 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
         </div>
 
         <div className="flex items-center gap-2.5 pointer-events-auto">
-          <LanguageSwitcher variant="header" />
           <ThemeSwitcher variant="icon" />
 
           {/* Notification Bell */}
@@ -542,7 +532,6 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
           </button>
 
           <div className="flex items-center gap-2 pointer-events-auto">
-            <LanguageSwitcher variant="header" />
             <ThemeSwitcher variant="icon" />
 
             <button

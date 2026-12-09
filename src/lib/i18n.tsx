@@ -917,26 +917,22 @@ function readStoredLanguage(): LanguageCode {
 }
 
 export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [language, setLanguageState] = useState<LanguageCode>(() => readStoredLanguage());
-
-  const languageMeta = useMemo(
-    () => LANGUAGE_OPTIONS.find((opt) => opt.id === language) || LANGUAGE_OPTIONS[0],
-    [language]
-  );
+  const language: LanguageCode = 'vi';
+  const languageMeta = LANGUAGE_OPTIONS[0];
 
   useEffect(() => {
     if (typeof document !== 'undefined') {
       document.documentElement.lang = languageMeta.htmlLang;
     }
-  }, [languageMeta.htmlLang]);
-
-  const setLanguage = useCallback((code: LanguageCode) => {
-    setLanguageState(code);
     try {
-      window.localStorage.setItem(LANGUAGE_STORAGE_KEY, code);
+      window.localStorage.removeItem(LANGUAGE_STORAGE_KEY);
     } catch {
       // Ignore storage errors
     }
+  }, [languageMeta.htmlLang]);
+
+  const setLanguage = useCallback((_code: LanguageCode) => {
+    // Language switcher removed; interface stays in Vietnamese.
   }, []);
 
   const value = useMemo<LanguageContextValue>(
@@ -944,10 +940,10 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       language,
       languageMeta,
       setLanguage,
-      t: TRANSLATIONS_BY_CODE[language] || VI_TRANSLATIONS,
-      pages: PAGE_TRANSLATIONS[language] || PAGE_TRANSLATIONS.vi,
+      t: VI_TRANSLATIONS,
+      pages: PAGE_TRANSLATIONS.vi,
     }),
-    [language, languageMeta, setLanguage]
+    [languageMeta, setLanguage]
   );
 
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;

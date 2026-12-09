@@ -15,7 +15,6 @@ import {
   type LegalDocId,
 } from '../data/legalDocuments';
 import { useLanguage } from '../lib/i18n';
-import { LanguageSwitcher } from './LanguageSwitcher';
 import { MinimalFooter, type InfoRoute } from './MinimalFooter';
 import { ThemeSwitcher } from './ThemeSwitcher';
 
@@ -153,7 +152,6 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
             >
               {lg.tabContact}
             </button>
-            <LanguageSwitcher variant="header" />
             <ThemeSwitcher variant="icon" />
             {embeddedInModal && (
               <button
