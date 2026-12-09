@@ -19,10 +19,6 @@ import {
 import { ReconsentModal } from './components/ReconsentModal';
 import { SettingsView } from './components/SettingsView';
 import {
-  buildSmartFallback,
-  type AssistantResponsePayload,
-} from './lib/assistantFallback';
-import {
   createPrivateConversationId,
   loadPrivateConversations,
   savePrivateConversations,
@@ -33,7 +29,7 @@ import {
   loadUserSettings,
 } from './lib/userSettings';
 import { useLanguage } from './lib/i18n';
-import { getOrCreateDifyUserId } from './lib/difySettings';
+import { getOrCreateAnonUserId } from './lib/anonUser';
 import {
   closeChatSession,
   fetchActiveSignals,
@@ -51,18 +47,17 @@ import {
   updateProfile,
   type ClerkUserLike,
 } from './lib/andrennaService';
-import type {
-  AndrennaModeId,
-  CompanionMessage,
-  Intent,
-  IntentDomainCategory,
-  IntentMatch,
-  LifeNeedSuggestion,
-  MatchCandidate,
-  PrivateConversationSession,
-  Profile,
-  Signal,
-  SpaceSuggestion,
+import {
+  DEFAULT_GROQ_MODEL_ID,
+  type AndrennaModeId,
+  type AssistantResponsePayload,
+  type CompanionMessage,
+  type Intent,
+  type IntentMatch,
+  type MatchCandidate,
+  type PrivateConversationSession,
+  type Profile,
+  type Signal,
 } from './types/andrenna';
 
 type PublicView = 'landing' | 'signin' | 'signup';
@@ -108,6 +103,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   const [loadingReply, setLoadingReply] = useState(false);
 
   const [selectedMode, setSelectedMode] = useState<AndrennaModeId>('companion');
+  const [selectedGroqModel, setSelectedGroqModel] = useState<string>(DEFAULT_GROQ_MODEL_ID);
   const [reasoningEnabled, setReasoningEnabled] = useState(false);
   const [incognitoMode, setIncognitoMode] = useState(false);
   const [privateConversations, setPrivateConversations] = useState<
@@ -116,7 +112,6 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   const [activeConversationId, setActiveConversationId] = useState<string>(() =>
     createPrivateConversationId()
   );
-  const [difyConversationId, setDifyConversationId] = useState<string | null>(null);
 
   const initializedForIdRef = useRef<string | null>(null);
 
@@ -148,7 +143,6 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     setShowOnboarding(profile.onboarding_completed === false);
     setCompanionMessages([]);
     setActiveConversationId(createPrivateConversationId());
-    setDifyConversationId(null);
     setPrivateConversations(loadPrivateConversations(profile.id));
     loadWorkspaceData(profile);
   }, [profile, loadWorkspaceData]);
@@ -159,9 +153,9 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     setPrivateConversations((prev) => {
       const next = upsertConversationInList(prev, {
         id: activeConversationId,
-        difyConversationId,
         messages: companionMessages,
         modelId: selectedMode,
+        groqModel: selectedGroqModel,
         reasoningEnabled,
       });
       savePrivateConversations(profile.id, next);
@@ -172,8 +166,8 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     incognitoMode,
     companionMessages,
     activeConversationId,
-    difyConversationId,
     selectedMode,
+    selectedGroqModel,
     reasoningEnabled,
   ]);
 
@@ -197,7 +191,6 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     setShowOnboarding(loggedInProfile.onboarding_completed === false);
     setCompanionMessages([]);
     setActiveConversationId(createPrivateConversationId());
-    setDifyConversationId(null);
     setIncognitoMode(false);
     setActiveSessionId(null);
     setPrivateConversations(loadPrivateConversations(loggedInProfile.id));
@@ -244,7 +237,6 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     setPrivateConversations([]);
     setIncognitoMode(false);
     setActiveConversationId(createPrivateConversationId());
-    setDifyConversationId(null);
   };
 
 
@@ -292,7 +284,9 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
 
     try {
       let data: AssistantResponsePayload | null = null;
-      const difyAnonUser = getOrCreateDifyUserId(profile.id);
+      let groqErrorMessage: string | null = null;
+      const anonUser = getOrCreateAnonUserId(profile.id);
+
       try {
         const response = await fetch('/api/assistant', {
           method: 'POST',
@@ -309,11 +303,10 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
             },
             forceMatch,
             stream: false,
-            model: selectedMode,
+            mode: selectedMode,
+            model: selectedGroqModel,
             reasoningEnabled,
-            conversation_id: difyConversationId || '',
-            user: difyAnonUser,
-            language,
+            user: anonUser,
           }),
         });
 
@@ -321,39 +314,38 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
 
         if (response.ok && contentType.includes('application/json')) {
           const parsed = (await response.json()) as Partial<AssistantResponsePayload>;
-          if (parsed && typeof parsed.reply === 'string') {
+          if (parsed && typeof parsed.reply === 'string' && parsed.reply.trim()) {
             data = {
               reply: parsed.reply,
               thinking: parsed.thinking ?? null,
               follow_ups: parsed.follow_ups || [],
               model_used: parsed.model_used,
-              conversation_id: parsed.conversation_id ?? null,
+              mode_used: parsed.mode_used,
               error_notice: parsed.error_notice ?? null,
               hasIntent: Boolean(parsed.hasIntent),
               intent: parsed.intent ?? null,
               life_suggestions: parsed.life_suggestions || [],
               space_suggestions: parsed.space_suggestions || [],
-              dify_sections: parsed.dify_sections,
+              card_sections: parsed.card_sections,
             };
           }
+        } else if (contentType.includes('application/json')) {
+          const errJson = (await response.json()) as { error?: string };
+          if (errJson?.error) groqErrorMessage = errJson.error;
         }
       } catch {
-        // Fall through with friendly error notice below
+        // Handled explicitly below via error notice
       }
 
       if (!data) {
-        const fallback = buildSmartFallback(text, profile.comfort_tags || [], forceMatch, {
-          reasoningEnabled,
-          modelId: selectedMode,
+        upsertAssistantBubble({
+          content: '',
+          thinking: null,
+          follow_ups: [],
+          model_used: selectedGroqModel,
+          error_notice: groqErrorMessage || pages.app.groqErrorNotice,
         });
-        data = {
-          ...fallback,
-          error_notice: pages.app.difyFallbackNotice,
-        };
-      }
-
-      if (data.conversation_id) {
-        setDifyConversationId(data.conversation_id);
+        return;
       }
 
       let savedIntent: Intent | null = activeIntent;
@@ -383,8 +375,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
         content: data.reply,
         thinking: data.thinking ?? null,
         follow_ups: data.follow_ups || [],
-        model_used: data.model_used || selectedMode,
-        conversation_id: data.conversation_id ?? difyConversationId,
+        model_used: data.model_used || selectedGroqModel,
         error_notice: data.error_notice ?? null,
         matches,
         inferred_topic: data.intent?.inferred_topic ?? null,
@@ -392,7 +383,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
         is_collab_intent: data.intent?.is_collab,
         life_suggestions: data.life_suggestions || [],
         space_suggestions: data.space_suggestions || [],
-        dify_sections: data.dify_sections,
+        card_sections: data.card_sections,
       });
     } finally {
       setLoadingReply(false);
@@ -667,6 +658,8 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
             loadingReply={loadingReply}
             selectedModel={selectedMode}
             onSelectModel={setSelectedMode}
+            selectedGroqModel={selectedGroqModel}
+            onSelectGroqModel={setSelectedGroqModel}
             reasoningEnabled={reasoningEnabled}
             onToggleReasoning={setReasoningEnabled}
             incognitoMode={incognitoMode}
@@ -674,7 +667,6 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
               setIncognitoMode(next);
               setCompanionMessages([]);
               setActiveConversationId(createPrivateConversationId());
-              setDifyConversationId(null);
             }}
             conversations={privateConversations}
             activeConversationId={activeConversationId}
@@ -683,13 +675,15 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
               if (!found) return;
               setIncognitoMode(false);
               setActiveConversationId(found.id);
-              setDifyConversationId(found.dify_conversation_id ?? null);
               setCompanionMessages(found.messages);
               const safeMode: AndrennaModeId =
                 found.model_id === 'deep_reasoning' || found.model_id === 'intent_iseo'
                   ? found.model_id
                   : 'companion';
               setSelectedMode(safeMode);
+              if (found.groq_model) {
+                setSelectedGroqModel(found.groq_model);
+              }
               setReasoningEnabled(found.reasoning_enabled);
             }}
             onRenameConversation={(convId, newTitle) => {
@@ -712,7 +706,6 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
               if (activeConversationId === convId) {
                 setCompanionMessages([]);
                 setActiveConversationId(createPrivateConversationId());
-                setDifyConversationId(null);
               }
             }}
             onSendMessage={handleSendCompanion}
@@ -725,7 +718,6 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
             onResetChat={() => {
               setCompanionMessages([]);
               setActiveConversationId(createPrivateConversationId());
-              setDifyConversationId(null);
             }}
           />
         )}

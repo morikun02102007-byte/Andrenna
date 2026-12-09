@@ -1,4 +1,3 @@
-import { buildSmartFallback } from '../src/lib/assistantFallback.ts';
 import {
   generateAssistantReply,
   streamAssistantReply,
@@ -48,17 +47,12 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       for await (const event of streamAssistantReply(body)) {
         res.write(`${JSON.stringify(event)}\n`);
       }
-    } catch {
-      const fallback = buildSmartFallback(
-        body.message || '',
-        body.profile?.comfort_tags || [],
-        Boolean(body.forceMatch),
-        {
-          reasoningEnabled: Boolean(body.reasoningEnabled),
-          modelId: body.model,
-        }
-      );
-      res.write(`${JSON.stringify({ type: 'done', payload: fallback })}\n`);
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'Không thể kết nối tới Groq.com lúc này. Vui lòng kiểm tra GROQ_API_KEY.';
+      res.write(`${JSON.stringify({ type: 'error', error: message })}\n`);
     }
     res.end();
     return;
@@ -67,17 +61,11 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   try {
     const result = await generateAssistantReply(body);
     res.status(200).json(result);
-  } catch {
-    res.status(200).json(
-      buildSmartFallback(
-        body.message || '',
-        body.profile?.comfort_tags || [],
-        Boolean(body.forceMatch),
-        {
-          reasoningEnabled: Boolean(body.reasoningEnabled),
-          modelId: body.model,
-        }
-      )
-    );
+  } catch (error) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : 'Không thể kết nối tới Groq.com lúc này. Vui lòng kiểm tra GROQ_API_KEY.';
+    res.status(503).json({ error: message });
   }
 }

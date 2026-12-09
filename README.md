@@ -22,7 +22,7 @@ Configure these 3 environment variables in `.env` (or in your hosting platform's
 
 1. `NEXT_PUBLIC_SUPABASE_URL` — Your Supabase Project URL (e.g., `https://your-project-ref.supabase.co`)
 2. `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` — Your Supabase Project publishable key
-3. `GEMINI_API_KEY` — Your Google Gemini API key (used server-side in `/api/assistant`; if omitted, the app uses a built-in bilingual empathetic fallback)
+3. `GROQ_API_KEY` — Your Groq.com API key (used server-side via `https://api.groq.com/openai/v1/chat/completions` for `/api/assistant` and `/api/community/*`)
 
 > **Note:** If `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` are not yet set, Andrenna automatically runs in local preview mode (using browser `localStorage` + `BroadcastChannel` realtime sync) so you can test the entire experience right away.
 

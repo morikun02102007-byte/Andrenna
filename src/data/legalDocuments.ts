@@ -99,7 +99,7 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
       {
         heading: '3. Hạ tầng lưu trữ và chia sẻ giới hạn',
         body: [
-          'Dữ liệu tài khoản và tương tác được lưu trữ thông qua hệ thống cơ sở dữ liệu Supabase (PostgreSQL & Realtime) hoặc bộ nhớ cục bộ trình duyệt khi chạy ở chế độ dùng thử nội bộ. Khi bạn sử dụng AI Assistant hoặc Role-play, nội dung tin nhắn bạn gửi trong khung AI được chuyển qua máy chủ ứng dụng (/api/assistant) tới mô hình Google Gemini chỉ để tạo phản hồi tức thì.',
+          'Dữ liệu tài khoản và tương tác được lưu trữ thông qua hệ thống cơ sở dữ liệu Supabase (PostgreSQL & Realtime) hoặc bộ nhớ cục bộ trình duyệt khi chạy ở chế độ dùng thử nội bộ. Khi bạn sử dụng AI Assistant hoặc Role-play, nội dung tin nhắn bạn gửi trong khung AI được chuyển qua máy chủ ứng dụng (/api/assistant) tới mô hình AI trên Groq (groq.com) chỉ để tạo phản hồi tức thì.',
         ],
         needsLegalReview: true,
       },
@@ -309,7 +309,7 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
       {
         heading: '1. Cách AI hoạt động trong ANDRENNA',
         body: [
-          'ANDRENNA sử dụng mô hình ngôn ngữ Google Gemini thông qua cổng máy chủ riêng (/api/assistant) cho ba mục đích: (a) trò chuyện đồng hành nhẹ nhàng trong AI Assistant; (b) tóm tắt nhu cầu kết nối (Intent) để ghép cặp những thành viên cùng tần số; và (c) đóng vai bạn tập giao tiếp trong mục Role-play.',
+          'ANDRENNA sử dụng mô hình AI trên hạ tầng Groq (groq.com) thông qua cổng máy chủ riêng (/api/assistant và /api/community/ai-create) cho bốn mục đích: (a) trò chuyện đồng hành nhẹ nhàng trong AI Assistant; (b) tóm tắt nhu cầu kết nối (Intent) để ghép cặp những thành viên cùng tần số; (c) hỗ trợ tạo cộng đồng theo danh mục; và (d) đóng vai bạn tập giao tiếp trong mục Role-play.',
           'Các tin nhắn trò chuyện riêng tư 1-1 giữa hai người dùng thực trong mục Tin nhắn không được gửi tới AI.',
         ],
       },

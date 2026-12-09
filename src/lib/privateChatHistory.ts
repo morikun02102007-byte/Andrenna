@@ -62,9 +62,9 @@ export function upsertConversationInList(
   list: PrivateConversationSession[],
   params: {
     id: string;
-    difyConversationId?: string | null;
     messages: CompanionMessage[];
     modelId: AndrennaModeId;
+    groqModel?: string;
     reasoningEnabled: boolean;
     customTitle?: string;
   }
@@ -79,14 +79,11 @@ export function upsertConversationInList(
 
   const updated: PrivateConversationSession = {
     id: params.id,
-    dify_conversation_id:
-      params.difyConversationId !== undefined
-        ? params.difyConversationId
-        : existing?.dify_conversation_id ?? null,
     title,
     created_at: existing?.created_at || now,
     updated_at: now,
     model_id: params.modelId,
+    groq_model: params.groqModel || existing?.groq_model,
     reasoning_enabled: params.reasoningEnabled,
     messages: params.messages,
   };

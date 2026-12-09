@@ -1,4 +1,7 @@
-import { listGroqSupportedModels } from '../../lib/communityAiServer.ts';
+import {
+  getGroqConnectionStatus,
+  listGroqSupportedModels,
+} from '../../lib/groqClient.ts';
 
 interface ApiRequest {
   method?: string;
@@ -16,9 +19,21 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   }
 
   try {
-    const groqModels = await listGroqSupportedModels();
-    res.status(200).json({ groqModels });
+    const [groqModels, status] = await Promise.all([
+      listGroqSupportedModels(),
+      getGroqConnectionStatus(),
+    ]);
+    res.status(200).json({ groqModels, status });
   } catch {
-    res.status(200).json({ groqModels: [] });
+    res.status(200).json({
+      groqModels: [],
+      status: {
+        configured: false,
+        connected: false,
+        defaultModel: 'llama-3.3-70b-versatile',
+        modelCount: 0,
+        message: 'Không thể kiểm tra danh sách model trên Groq.com lúc này.',
+      },
+    });
   }
 }

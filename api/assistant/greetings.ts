@@ -1,8 +1,5 @@
-import {
-  buildFallbackGreetings,
-  type GreetingRequestBody,
-} from '../../src/lib/assistantFallback.ts';
 import { generateGreetingDrafts } from '../../lib/assistantServer.ts';
+import type { GreetingRequestBody } from '../../src/types/andrenna.ts';
 
 interface ApiRequest {
   method?: string;
@@ -27,7 +24,11 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   try {
     const drafts = await generateGreetingDrafts(body);
     res.status(200).json({ drafts });
-  } catch {
-    res.status(200).json({ drafts: buildFallbackGreetings(body) });
+  } catch (error) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : 'Không thể kết nối tới Groq.com để tạo lời chào gợi ý. Vui lòng kiểm tra GROQ_API_KEY.';
+    res.status(503).json({ error: message });
   }
 }

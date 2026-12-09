@@ -1,14 +1,14 @@
-const DIFY_ANON_USER_PREFIX = 'andrenna_dify_anon_user_v1';
+const ANON_USER_PREFIX = 'andrenna_anon_user_v1';
 
 /**
- * Generates or retrieves a persistent anonymous local identifier for Dify `user` parameter,
- * isolated per local/Clerk profile when accountId is provided.
+ * Generates or retrieves a persistent anonymous local identifier per account,
+ * strictly stored in browser localStorage.
  */
-export function getOrCreateDifyUserId(accountId?: string): string {
+export function getOrCreateAnonUserId(accountId?: string): string {
   if (typeof window === 'undefined') return 'andrenna-anon-ssr';
   const storageKey = accountId
-    ? `${DIFY_ANON_USER_PREFIX}_${accountId}`
-    : DIFY_ANON_USER_PREFIX;
+    ? `${ANON_USER_PREFIX}_${accountId}`
+    : ANON_USER_PREFIX;
   try {
     const existing = (window.localStorage.getItem(storageKey) || '').trim();
     if (existing) return existing;

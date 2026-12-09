@@ -27,11 +27,14 @@ import {
 } from 'lucide-react';
 import {
   ANDRENNA_MODE_OPTIONS,
+  DEFAULT_GROQ_MODEL_ID,
+  GROQ_SUPPORTED_MODELS,
   type AndrennaModeId,
   type CompanionMessage,
   type ConnectTarget,
-  type DifyCardItem,
   type GreetingDraft,
+  type GroqModelOption,
+  type IntentCardItem,
   type IntentDomainCategory,
   type LifeNeedSuggestion,
   type MatchCandidate,
@@ -41,8 +44,7 @@ import {
   type SpaceSuggestion,
 } from '../types/andrenna';
 import { formatConversationDate } from '../lib/privateChatHistory';
-import { getOrCreateDifyUserId } from '../lib/difySettings';
-import { buildFallbackHomeTitle } from '../lib/assistantFallback';
+import { getOrCreateAnonUserId } from '../lib/anonUser';
 import { useLanguage } from '../lib/i18n';
 import {
   AssistantFeatureDrawers,
@@ -62,6 +64,8 @@ interface CompanionPanelProps {
   loadingReply: boolean;
   selectedModel: AndrennaModeId;
   onSelectModel: (model: AndrennaModeId) => void;
+  selectedGroqModel: string;
+  onSelectGroqModel: (modelId: string) => void;
   reasoningEnabled: boolean;
   onToggleReasoning: (enabled: boolean) => void;
   incognitoMode: boolean;
@@ -98,40 +102,7 @@ function isCollabCategory(category: IntentDomainCategory): boolean {
   return category === 'collab' || category === 'cowork';
 }
 
-function buildLocalFallbackGreetings(
-  target: ConnectTarget,
-  conditionsSummary: string
-): GreetingDraft[] {
-  const name = target.displayName || 'bạn';
-  const topic = target.topic || 'trò chuyện nhẹ nhàng';
-  const isCollab = isCollabCategory(target.category);
-  const condSentence = conditionsSummary
-    ? ` Mình cũng mong tụi mình giữ nhịp ${conditionsSummary.toLowerCase()} cho thoải mái cả hai.`
-    : '';
-
-  return [
-    {
-      id: 'local-gentle',
-      tone_key: 'gentle',
-      tone_label: 'Nhẹ nhàng / ít nói',
-      text: `Chào ${name}, mình thấy tụi mình có điểm chung quanh "${topic}". Bạn không cần trả lời gấp đâu, khi nào thấy tiện nhắn lại một dòng ngắn nhé.${condSentence}`,
-    },
-    {
-      id: 'local-direct',
-      tone_key: 'direct_collab',
-      tone_label: isCollab ? 'Thẳng vào ý định / collab' : 'Thẳng vào ý định',
-      text: isCollab
-        ? `Chào ${name}, mình đang tìm người phù hợp để cùng trao đổi về "${topic}".${condSentence || ' Mình muốn thống nhất rõ nhịp làm việc và vai trò qua tin nhắn từ đầu.'} Bạn thấy phù hợp để cùng thử không?`
-        : `Chào ${name}, mình cũng đang tìm một kết nối xoay quanh "${topic}".${condSentence} Nếu bạn sẵn sàng, tụi mình bắt đầu trò chuyện nhé?`,
-    },
-    {
-      id: 'local-everyday',
-      tone_key: 'everyday',
-      tone_label: 'Thân thiện đời thường',
-      text: `Chào ${name} nhé! Hôm nay của bạn trôi qua ổn chứ? Mình thấy tụi mình cùng quan tâm tới "${topic}" nên ghé chào một tiếng.${condSentence} Rất vui nếu được nói chuyện cùng bạn.`,
-    },
-  ];
-}
+const DEFAULT_CALM_GREETING = 'Hôm nay bạn đang mang theo suy nghĩ hay ý định kết nối nào?';
 
 export const CompanionPanel: React.FC<CompanionPanelProps> = ({
   currentUser,
@@ -139,6 +110,8 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
   loadingReply,
   selectedModel,
   onSelectModel,
+  selectedGroqModel,
+  onSelectGroqModel,
   reasoningEnabled,
   onToggleReasoning,
   incognitoMode,
@@ -154,15 +127,16 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
   onNavigateSection,
   onResetChat,
 }) => {
-  const { language, t } = useLanguage();
+  const { t } = useLanguage();
   const [input, setInput] = useState('');
   const [drawerKind, setDrawerKind] = useState<AssistantDrawerKind>(null);
   const [drawerRoomId, setDrawerRoomId] = useState<string | undefined>(undefined);
-  const [homeTitle, setHomeTitle] = useState(() =>
-    buildFallbackHomeTitle(currentUser.display_name, undefined, language)
-  );
+  const [homeTitle, setHomeTitle] = useState<string>(DEFAULT_CALM_GREETING);
 
-  // Model Switcher, Thinking Box, & Private History Drawer state
+  // Groq Model Switcher, Thinking Box, & Private History Drawer state
+  const [groqModels, setGroqModels] = useState<GroqModelOption[]>(GROQ_SUPPORTED_MODELS);
+  const [groqDiagnosticMsg, setGroqDiagnosticMsg] = useState<string | null>(null);
+  const [checkingGroq, setCheckingGroq] = useState(false);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -175,6 +149,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
   const [selectedConditions, setSelectedConditions] = useState<string[]>([]);
   const [customCondition, setCustomCondition] = useState('');
   const [loadingDrafts, setLoadingDrafts] = useState(false);
+  const [draftError, setDraftError] = useState<string | null>(null);
   const [greetingDrafts, setGreetingDrafts] = useState<GreetingDraft[]>([]);
   const [editingCustomGreeting, setEditingCustomGreeting] = useState(false);
   const [customGreetingText, setCustomGreetingText] = useState('');
@@ -191,6 +166,10 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
   const activeModelMeta =
     ANDRENNA_MODE_OPTIONS.find((m) => m.id === selectedModel) ||
     ANDRENNA_MODE_OPTIONS[0];
+  const activeGroqModel =
+    groqModels.find((m) => m.id === selectedGroqModel) ||
+    groqModels[0] ||
+    GROQ_SUPPORTED_MODELS[0];
   const isEffectiveReasoning =
     reasoningEnabled || Boolean(activeModelMeta.isReasoningNative);
 
@@ -219,7 +198,23 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
   }, []);
 
   useEffect(() => {
-    setHomeTitle(buildFallbackHomeTitle(currentUser.display_name, undefined, language));
+    let active = true;
+    fetch('/api/groq/models')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { groqModels?: GroqModelOption[] } | null) => {
+        if (active && Array.isArray(data?.groqModels) && data.groqModels.length > 0) {
+          setGroqModels(data.groqModels);
+        }
+      })
+      .catch(() => undefined);
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    setHomeTitle(DEFAULT_CALM_GREETING);
     let active = true;
     fetch('/api/assistant/home-title', {
       method: 'POST',
@@ -230,7 +225,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
         displayName: currentUser.display_name,
         comfortTags: currentUser.comfort_tags,
         hour: new Date().getHours(),
-        language,
+        groqModel: selectedGroqModel || DEFAULT_GROQ_MODEL_ID,
       }),
     })
       .then((r) => (r.ok ? r.json() : null))
@@ -244,7 +239,39 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
     return () => {
       active = false;
     };
-  }, [currentUser.id, currentUser.display_name, currentUser.comfort_tags, language]);
+  }, [currentUser.id, currentUser.display_name, currentUser.comfort_tags, selectedGroqModel]);
+
+  const handleCheckGroqConnection = async () => {
+    if (checkingGroq) return;
+    setCheckingGroq(true);
+    setGroqDiagnosticMsg(null);
+    try {
+      const res = await fetch('/api/groq/models');
+      const data = (await res.json()) as {
+        groqModels?: GroqModelOption[];
+        status?: { connected?: boolean; message?: string; modelCount?: number };
+      };
+      if (Array.isArray(data.groqModels) && data.groqModels.length > 0) {
+        setGroqModels(data.groqModels);
+      }
+      if (data.status?.connected) {
+        setGroqDiagnosticMsg(
+          `Kết nối Groq.com ổn định (${data.status.modelCount || data.groqModels?.length || 0} model khả dụng). Bạn có thể bấm "Thử gửi lại".`
+        );
+      } else {
+        setGroqDiagnosticMsg(
+          data.status?.message ||
+            'Chưa kết nối được tới Groq.com. Vui lòng kiểm tra GROQ_API_KEY trong Settings > Secrets.'
+        );
+      }
+    } catch {
+      setGroqDiagnosticMsg(
+        'Không thể kiểm tra máy chủ Groq.com lúc này. Vui lòng kiểm tra GROQ_API_KEY và thử lại.'
+      );
+    } finally {
+      setCheckingGroq(false);
+    }
+  };
 
   useEffect(() => {
     if (isChatStarted && scrollContainerRef.current) {
@@ -318,8 +345,8 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
     });
   };
 
-  const handleConnectFromDifyCard = (
-    card: DifyCardItem,
+  const handleConnectFromIntentCard = (
+    card: IntentCardItem,
     category?: IntentDomainCategory
   ) => {
     openConnectFlow({
@@ -352,7 +379,6 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
 
   const proceedToStepB = async (skipConditions: boolean) => {
     if (!connectTarget) return;
-    const condSummary = buildConditionsSummary(skipConditions);
     if (skipConditions) {
       setSelectedConditions([]);
       setCustomCondition('');
@@ -360,6 +386,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
     setConnectStep('B');
     setEditingCustomGreeting(false);
     setCustomGreetingText('');
+    setDraftError(null);
     setLoadingDrafts(true);
 
     try {
@@ -381,19 +408,25 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
             display_name: currentUser.display_name,
             comfort_tags: currentUser.comfort_tags,
           },
-          user: getOrCreateDifyUserId(currentUser.id),
-          language,
+          user: getOrCreateAnonUserId(currentUser.id),
+          groqModel: selectedGroqModel || DEFAULT_GROQ_MODEL_ID,
         }),
       });
-      if (!res.ok) throw new Error('Draft request failed');
-      const data = (await res.json()) as { drafts?: GreetingDraft[] };
-      if (Array.isArray(data.drafts) && data.drafts.length > 0) {
-        setGreetingDrafts(data.drafts);
+      const data = (await res.json()) as { drafts?: GreetingDraft[]; error?: string };
+      if (!res.ok || !Array.isArray(data.drafts) || data.drafts.length === 0) {
+        setGreetingDrafts([]);
+        setDraftError(
+          data.error ||
+            'Chưa thể tạo lời chào từ Groq.com. Vui lòng kiểm tra GROQ_API_KEY hoặc tự viết lời chào bên dưới.'
+        );
       } else {
-        setGreetingDrafts(buildLocalFallbackGreetings(connectTarget, condSummary));
+        setGreetingDrafts(data.drafts);
       }
     } catch {
-      setGreetingDrafts(buildLocalFallbackGreetings(connectTarget, condSummary));
+      setGreetingDrafts([]);
+      setDraftError(
+        'Không thể kết nối tới Groq.com để tạo lời chào. Vui lòng kiểm tra GROQ_API_KEY rồi thử lại.'
+      );
     } finally {
       setLoadingDrafts(false);
     }
@@ -415,6 +448,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
       setCustomCondition('');
       setEditingCustomGreeting(false);
       setCustomGreetingText('');
+      setDraftError(null);
     } finally {
       setSubmittingConnect(false);
     }
@@ -443,54 +477,102 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
   const renderModelDropdown = (placement: 'up' | 'down') => (
     <div
       role="listbox"
-      aria-label={t.assistant.modeDropdownTitle}
+      aria-label="Chọn Model Groq.com & Chế độ Andrenna"
       className={`absolute ${
         placement === 'up' ? 'left-0 bottom-full mb-2' : 'right-0 top-full mt-2'
-      } w-80 max-w-[90vw] rounded-2xl bg-white dark:bg-[#191919] border border-black/10 dark:border-white/10 shadow-2xl p-2 space-y-2 z-50`}
+      } w-84 max-w-[92vw] max-h-[75vh] overflow-y-auto calm-scroll rounded-2xl bg-white dark:bg-[#191919] border border-black/10 dark:border-white/10 shadow-2xl p-2.5 space-y-3 z-50`}
     >
-      <div className="px-2 pt-1 pb-0.5 flex items-center justify-between">
-        <span className="text-[11px] font-semibold text-neutral-400 dark:text-neutral-500 uppercase tracking-wider">
-          {t.assistant.modeDropdownTitle}
-        </span>
+      <div className="space-y-1">
+        <div className="px-2 pt-0.5 pb-0.5 flex items-center justify-between">
+          <span className="text-[11px] font-semibold text-neutral-400 dark:text-neutral-500 uppercase tracking-wider">
+            Model AI tạo phản hồi (Groq.com)
+          </span>
+        </div>
+
+        <div className="space-y-1">
+          {groqModels.map((gm) => {
+            const selected = gm.id === activeGroqModel.id;
+            return (
+              <button
+                key={gm.id}
+                type="button"
+                onClick={() => {
+                  onSelectGroqModel(gm.id);
+                  setModelMenuOpen(false);
+                }}
+                className={`w-full text-left rounded-xl px-2.5 py-2 transition-colors cursor-pointer flex items-start justify-between gap-2 ${
+                  selected
+                    ? 'bg-[#FEF9C3] text-[#111111] dark:bg-[#2A2410] dark:text-[#F5F5F5]'
+                    : 'hover:bg-[#F5F5F5] dark:hover:bg-[#242424] text-[#111111] dark:text-[#F5F5F5]'
+                }`}
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-semibold flex items-center gap-1.5 flex-wrap">
+                    <span className="truncate">{gm.label}</span>
+                    {gm.isDefault && (
+                      <span className="text-[10px] font-normal px-1.5 py-0.2 rounded-full bg-[#FACC15]/40 text-[#111111] dark:bg-[#FACC15]/30 dark:text-[#FACC15]">
+                        Mặc định
+                      </span>
+                    )}
+                    {gm.isReasoning && (
+                      <span className="text-[10px] font-normal px-1.5 py-0.2 rounded-full bg-black/5 dark:bg-white/10 text-neutral-600 dark:text-neutral-300">
+                        Suy luận
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5 leading-snug">
+                    {gm.description}
+                  </div>
+                </div>
+                {selected && (
+                  <Check className="w-3.5 h-3.5 text-[#111111] dark:text-[#FACC15] shrink-0 mt-0.5" />
+                )}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      <div className="space-y-1">
-        {ANDRENNA_MODE_OPTIONS.map((m) => {
-          const selected = m.id === activeModelMeta.id;
-          const localized = t.assistant.modes[m.id];
-          return (
-            <button
-              key={m.id}
-              type="button"
-              onClick={() => {
-                onSelectModel(m.id);
-                setModelMenuOpen(false);
-              }}
-              className={`w-full text-left rounded-xl px-2.5 py-2 transition-colors cursor-pointer flex items-start justify-between gap-2 ${
-                selected
-                  ? 'bg-[#FEF9C3] text-[#111111] dark:bg-[#2A2410] dark:text-[#F5F5F5]'
-                  : 'hover:bg-[#F5F5F5] dark:hover:bg-[#242424] text-[#111111] dark:text-[#F5F5F5]'
-              }`}
-            >
-              <div className="min-w-0 flex-1">
-                <div className="text-xs font-semibold flex items-center gap-1.5 flex-wrap">
-                  <span>{localized.label}</span>
-                  {m.isReasoningNative && (
-                    <span className="text-[10px] font-normal px-1.5 py-0.2 rounded-full bg-[#FACC15]/40 text-[#111111] dark:bg-[#FACC15]/30 dark:text-[#FACC15]">
-                      {t.assistant.modes.deep_reasoning.badge}
-                    </span>
-                  )}
+      <div className="pt-2 border-t border-black/[0.06] dark:border-white/[0.08] space-y-1">
+        <div className="px-2 pb-0.5">
+          <span className="text-[11px] font-semibold text-neutral-400 dark:text-neutral-500 uppercase tracking-wider">
+            {t.assistant.modeDropdownTitle}
+          </span>
+        </div>
+
+        <div className="space-y-1">
+          {ANDRENNA_MODE_OPTIONS.map((m) => {
+            const selected = m.id === activeModelMeta.id;
+            const localized = t.assistant.modes[m.id];
+            return (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => {
+                  onSelectModel(m.id);
+                  setModelMenuOpen(false);
+                }}
+                className={`w-full text-left rounded-xl px-2.5 py-2 transition-colors cursor-pointer flex items-start justify-between gap-2 ${
+                  selected
+                    ? 'bg-[#F5F5F5] text-[#111111] dark:bg-[#262626] dark:text-[#F5F5F5]'
+                    : 'hover:bg-[#F5F5F5] dark:hover:bg-[#242424] text-[#111111] dark:text-[#F5F5F5]'
+                }`}
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-semibold flex items-center gap-1.5 flex-wrap">
+                    <span>{localized.label}</span>
+                  </div>
+                  <div className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5 leading-snug">
+                    {localized.description}
+                  </div>
                 </div>
-                <div className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5 leading-snug">
-                  {localized.description}
-                </div>
-              </div>
-              {selected && (
-                <Check className="w-3.5 h-3.5 text-[#111111] dark:text-[#FACC15] shrink-0 mt-0.5" />
-              )}
-            </button>
-          );
-        })}
+                {selected && (
+                  <Check className="w-3.5 h-3.5 text-[#111111] dark:text-[#FACC15] shrink-0 mt-0.5" />
+                )}
+              </button>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
@@ -768,7 +850,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                       className="min-h-[32px] px-3 py-1 rounded-full bg-white hover:bg-[#EAEAEA] dark:bg-[#222222] dark:hover:bg-[#2C2C2C] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                     >
                       <SlidersHorizontal className="w-3.5 h-3.5 text-neutral-500 dark:text-neutral-400" />
-                      <span>{localizedModeMeta.shortLabel}</span>
+                      <span className="max-w-[160px] truncate">{activeGroqModel.label}</span>
                       <ChevronDown className="w-3 h-3 opacity-60" />
                     </button>
 
@@ -963,7 +1045,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
               </button>
             </div>
 
-            {/* Active Chat Andrenna Intelligence Mode Switcher */}
+            {/* Active Chat Groq Model & Andrenna Mode Switcher */}
             <div className="relative shrink-0" ref={modelMenuRef}>
               <button
                 type="button"
@@ -973,8 +1055,8 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                 className="min-h-[34px] px-3 py-1 rounded-full bg-[#FEF9C3] hover:bg-[#FACC15] text-xs font-medium text-[#111111] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
               >
                 <SlidersHorizontal className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">{localizedModeMeta.shortLabel}</span>
-                <span className="sm:hidden">{t.assistant.modeButtonMobile}</span>
+                <span className="hidden sm:inline max-w-[180px] truncate">{activeGroqModel.label}</span>
+                <span className="sm:hidden">Groq AI</span>
                 <ChevronDown className="w-3 h-3 opacity-70" />
               </button>
 
@@ -1010,21 +1092,54 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                     msg.matches !== undefined ||
                     (msg.life_suggestions && msg.life_suggestions.length > 0) ||
                     (msg.space_suggestions && msg.space_suggestions.length > 0) ||
-                    (msg.dify_sections && msg.dify_sections.length > 0)
+                    (msg.card_sections && msg.card_sections.length > 0)
                 );
 
               const isLatestMessage = msgIdx === messages.length - 1;
+              const previousUserMsg =
+                isLatestMessage && msgIdx > 0 && messages[msgIdx - 1]?.role === 'user'
+                  ? messages[msgIdx - 1].content
+                  : null;
               const isThinkingExpanded =
                 expandedThinking[msg.id] ?? (Boolean(msg.thinking) && !msg.content && loadingReply);
 
               return (
                 <div key={msg.id} className="space-y-4">
-                  {/* Friendly Vietnamese Dify Error Notice (non-crashing) */}
+                  {/* Explicit Groq Error Notice (no fake fallback reply) */}
                   {msg.role === 'assistant' && msg.error_notice && (
                     <div className="flex justify-start">
-                      <div className="max-w-[88%] rounded-2xl bg-[#FEF9C3]/90 dark:bg-[#2A2410] border border-[#FACC15]/50 px-4 py-2.5 text-xs text-[#111111] dark:text-[#FDE68A] inline-flex items-start gap-2 leading-relaxed">
-                        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#CA8A04] dark:text-[#FACC15]" />
-                        <span>{msg.error_notice}</span>
+                      <div className="max-w-[90%] rounded-2xl bg-[#FEF9C3]/90 dark:bg-[#2A2410] border border-[#FACC15]/50 px-4 py-3 text-xs text-[#111111] dark:text-[#FDE68A] space-y-2.5 leading-relaxed">
+                        <div className="flex items-start gap-2">
+                          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#CA8A04] dark:text-[#FACC15]" />
+                          <div className="space-y-1">
+                            <div>{msg.error_notice}</div>
+                            {groqDiagnosticMsg && isLatestMessage && (
+                              <div className="text-[11px] opacity-90">{groqDiagnosticMsg}</div>
+                            )}
+                          </div>
+                        </div>
+                        {isLatestMessage && (
+                          <div className="flex items-center gap-2 flex-wrap pl-6">
+                            <button
+                              type="button"
+                              disabled={checkingGroq}
+                              onClick={handleCheckGroqConnection}
+                              className="px-3 py-1 rounded-full bg-white/90 hover:bg-white dark:bg-[#1A1A1A] dark:hover:bg-[#242424] text-[#111111] dark:text-[#F5F5F5] text-[11px] font-medium border border-black/10 dark:border-white/10 transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              {checkingGroq ? 'Đang kiểm tra Groq...' : 'Kiểm tra kết nối Groq'}
+                            </button>
+                            {previousUserMsg && (
+                              <button
+                                type="button"
+                                disabled={loadingReply}
+                                onClick={() => onSendMessage(previousUserMsg, false)}
+                                className="px-3 py-1 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                Thử gửi lại
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
                   )}
@@ -1095,9 +1210,9 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
 
                   {showCardSections && (
                     <div className="space-y-6 pt-1">
-                      {/* Dynamic Dify Card Sections (ISEO, Intent Search Engine, custom cards returned by Dify) */}
-                      {msg.dify_sections &&
-                        msg.dify_sections.map((section) => (
+                      {/* Dynamic Intent & ISEO Card Sections from Groq */}
+                      {msg.card_sections &&
+                        msg.card_sections.map((section) => (
                           <section
                             key={section.id}
                             className="space-y-3"
@@ -1108,7 +1223,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                                 {section.section_title}
                               </h2>
                               <span className="text-xs text-neutral-400 dark:text-neutral-500 tabular-nums">
-                                {section.cards.length} gợi ý
+                                {section.cards.length} {t.assistant.cardSuggestionsSuffix}
                               </span>
                             </div>
 
@@ -1155,7 +1270,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                                     <button
                                       type="button"
                                       onClick={() =>
-                                        handleConnectFromDifyCard(card, msg.intent_category)
+                                        handleConnectFromIntentCard(card, msg.intent_category)
                                       }
                                       className="min-h-[42px] px-4 py-2 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                                     >
@@ -1171,7 +1286,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                       {/* CARD SECTION 1: Những người có cùng ý định với bạn */}
                       {!(
                         (!msg.matches || msg.matches.length === 0) &&
-                        msg.dify_sections?.some(
+                        msg.card_sections?.some(
                           (sec) => sec.section_type === 'matching_people' && sec.cards.length > 0
                         )
                       ) && (
@@ -1496,6 +1611,20 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                       <div className="py-6 text-center text-xs text-neutral-400 dark:text-neutral-500">
                         {t.assistant.loadingDrafts}
                       </div>
+                    ) : draftError ? (
+                      <div className="rounded-2xl bg-[#FEF9C3]/90 dark:bg-[#2A2410] border border-[#FACC15]/50 p-4 space-y-3 text-xs text-[#111111] dark:text-[#FDE68A]">
+                        <div className="flex items-start gap-2">
+                          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#CA8A04] dark:text-[#FACC15]" />
+                          <span>{draftError}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => proceedToStepB(false)}
+                          className="px-3.5 py-1.5 rounded-full bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-[11px] font-medium cursor-pointer"
+                        >
+                          Thử tạo lại lời chào
+                        </button>
+                      </div>
                     ) : (
                       <div className="space-y-3">
                         {greetingDrafts.map((draft) => (
@@ -1634,7 +1763,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                   <span>{t.assistant.deepReasoningBtn}</span>
                 </button>
                 <span className="hidden sm:inline text-xs text-neutral-400 dark:text-neutral-500 truncate">
-                  {localizedModeMeta.shortLabel}
+                  {localizedModeMeta.shortLabel} · {activeGroqModel.label}
                 </span>
               </div>
 

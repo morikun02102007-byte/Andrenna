@@ -109,7 +109,7 @@ export interface AppTranslations {
     matchScoreSuffix: string;
     lifeSuggestionsTitle: string;
     spaceSuggestionsTitle: string;
-    difySuggestionsSuffix: string;
+    cardSuggestionsSuffix: string;
     connectBtn: string;
     listeningStatus: string;
     noMatchesMsg: string;
@@ -277,7 +277,7 @@ const VI_TRANSLATIONS: AppTranslations = {
     matchScoreSuffix: '% đồng điệu',
     lifeSuggestionsTitle: 'Gợi ý kết nối theo nhu cầu cuộc sống cá nhân',
     spaceSuggestionsTitle: 'Các nhóm ý định / không gian đồng điệu khác',
-    difySuggestionsSuffix: 'gợi ý',
+    cardSuggestionsSuffix: 'gợi ý',
     connectBtn: 'Kết nối',
     listeningStatus: 'Đang lắng nghe và tìm kết nối phù hợp...',
     noMatchesMsg:
@@ -455,7 +455,7 @@ const EN_TRANSLATIONS: AppTranslations = {
     matchScoreSuffix: '% match',
     lifeSuggestionsTitle: 'Personal life connection suggestions',
     spaceSuggestionsTitle: 'Other aligned intent groups & spaces',
-    difySuggestionsSuffix: 'suggestions',
+    cardSuggestionsSuffix: 'suggestions',
     connectBtn: 'Connect',
     listeningStatus: 'Listening and finding aligned connections...',
     noMatchesMsg:

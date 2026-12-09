@@ -13,15 +13,13 @@ import {
 } from './lib/assistantServer.ts';
 import {
   generateCommunityBuilderResponse,
-  listGroqSupportedModels,
   type CommunityAiCreateRequest,
 } from './lib/communityAiServer.ts';
 import {
-  buildFallbackGreetings,
-  buildFallbackHomeTitle,
-  buildSmartFallback,
-  type GreetingRequestBody,
-} from './src/lib/assistantFallback.ts';
+  getGroqConnectionStatus,
+  listGroqSupportedModels,
+} from './lib/groqClient.ts';
+import type { GreetingRequestBody } from './src/types/andrenna.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -36,6 +34,27 @@ async function startServer() {
 
   app.get('/api/public-config', (_req, res) => {
     res.json(readPublicAppConfig());
+  });
+
+  app.get('/api/groq/models', async (_req, res) => {
+    try {
+      const [groqModels, status] = await Promise.all([
+        listGroqSupportedModels(),
+        getGroqConnectionStatus(),
+      ]);
+      res.json({ groqModels, status });
+    } catch {
+      res.json({
+        groqModels: [],
+        status: {
+          configured: false,
+          connected: false,
+          defaultModel: 'llama-3.3-70b-versatile',
+          modelCount: 0,
+          message: 'Không thể kiểm tra kết nối tới Groq.com lúc này.',
+        },
+      });
+    }
   });
 
   app.post('/api/assistant', async (req, res) => {
@@ -55,16 +74,11 @@ async function startServer() {
         }
       } catch (error) {
         console.error('Assistant stream error:', error);
-        const fallback = buildSmartFallback(
-          body.message || '',
-          body.profile?.comfort_tags || [],
-          Boolean(body.forceMatch),
-          {
-            reasoningEnabled: Boolean(body.reasoningEnabled),
-            modelId: body.model,
-          }
-        );
-        res.write(`${JSON.stringify({ type: 'done', payload: fallback })}\n`);
+        const message =
+          error instanceof Error
+            ? error.message
+            : 'Không thể kết nối tới Groq.com lúc này. Vui lòng kiểm tra GROQ_API_KEY.';
+        res.write(`${JSON.stringify({ type: 'error', error: message })}\n`);
       }
       res.end();
       return;
@@ -75,17 +89,11 @@ async function startServer() {
       res.json(result);
     } catch (error) {
       console.error('Assistant endpoint error:', error);
-      res.json(
-        buildSmartFallback(
-          body.message || '',
-          body.profile?.comfort_tags || [],
-          Boolean(body.forceMatch),
-          {
-            reasoningEnabled: Boolean(body.reasoningEnabled),
-            modelId: body.model,
-          }
-        )
-      );
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'Không thể kết nối tới Groq.com lúc này. Vui lòng kiểm tra GROQ_API_KEY.';
+      res.status(503).json({ error: message });
     }
   });
 
@@ -95,13 +103,16 @@ async function startServer() {
         displayName?: string;
         comfortTags?: string[];
         hour?: number;
-        language?: string;
+        groqModel?: string;
       };
       const title = await generateHomeTitle(body);
       res.json({ title });
-    } catch {
-      const body = (req.body || {}) as { displayName?: string; hour?: number; language?: string };
-      res.json({ title: buildFallbackHomeTitle(body.displayName, body.hour, body.language) });
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'Không thể kết nối tới Groq.com lúc này.';
+      res.status(503).json({ error: message });
     }
   });
 
@@ -112,15 +123,21 @@ async function startServer() {
       res.json({ drafts });
     } catch (error) {
       console.error('Greeting drafts endpoint error:', error);
-      const body = (req.body || {}) as GreetingRequestBody;
-      res.json({ drafts: buildFallbackGreetings(body) });
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'Không thể kết nối tới Groq.com để tạo lời chào gợi ý. Vui lòng kiểm tra GROQ_API_KEY.';
+      res.status(503).json({ error: message });
     }
   });
 
   app.get('/api/community/models', async (_req, res) => {
     try {
-      const groqModels = await listGroqSupportedModels();
-      res.json({ groqModels });
+      const [groqModels, status] = await Promise.all([
+        listGroqSupportedModels(),
+        getGroqConnectionStatus(),
+      ]);
+      res.json({ groqModels, status });
     } catch {
       res.json({ groqModels: [] });
     }
@@ -136,7 +153,7 @@ async function startServer() {
       const message =
         error instanceof Error
           ? error.message
-          : 'Không thể kết nối tới model AI để tạo cộng đồng.';
+          : 'Không thể kết nối tới Groq.com để tạo cộng đồng.';
       res.status(503).json({ error: message });
     }
   });

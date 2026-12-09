@@ -1,4 +1,3 @@
-import { buildFallbackHomeTitle } from '../../src/lib/assistantFallback.ts';
 import { generateHomeTitle } from '../../lib/assistantServer.ts';
 
 interface ApiRequest {
@@ -23,15 +22,17 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     displayName?: string;
     comfortTags?: string[];
     hour?: number;
-    language?: string;
+    groqModel?: string;
   };
 
   try {
     const title = await generateHomeTitle(body);
     res.status(200).json({ title });
-  } catch {
-    res
-      .status(200)
-      .json({ title: buildFallbackHomeTitle(body.displayName, body.hour, body.language) });
+  } catch (error) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : 'Không thể kết nối tới Groq.com lúc này.';
+    res.status(503).json({ error: message });
   }
 }

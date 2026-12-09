@@ -3,7 +3,7 @@ import type { LanguageCode } from './i18n';
 export interface PageTranslations {
   app: {
     loadingSpace: string;
-    difyFallbackNotice: string;
+    groqErrorNotice: string;
     savedIntentReplyPrefix: string;
     savedIntentNotesLabel: string;
     savedIntentGreetingSuffix: string;
@@ -81,8 +81,7 @@ export interface PageTranslations {
     startPracticeBtn: string;
     scenarios: Array<{ id: string; title: string; subtitle: string; starter: string }>;
     roleplayPromptLang: string;
-    roleplayFallback1: string;
-    roleplayFallback2: string;
+    roleplayErrorMsg: string;
   };
   messages: {
     emptyTitle: string;
@@ -428,8 +427,8 @@ export interface PageTranslations {
 const VI_PAGES: PageTranslations = {
   app: {
     loadingSpace: 'Đang mở không gian của bạn...',
-    difyFallbackNotice:
-      'Kết nối tới Dify.ai đang tạm gián đoạn, hệ thống tạm dùng chế độ phản hồi dự phòng để giữ mạch trò chuyện.',
+    groqErrorNotice:
+      'Chưa thể kết nối tới Groq.com lúc này. Vui lòng kiểm tra cấu hình GROQ_API_KEY trong Settings > Secrets rồi thử lại.',
     savedIntentReplyPrefix: 'Mình đã lưu ý định',
     savedIntentNotesLabel: 'cùng lưu ý',
     savedIntentGreetingSuffix:
@@ -571,10 +570,8 @@ const VI_PAGES: PageTranslations = {
       },
     ],
     roleplayPromptLang: 'tiếng Việt',
-    roleplayFallback1:
-      'Câu trả lời đó vừa rõ ràng lại vừa tinh tế. Bạn thấy cảm giác khi viết ra dòng vừa rồi thế nào?',
-    roleplayFallback2:
-      'Cảm ơn bạn đã thử tập tình huống này—cách bạn diễn đạt rất nhẹ nhàng và chân thành.',
+    roleplayErrorMsg:
+      'Không thể kết nối tới Groq.com để tạo phản hồi Role-play. Vui lòng kiểm tra GROQ_API_KEY và thử lại.',
   },
   messages: {
     emptyTitle: 'Chưa có cuộc trò chuyện 1-1 nào',
@@ -983,8 +980,8 @@ const VI_PAGES: PageTranslations = {
 const EN_PAGES: PageTranslations = {
   app: {
     loadingSpace: 'Opening your space...',
-    difyFallbackNotice:
-      'Connection to Dify.ai is temporarily interrupted; using safe fallback mode to keep your conversation flowing.',
+    groqErrorNotice:
+      'Unable to connect to Groq.com right now. Please check GROQ_API_KEY in Settings > Secrets and try again.',
     savedIntentReplyPrefix: 'I have saved your intent',
     savedIntentNotesLabel: 'with notes',
     savedIntentGreetingSuffix:
@@ -1126,8 +1123,7 @@ const EN_PAGES: PageTranslations = {
       },
     ],
     roleplayPromptLang: 'English',
-    roleplayFallback1: 'That felt both clear and thoughtful. How did writing that line feel for you?',
-    roleplayFallback2: 'Thank you for practicing this scenario—your tone is warm and sincere.',
+    roleplayErrorMsg: 'Unable to reach Groq.com right now. Please check GROQ_API_KEY and try again.',
   },
   messages: {
     emptyTitle: 'No 1-1 conversations yet',
@@ -1535,8 +1531,8 @@ const ES_PAGES: PageTranslations = {
   ...EN_PAGES,
   app: {
     loadingSpace: 'Abriendo tu espacio...',
-    difyFallbackNotice:
-      'La conexión con Dify.ai está temporalmente interrumpida; usando respuesta segura de respaldo.',
+    groqErrorNotice:
+      'No se pudo conectar con Groq.com en este momento. Verifica GROQ_API_KEY e inténtalo de nuevo.',
     savedIntentReplyPrefix: 'He guardado tu intención',
     savedIntentNotesLabel: 'con notas',
     savedIntentGreetingSuffix:
@@ -1768,7 +1764,7 @@ const CN_PAGES: PageTranslations = {
   ...EN_PAGES,
   app: {
     loadingSpace: '正在打开你的专属空间...',
-    difyFallbackNotice: '与 Dify.ai 的连接暂时中断，系统已切换至本地安全模式以保持对话连续。',
+    groqErrorNotice: '暂时无法连接到 Groq.com，请检查 GROQ_API_KEY 配置后重试。',
     savedIntentReplyPrefix: '我已记录你的意图',
     savedIntentNotesLabel: '及偏好说明',
     savedIntentGreetingSuffix:
@@ -2025,8 +2021,8 @@ const JP_PAGES: PageTranslations = {
   ...EN_PAGES,
   app: {
     loadingSpace: 'あなたの空間を開いています...',
-    difyFallbackNotice:
-      'Dify.ai への接続が一時中断されたため、会話維持のためローカルセーフモードを使用しています。',
+    groqErrorNotice:
+      'Groq.com に接続できませんでした。GROQ_API_KEY の設定をご確認のうえ再試行してください。',
     savedIntentReplyPrefix: '意図を保存しました',
     savedIntentNotesLabel: '（メモ付き）',
     savedIntentGreetingSuffix:
@@ -2251,8 +2247,8 @@ const KR_PAGES: PageTranslations = {
   ...EN_PAGES,
   app: {
     loadingSpace: '나만의 공간을 여는 중...',
-    difyFallbackNotice:
-      'Dify.ai 연결이 일시적으로 중단되어 대화 유지를 위해 로컬 안전 모드로 전환되었습니다.',
+    groqErrorNotice:
+      '지금 Groq.com에 연결할 수 없습니다. GROQ_API_KEY 설정을 확인하고 다시 시도해 주세요.',
     savedIntentReplyPrefix: '의도를 저장했습니다',
     savedIntentNotesLabel: '(메모 포함)',
     savedIntentGreetingSuffix:
