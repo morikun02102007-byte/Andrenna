@@ -5,6 +5,7 @@ import {
   CURRENT_TERMS_VERSION,
   type LegalDocId,
 } from '../data/legalDocuments';
+import { useLanguage } from '../lib/i18n';
 import type { Profile } from '../types/andrenna';
 import { LegalCenterView } from './LegalCenterView';
 import type { InfoRoute } from './MinimalFooter';
@@ -20,6 +21,10 @@ export const ReconsentModal: React.FC<ReconsentModalProps> = ({
   onAccept,
   onSignOut,
 }) => {
+  const { pages } = useLanguage();
+  const rc = pages.reconsent;
+  const a = pages.authFull;
+
   const [checked, setChecked] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -29,9 +34,7 @@ export const ReconsentModal: React.FC<ReconsentModalProps> = ({
     e.preventDefault();
     setError(null);
     if (!checked) {
-      setError(
-        'Vui lòng đánh dấu đồng ý với Điều khoản sử dụng và Chính sách quyền riêng tư để tiếp tục.'
-      );
+      setError(rc.errRequired);
       return;
     }
     setSubmitting(true);
@@ -48,21 +51,21 @@ export const ReconsentModal: React.FC<ReconsentModalProps> = ({
         className="fixed inset-0 z-50 bg-black/40 dark:bg-black/70 backdrop-blur-[2px] flex items-center justify-center p-4"
         role="dialog"
         aria-modal="true"
-        aria-label="Xác nhận lại điều khoản và quyền riêng tư"
+        aria-label={rc.title}
       >
         <div className="w-full max-w-lg rounded-3xl bg-white dark:bg-[#141414] p-6 sm:p-8 space-y-6">
           <div className="space-y-2">
             <div className="inline-flex items-center gap-2 text-xs text-neutral-400 dark:text-neutral-500">
               <ShieldCheck className="w-4 h-4 text-[#111111] dark:text-[#F5F5F5]" />
               <span>
-                Điều khoản v{CURRENT_TERMS_VERSION} · Quyền riêng tư v{CURRENT_PRIVACY_VERSION}
+                {a.termsLink} v{CURRENT_TERMS_VERSION} · {a.privacyLink} v{CURRENT_PRIVACY_VERSION}
               </span>
             </div>
             <h2 className="font-display text-2xl font-semibold text-[#111111] dark:text-[#F5F5F5]">
-              Xác nhận Điều khoản & Chính sách mới
+              {rc.title}
             </h2>
             <p className="text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
-              Chào {profile.display_name}, để tiếp tục sử dụng ANDRENNA với đầy đủ minh bạch dữ liệu, bạn vui lòng xem lại và xác nhận đồng ý với phiên bản hiện hành của chúng tôi.
+              {rc.introPrefix} {profile.display_name}, {rc.introSuffix}
             </p>
           </div>
 
@@ -88,7 +91,7 @@ export const ReconsentModal: React.FC<ReconsentModalProps> = ({
                 className="mt-1 h-4 w-4 rounded accent-[#111111] dark:accent-[#F5F5F5] shrink-0 cursor-pointer"
               />
               <span className="text-xs sm:text-sm text-neutral-700 dark:text-neutral-300 leading-relaxed">
-                Tôi đã đọc và đồng ý với{' '}
+                {a.consentPrefix}{' '}
                 <button
                   type="button"
                   onClick={(e) => {
@@ -97,9 +100,9 @@ export const ReconsentModal: React.FC<ReconsentModalProps> = ({
                   }}
                   className="font-medium text-[#111111] dark:text-[#F5F5F5] underline underline-offset-4 cursor-pointer"
                 >
-                  Điều khoản sử dụng
+                  {a.termsLink}
                 </button>{' '}
-                và{' '}
+                {a.andText}{' '}
                 <button
                   type="button"
                   onClick={(e) => {
@@ -108,9 +111,9 @@ export const ReconsentModal: React.FC<ReconsentModalProps> = ({
                   }}
                   className="font-medium text-[#111111] dark:text-[#F5F5F5] underline underline-offset-4 cursor-pointer"
                 >
-                  Chính sách quyền riêng tư
+                  {a.privacyLink}
                 </button>{' '}
-                của ANDRENNA.
+                {a.ofAndrenna}.
               </span>
             </label>
 
@@ -120,7 +123,7 @@ export const ReconsentModal: React.FC<ReconsentModalProps> = ({
                 disabled={submitting}
                 className="w-full sm:flex-1 min-h-[48px] px-6 py-3 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
               >
-                <span>{submitting ? 'Đang lưu xác nhận...' : 'Đồng ý và tiếp tục'}</span>
+                <span>{submitting ? rc.saving : rc.acceptBtn}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
 
@@ -130,7 +133,7 @@ export const ReconsentModal: React.FC<ReconsentModalProps> = ({
                 className="w-full sm:w-auto min-h-[48px] px-5 py-3 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-xs sm:text-sm font-medium text-neutral-700 dark:text-neutral-300 inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <LogOut className="w-4 h-4" />
-                <span>Đăng xuất</span>
+                <span>{rc.logoutBtn}</span>
               </button>
             </div>
           </form>

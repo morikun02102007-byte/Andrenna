@@ -6,6 +6,8 @@ import {
   sendSessionMessage,
   subscribeToSessionMessages,
 } from '../lib/andrennaService';
+import { useLanguage } from '../lib/i18n';
+import { translateComfortTag } from '../lib/i18nPages';
 
 interface ChatRoomPanelProps {
   currentUser: Profile;
@@ -15,9 +17,9 @@ interface ChatRoomPanelProps {
   onCloseSession: (matchId: string) => Promise<void>;
 }
 
-function formatTime(iso: string): string {
+function formatTime(iso: string, htmlLang: string): string {
   try {
-    return new Date(iso).toLocaleTimeString('vi-VN', {
+    return new Date(iso).toLocaleTimeString(htmlLang || 'vi', {
       hour: '2-digit',
       minute: '2-digit',
     });
@@ -33,6 +35,10 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
   onSelectSession,
   onCloseSession,
 }) => {
+  const { language, languageMeta, pages } = useLanguage();
+  const msgT = pages.messages;
+  const labels = pages.labels;
+
   const [messages, setMessages] = useState<SessionMessage[]>([]);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [draft, setDraft] = useState('');
@@ -117,10 +123,10 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
           <MessageCircle className="w-5 h-5 text-neutral-500 dark:text-neutral-400" />
         </div>
         <h2 className="font-display text-2xl font-semibold text-[#111111] dark:text-[#F5F5F5]">
-          Chưa có cuộc trò chuyện 1-1 nào
+          {msgT.emptyTitle}
         </h2>
         <p className="text-sm text-neutral-500 dark:text-neutral-400 leading-relaxed">
-          Chạm vào một Signal hoặc thẻ Intent, hoặc hỏi AI Assistant để kết nối cùng người hợp tần số.
+          {msgT.emptyDesc}
         </p>
       </div>
     );
@@ -128,8 +134,7 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
 
   const resolvedActive = activeSession || sessions[0];
   const icebreakerText =
-    resolvedActive?.partner_intent?.icebreaker ||
-    'Không cần vội—hôm nay có điều gì nhỏ khiến bạn thấy dễ chịu không?';
+    resolvedActive?.partner_intent?.icebreaker || msgT.defaultIcebreaker;
 
   return (
     <div className="w-full max-w-6xl mx-auto flex-1 flex flex-col md:flex-row gap-6 min-h-0">
@@ -140,7 +145,7 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
         } md:w-72 shrink-0 flex-col gap-2 overflow-y-auto calm-scroll`}
       >
         <div className="text-xs text-neutral-400 dark:text-neutral-500 px-2 pb-1 tabular-nums">
-          Phiên trò chuyện 1-1 ({sessions.length})
+          {msgT.listHeader} ({sessions.length})
         </div>
         {sessions.map((session) => {
           const isSelected = resolvedActive?.id === session.id;
@@ -157,7 +162,7 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
             >
               <div className="flex items-baseline justify-between gap-2">
                 <span className="font-display font-semibold text-base truncate">
-                  {session.partner?.display_name || 'Thành viên'}
+                  {session.partner?.display_name || labels.memberFallback}
                 </span>
                 <span
                   className={`text-xs tabular-nums shrink-0 ${
@@ -176,7 +181,7 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
                     : 'text-neutral-500 dark:text-neutral-400'
                 }`}
               >
-                @{session.partner?.handle || 'thanhvien'}
+                @{session.partner?.handle || 'member'}
               </div>
             </button>
           );
@@ -196,19 +201,22 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
               <button
                 type="button"
                 onClick={() => onSelectSession(null)}
-                aria-label="Quay lại danh sách chat"
+                aria-label={msgT.backToListAria}
                 className="md:hidden w-10 h-10 rounded-full bg-white dark:bg-[#222222] flex items-center justify-center text-[#111111] dark:text-[#F5F5F5] shrink-0 cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
               <div className="min-w-0">
                 <div className="font-display font-semibold text-lg text-[#111111] dark:text-[#F5F5F5] truncate">
-                  {resolvedActive.partner?.display_name || 'Thành viên'}
+                  {resolvedActive.partner?.display_name || labels.memberFallback}
                 </div>
                 <div className="text-xs text-neutral-400 dark:text-neutral-500 truncate">
-                  @{resolvedActive.partner?.handle || 'thanhvien'}
+                  @{resolvedActive.partner?.handle || 'member'}
                   {resolvedActive.partner?.comfort_tags?.length
-                    ? ` · ${resolvedActive.partner.comfort_tags.slice(0, 2).join(' · ')}`
+                    ? ` · ${resolvedActive.partner.comfort_tags
+                        .slice(0, 2)
+                        .map((tg) => translateComfortTag(tg, language))
+                        .join(' · ')}`
                     : ''}
                 </div>
               </div>
@@ -221,7 +229,7 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
               className="min-h-[40px] px-4 py-2 rounded-full bg-white hover:bg-neutral-100 dark:bg-[#222222] dark:hover:bg-[#2A2A2A] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer disabled:opacity-50"
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>{closing ? 'Đang đóng...' : 'Đóng phiên'}</span>
+              <span>{closing ? msgT.closing : msgT.closeSession}</span>
             </button>
           </div>
 
@@ -231,7 +239,7 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
               {resolvedActive.match_reason && (
                 <div className="space-y-1 pb-2 border-b border-black/[0.06] dark:border-white/[0.08]">
                   <div className="text-[11px] text-neutral-400 dark:text-neutral-500">
-                    Bối cảnh & lưu ý kết nối
+                    {msgT.connectionContextLabel}
                   </div>
                   <p className="text-xs text-[#111111] dark:text-[#F5F5F5] leading-relaxed">
                     {resolvedActive.match_reason}
@@ -239,7 +247,7 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
                 </div>
               )}
               <div className="text-[11px] text-neutral-400 dark:text-neutral-500">
-                Gợi ý mở lời · Nhịp độ nhẹ nhàng
+                {msgT.icebreakerLabel}
               </div>
               <p className="text-xs text-neutral-600 dark:text-neutral-300 leading-relaxed">
                 “{icebreakerText}”
@@ -250,18 +258,18 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
                   onClick={() => setDraft(icebreakerText)}
                   className="text-xs font-medium text-[#111111] dark:text-[#F5F5F5] underline underline-offset-4 cursor-pointer"
                 >
-                  Dùng câu mở lời này
+                  {msgT.useIcebreakerBtn}
                 </button>
               )}
             </div>
 
             {loadingMessages ? (
               <div className="py-10 text-center text-xs text-neutral-400 dark:text-neutral-500">
-                Đang tải tin nhắn...
+                {msgT.loadingMessages}
               </div>
             ) : messages.length === 0 ? (
               <div className="py-10 text-center text-xs text-neutral-400 dark:text-neutral-500">
-                Hãy gửi lời chào khi bạn thấy sẵn sàng. Ở đây không ai giục bạn trả lời đâu.
+                {msgT.emptyMessages}
               </div>
             ) : (
               messages.map((msg) => {
@@ -283,7 +291,7 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
                       </p>
                     </div>
                     <span className="mt-1 px-2 text-[11px] text-neutral-400 dark:text-neutral-500 tabular-nums">
-                      {formatTime(msg.created_at)}
+                      {formatTime(msg.created_at, languageMeta.htmlLang)}
                     </span>
                   </div>
                 );
@@ -301,13 +309,13 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
               type="text"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              placeholder="Viết tin nhắn nhẹ nhàng..."
+              placeholder={msgT.composerPlaceholder}
               className="flex-1 min-h-[48px] rounded-full bg-white dark:bg-[#222222] px-5 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-[#111111]/20 dark:focus:ring-white/20"
             />
             <button
               type="submit"
               disabled={sending || !draft.trim()}
-              aria-label="Gửi tin nhắn"
+              aria-label={msgT.sendAria}
               className="w-12 h-12 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] flex items-center justify-center transition-colors disabled:opacity-30 shrink-0 cursor-pointer"
             >
               <Send className="w-4 h-4" />

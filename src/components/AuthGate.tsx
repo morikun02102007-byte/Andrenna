@@ -30,6 +30,8 @@ import {
   CURRENT_PRIVACY_VERSION,
   CURRENT_TERMS_VERSION,
 } from '../data/legalDocuments';
+import { useLanguage } from '../lib/i18n';
+import { translateGender, translatePresetCover } from '../lib/i18nPages';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { LegalCenterView } from './LegalCenterView';
 import { MinimalFooter, type InfoRoute } from './MinimalFooter';
@@ -94,6 +96,9 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
   clerkSignIn,
   clerkSignUp,
 }) => {
+  const { language, pages } = useLanguage();
+  const a = pages.authFull;
+
   const [view, setView] = useState<'signin' | 'signup' | 'forgot'>(initialView);
   const [signUpStep, setSignUpStep] = useState<1 | 2 | 3 | 4>(1);
 
@@ -191,7 +196,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
     setError(null);
     const cleanEmail = loginEmail.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      setError('Email chưa đúng định dạng.');
+      setError(a.errInvalidEmail);
       return;
     }
 
@@ -332,14 +337,12 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
     setForgotSuccess(null);
     const cleanEmail = forgotEmail.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      setError('Vui lòng nhập địa chỉ email hợp lệ.');
+      setError(a.errInvalidEmail);
       return;
     }
 
     if (mode === 'local') {
-      setForgotSuccess(
-        'Trong chế độ dùng thử cục bộ chưa kết nối Clerk, hãy tạo tài khoản mới hoặc đăng nhập bằng mật khẩu đã lưu.'
-      );
+      setForgotSuccess(a.localForgotNote);
       return;
     }
 
@@ -376,11 +379,11 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
     setError(null);
 
     if (forgotNewPassword.length < 8) {
-      setError('Mật khẩu mới cần có ít nhất 8 ký tự.');
+      setError(`${a.errPassMinPrefix} 8.`);
       return;
     }
     if (forgotNewPassword !== forgotConfirmPassword) {
-      setError('Mật khẩu xác nhận chưa khớp.');
+      setError(a.errPassMismatch);
       return;
     }
 
@@ -432,26 +435,24 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
     setError(null);
 
     if (!lastName.trim() || !firstName.trim()) {
-      setError('Vui lòng nhập đầy đủ Họ và Tên.');
+      setError(a.errFullName);
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(signUpEmail.trim())) {
-      setError('Vui lòng nhập địa chỉ email hợp lệ.');
+      setError(a.errInvalidEmail);
       return;
     }
     const minPassLen = mode === 'clerk' ? 8 : 6;
     if (signUpPassword.length < minPassLen) {
-      setError(`Mật khẩu cần có ít nhất ${minPassLen} ký tự.`);
+      setError(`${a.errPassMinPrefix} ${minPassLen}.`);
       return;
     }
     if (signUpPassword !== confirmPassword) {
-      setError('Mật khẩu xác nhận chưa khớp.');
+      setError(a.errPassMismatch);
       return;
     }
     if (!legalConsentAccepted) {
-      setError(
-        'Vui lòng đọc và đánh dấu đồng ý với Điều khoản sử dụng và Chính sách quyền riêng tư trước khi tiếp tục.'
-      );
+      setError(a.errConsentRequired);
       return;
     }
 
@@ -460,7 +461,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
       try {
         const isDuplicate = await checkLocalEmailDuplicate(signUpEmail);
         if (isDuplicate) {
-          setError('Email này đã được sử dụng. Bạn thử đăng nhập hoặc dùng email khác nhé.');
+          setError(a.errDuplicateEmail);
           return;
         }
       } finally {
@@ -491,9 +492,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
       year < 1920 ||
       year > currentYear - 13
     ) {
-      setError(
-        `Vui lòng nhập ngày sinh hợp lệ (bạn cần đủ 13 tuổi trở lên, năm từ 1920 đến ${currentYear - 13}).`
-      );
+      setError(a.errBirthInvalid);
       return;
     }
 
@@ -503,7 +502,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
       testDate.getMonth() !== month - 1 ||
       testDate.getDate() !== day
     ) {
-      setError('Ngày sinh không tồn tại trên lịch. Bạn kiểm tra lại nhé.');
+      setError(a.errBirthNotExist);
       return;
     }
 
@@ -539,9 +538,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
     setError(null);
 
     if (!legalConsentAccepted) {
-      setError(
-        'Bạn cần đồng ý với Điều khoản sử dụng và Chính sách quyền riêng tư trước khi hoàn tất đăng ký.'
-      );
+      setError(a.errConsentRequired);
       return;
     }
 
@@ -658,7 +655,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
 
     const cleanCode = otpCode.trim();
     if (cleanCode.length < 6) {
-      setError('Vui lòng nhập đầy đủ mã xác nhận 6 chữ số.');
+      setError(a.errOtp6Digits);
       return;
     }
 
@@ -713,14 +710,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
   const activePresetCover =
     PRESET_COVERS.find((c) => c.id === selectedPresetCover) || PRESET_COVERS[0];
 
-  const stepLabel =
-    signUpStep === 1
-      ? 'Tạo tài khoản'
-      : signUpStep === 2
-        ? 'Thông tin cá nhân'
-        : signUpStep === 3
-          ? 'Thiết lập hồ sơ'
-          : 'Xác nhận Email';
+  const stepLabel = a.stepLabels[signUpStep - 1] || a.stepLabels[0];
 
   return (
     <div className="min-h-screen w-full bg-white dark:bg-[#0B0B0B] text-[#111111] dark:text-[#F5F5F5] flex flex-col justify-between px-5 py-8 sm:px-10">
@@ -732,7 +722,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
           className="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-neutral-500 dark:text-neutral-400 hover:text-[#111111] dark:hover:text-[#F5F5F5] transition-colors cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>{backButtonLabel || 'Trang chủ'}</span>
+          <span>{backButtonLabel || pages.legal.backBtn}</span>
         </button>
 
         <div className="flex items-center gap-2.5">
@@ -748,7 +738,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
       <div className="w-full max-w-md mx-auto my-auto py-10 space-y-6">
         {mode === 'local' && (
           <div className="rounded-2xl bg-[#F5F5F5] dark:bg-[#161616] px-4 py-3 text-xs text-neutral-600 dark:text-neutral-300 leading-relaxed">
-            Chưa cấu hình khóa <span className="font-medium text-[#111111] dark:text-[#F5F5F5]">NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY</span> — đang chạy ở chế độ dùng thử cục bộ trên trình duyệt.
+            {a.localModeBanner}
           </div>
         )}
 
@@ -757,12 +747,12 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
           <div className="space-y-6">
             <div className="space-y-2">
               <h1 className="font-display text-3xl font-semibold tracking-tight text-[#111111] dark:text-[#F5F5F5]">
-                {signInFactorMode ? 'Xác minh đăng nhập' : 'Chào mừng bạn quay lại'}
+                {signInFactorMode ? a.verifyLoginTitle : a.welcomeBackTitle}
               </h1>
               <p className="text-sm text-neutral-500 dark:text-neutral-400">
                 {signInFactorMode
-                  ? `Nhập mã xác nhận đã gửi tới ${loginEmail} để tiếp tục.`
-                  : 'Đăng nhập để vào không gian riêng tư của bạn trên ANDRENNA.'}
+                  ? `${a.verifyLoginSubtitlePrefix} ${loginEmail}`
+                  : a.loginSubtitle}
               </p>
             </div>
 
@@ -783,7 +773,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                     htmlFor="signin-otp"
                     className="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1.5"
                   >
-                    Mã xác minh (6 chữ số)
+                    {a.otpCodeLabel}
                   </label>
                   <input
                     id="signin-otp"
@@ -803,7 +793,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                   disabled={submitting}
                   className="w-full min-h-[50px] rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
                 >
-                  <span>{submitting ? 'Đang xác minh...' : 'Xác minh & Đăng nhập'}</span>
+                  <span>{submitting ? a.verifying : a.verifyAndSignIn}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
                 <button
@@ -814,7 +804,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                   }}
                   className="w-full text-xs text-neutral-500 dark:text-neutral-400 hover:text-[#111111] dark:hover:text-[#F5F5F5] underline underline-offset-4 cursor-pointer"
                 >
-                  Quay lại nhập mật khẩu
+                  {a.backToPassword}
                 </button>
               </form>
             ) : (
@@ -824,7 +814,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                     htmlFor="login-email"
                     className="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1.5"
                   >
-                    Email
+                    {a.emailLabel}
                   </label>
                   <input
                     id="login-email"
@@ -832,7 +822,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                     required
                     value={loginEmail}
                     onChange={(e) => setLoginEmail(e.target.value)}
-                    placeholder="ban@example.com"
+                    placeholder="you@example.com"
                     className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] dark:bg-[#1C1C1C] px-4 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:bg-[#EFEFEF] dark:focus:bg-[#242424]"
                   />
                 </div>
@@ -843,7 +833,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                       htmlFor="login-password"
                       className="block text-xs font-medium text-neutral-500 dark:text-neutral-400"
                     >
-                      Mật khẩu
+                      {a.passwordLabel}
                     </label>
                     <button
                       type="button"
@@ -859,7 +849,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                       }}
                       className="text-xs text-neutral-500 dark:text-neutral-400 hover:text-[#111111] dark:hover:text-[#F5F5F5] underline underline-offset-4 cursor-pointer"
                     >
-                      Quên mật khẩu?
+                      {a.forgotPasswordLink}
                     </button>
                   </div>
                   <div className="relative flex items-center">
@@ -869,14 +859,14 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                       required
                       value={loginPassword}
                       onChange={(e) => setLoginPassword(e.target.value)}
-                      placeholder="Nhập mật khẩu"
+                      placeholder={a.passwordPlaceholder}
                       className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] dark:bg-[#1C1C1C] pl-4 pr-12 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:bg-[#EFEFEF] dark:focus:bg-[#242424]"
                     />
                     <button
                       type="button"
                       onClick={() => setShowLoginPassword((v) => !v)}
                       aria-label={
-                        showLoginPassword ? 'Ẩn mật khẩu' : 'Hiển thị mật khẩu'
+                        showLoginPassword ? a.hidePasswordAria : a.showPasswordAria
                       }
                       className="absolute right-2 w-10 h-10 rounded-full flex items-center justify-center text-neutral-500 dark:text-neutral-400 hover:text-[#111111] dark:hover:text-[#F5F5F5] cursor-pointer"
                     >
@@ -894,14 +884,14 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                   disabled={submitting}
                   className="w-full min-h-[50px] mt-2 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
                 >
-                  <span>{submitting ? 'Đang đăng nhập...' : 'Đăng nhập'}</span>
+                  <span>{submitting ? a.signingIn : a.signInBtn}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </form>
             )}
 
             <div className="text-center text-sm text-neutral-500 dark:text-neutral-400 pt-2">
-              Chưa có tài khoản?{' '}
+              {a.noAccountYet}{' '}
               <button
                 type="button"
                 onClick={() => {
@@ -912,7 +902,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                 }}
                 className="font-medium text-[#111111] dark:text-[#F5F5F5] underline underline-offset-4 cursor-pointer"
               >
-                Tạo tài khoản mới
+                {a.createNewAccountLink}
               </button>
             </div>
           </div>
@@ -923,12 +913,12 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
           <div className="space-y-6">
             <div className="space-y-2">
               <h1 className="font-display text-3xl font-semibold tracking-tight text-[#111111] dark:text-[#F5F5F5]">
-                Khôi phục mật khẩu
+                {a.forgotTitle}
               </h1>
               <p className="text-sm text-neutral-500 dark:text-neutral-400">
                 {forgotStep === 'email'
-                  ? 'Nhập email đã đăng ký để nhận mã xác nhận đặt lại mật khẩu.'
-                  : `Nhập mã 6 chữ số vừa gửi tới ${forgotEmail} và mật khẩu mới của bạn.`}
+                  ? a.forgotEmailDesc
+                  : `${a.forgotCodeDescPrefix} ${forgotEmail}.`}
               </p>
             </div>
 
@@ -956,7 +946,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                     htmlFor="forgot-email"
                     className="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1.5"
                   >
-                    Email của bạn
+                    {a.yourEmailLabel}
                   </label>
                   <input
                     id="forgot-email"
@@ -964,7 +954,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                     required
                     value={forgotEmail}
                     onChange={(e) => setForgotEmail(e.target.value)}
-                    placeholder="ban@example.com"
+                    placeholder="you@example.com"
                     className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] dark:bg-[#1C1C1C] px-4 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:bg-[#EFEFEF] dark:focus:bg-[#242424]"
                   />
                 </div>
@@ -974,7 +964,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                   disabled={submitting}
                   className="w-full min-h-[50px] rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-sm font-medium transition-colors disabled:opacity-50 cursor-pointer"
                 >
-                  {submitting ? 'Đang gửi mã...' : 'Gửi mã đặt lại mật khẩu'}
+                  {submitting ? a.sendingCode : a.sendResetCodeBtn}
                 </button>
               </form>
             ) : (
@@ -984,7 +974,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                     htmlFor="forgot-code"
                     className="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1.5"
                   >
-                    Mã xác nhận (6 chữ số)
+                    {a.otpCodeLabel}
                   </label>
                   <input
                     id="forgot-code"
@@ -1004,7 +994,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                     htmlFor="forgot-new-pass"
                     className="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1.5"
                   >
-                    Mật khẩu mới
+                    {a.newPasswordLabel}
                   </label>
                   <div className="relative flex items-center">
                     <input
@@ -1014,13 +1004,13 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                       minLength={8}
                       value={forgotNewPassword}
                       onChange={(e) => setForgotNewPassword(e.target.value)}
-                      placeholder="Tối thiểu 8 ký tự"
+                      placeholder={a.min8Chars}
                       className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] dark:bg-[#1C1C1C] pl-4 pr-12 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] focus:outline-none"
                     />
                     <button
                       type="button"
                       onClick={() => setShowForgotPassword((v) => !v)}
-                      aria-label={showForgotPassword ? 'Ẩn mật khẩu' : 'Hiển thị mật khẩu'}
+                      aria-label={showForgotPassword ? a.hidePasswordAria : a.showPasswordAria}
                       className="absolute right-2 w-10 h-10 rounded-full flex items-center justify-center text-neutral-500 dark:text-neutral-400 cursor-pointer"
                     >
                       {showForgotPassword ? (
@@ -1037,7 +1027,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                     htmlFor="forgot-confirm-pass"
                     className="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1.5"
                   >
-                    Xác nhận mật khẩu mới
+                    {a.confirmNewPasswordLabel}
                   </label>
                   <input
                     id="forgot-confirm-pass"
@@ -1046,7 +1036,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                     minLength={8}
                     value={forgotConfirmPassword}
                     onChange={(e) => setForgotConfirmPassword(e.target.value)}
-                    placeholder="Nhập lại mật khẩu mới"
+                    placeholder={a.reenterNewPassword}
                     className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] dark:bg-[#1C1C1C] px-4 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] focus:outline-none"
                   />
                 </div>
@@ -1056,7 +1046,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                   disabled={submitting}
                   className="w-full min-h-[50px] rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-sm font-medium transition-colors disabled:opacity-50 cursor-pointer"
                 >
-                  {submitting ? 'Đang cập nhật...' : 'Đặt lại mật khẩu & Đăng nhập'}
+                  {submitting ? a.updating : a.resetAndSignInBtn}
                 </button>
               </form>
             )}
@@ -1070,7 +1060,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                 }}
                 className="text-sm text-neutral-500 dark:text-neutral-400 hover:text-[#111111] dark:hover:text-[#F5F5F5] underline underline-offset-4 cursor-pointer"
               >
-                Quay lại Đăng nhập
+                {a.backToSignIn}
               </button>
             </div>
           </div>
@@ -1083,7 +1073,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
             <div className="space-y-3">
               <div className="flex items-center justify-between text-xs text-neutral-400 dark:text-neutral-500 tabular-nums">
                 <span>
-                  Bước {signUpStep} / {totalSteps}
+                  {a.stepPrefix} {signUpStep} / {totalSteps}
                 </span>
                 <span>{stepLabel}</span>
               </div>
@@ -1120,10 +1110,10 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
               <form onSubmit={handleNextFromStep1} className="space-y-4">
                 <div className="space-y-1.5 pb-1">
                   <h1 className="font-display text-3xl font-semibold tracking-tight text-[#111111] dark:text-[#F5F5F5]">
-                    Tạo tài khoản
+                    {a.createAccountTitle}
                   </h1>
                   <p className="text-sm text-neutral-500 dark:text-neutral-400">
-                    Bắt đầu nhẹ nhàng với họ tên, email và mật khẩu của bạn.
+                    {a.step1Subtitle}
                   </p>
                 </div>
 
@@ -1133,7 +1123,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                       htmlFor="last-name"
                       className="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1.5"
                     >
-                      Họ
+                      {a.lastNameLabel}
                     </label>
                     <input
                       id="last-name"
@@ -1141,7 +1131,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                       required
                       value={lastName}
                       onChange={(e) => setLastName(e.target.value)}
-                      placeholder="Nguyễn"
+                      placeholder="Alex"
                       className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] dark:bg-[#1C1C1C] px-4 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:bg-[#EFEFEF] dark:focus:bg-[#242424]"
                     />
                   </div>
@@ -1150,7 +1140,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                       htmlFor="first-name"
                       className="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1.5"
                     >
-                      Tên
+                      {a.firstNameLabel}
                     </label>
                     <input
                       id="first-name"
@@ -1158,7 +1148,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                       required
                       value={firstName}
                       onChange={(e) => setFirstName(e.target.value)}
-                      placeholder="Minh Anh"
+                      placeholder="Minh"
                       className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] dark:bg-[#1C1C1C] px-4 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:bg-[#EFEFEF] dark:focus:bg-[#242424]"
                     />
                   </div>
@@ -1169,7 +1159,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                     htmlFor="signup-email"
                     className="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1.5"
                   >
-                    Email
+                    {a.emailLabel}
                   </label>
                   <input
                     id="signup-email"
@@ -1177,7 +1167,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                     required
                     value={signUpEmail}
                     onChange={(e) => setSignUpEmail(e.target.value)}
-                    placeholder="ban@example.com"
+                    placeholder="you@example.com"
                     className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] dark:bg-[#1C1C1C] px-4 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:bg-[#EFEFEF] dark:focus:bg-[#242424]"
                   />
                 </div>
@@ -1187,7 +1177,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                     htmlFor="signup-password"
                     className="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1.5"
                   >
-                    Mật khẩu
+                    {a.passwordLabel}
                   </label>
                   <div className="relative flex items-center">
                     <input
@@ -1197,16 +1187,14 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                       minLength={mode === 'clerk' ? 8 : 6}
                       value={signUpPassword}
                       onChange={(e) => setSignUpPassword(e.target.value)}
-                      placeholder={
-                        mode === 'clerk' ? 'Tối thiểu 8 ký tự' : 'Tối thiểu 6 ký tự'
-                      }
+                      placeholder={mode === 'clerk' ? a.min8Chars : a.min6Chars}
                       className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] dark:bg-[#1C1C1C] pl-4 pr-12 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:bg-[#EFEFEF] dark:focus:bg-[#242424]"
                     />
                     <button
                       type="button"
                       onClick={() => setShowSignUpPassword((v) => !v)}
                       aria-label={
-                        showSignUpPassword ? 'Ẩn mật khẩu' : 'Hiển thị mật khẩu'
+                        showSignUpPassword ? a.hidePasswordAria : a.showPasswordAria
                       }
                       className="absolute right-2 w-10 h-10 rounded-full flex items-center justify-center text-neutral-500 dark:text-neutral-400 hover:text-[#111111] dark:hover:text-[#F5F5F5] cursor-pointer"
                     >
@@ -1224,7 +1212,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                     htmlFor="confirm-password"
                     className="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1.5"
                   >
-                    Xác nhận mật khẩu
+                    {a.confirmPasswordLabel}
                   </label>
                   <div className="relative flex items-center">
                     <input
@@ -1234,14 +1222,14 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                       minLength={mode === 'clerk' ? 8 : 6}
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="Nhập lại mật khẩu"
+                      placeholder={a.reenterPassword}
                       className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] dark:bg-[#1C1C1C] pl-4 pr-12 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:bg-[#EFEFEF] dark:focus:bg-[#242424]"
                     />
                     <button
                       type="button"
                       onClick={() => setShowConfirmPassword((v) => !v)}
                       aria-label={
-                        showConfirmPassword ? 'Ẩn mật khẩu' : 'Hiển thị mật khẩu'
+                        showConfirmPassword ? a.hidePasswordAria : a.showPasswordAria
                       }
                       className="absolute right-2 w-10 h-10 rounded-full flex items-center justify-center text-neutral-500 dark:text-neutral-400 hover:text-[#111111] dark:hover:text-[#F5F5F5] cursor-pointer"
                     >
@@ -1267,7 +1255,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                       className="mt-1 h-4 w-4 rounded accent-[#111111] dark:accent-[#F5F5F5] shrink-0 cursor-pointer"
                     />
                     <span className="text-xs sm:text-sm text-neutral-700 dark:text-neutral-300 leading-relaxed">
-                      Tôi đã đọc và đồng ý với{' '}
+                      {a.consentPrefix}{' '}
                       <button
                         type="button"
                         onClick={(e) => {
@@ -1276,9 +1264,9 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                         }}
                         className="font-medium text-[#111111] dark:text-[#F5F5F5] underline underline-offset-4 cursor-pointer"
                       >
-                        Điều khoản sử dụng
+                        {a.termsLink}
                       </button>{' '}
-                      và{' '}
+                      {a.andText}{' '}
                       <button
                         type="button"
                         onClick={(e) => {
@@ -1287,9 +1275,9 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                         }}
                         className="font-medium text-[#111111] dark:text-[#F5F5F5] underline underline-offset-4 cursor-pointer"
                       >
-                        Chính sách quyền riêng tư
+                        {a.privacyLink}
                       </button>{' '}
-                      của ANDRENNA (v{CURRENT_TERMS_VERSION}).
+                      {a.ofAndrenna} (v{CURRENT_TERMS_VERSION}).
                     </span>
                   </label>
                 </div>
@@ -1299,12 +1287,12 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                   disabled={submitting}
                   className="w-full min-h-[50px] mt-2 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
                 >
-                  <span>{submitting ? 'Đang kiểm tra...' : 'Tiếp tục'}</span>
+                  <span>{submitting ? a.checking : a.continueBtn}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
 
                 <div className="text-center text-sm text-neutral-500 dark:text-neutral-400 pt-2">
-                  Đã có tài khoản?{' '}
+                  {a.alreadyHaveAccount}{' '}
                   <button
                     type="button"
                     onClick={() => {
@@ -1313,7 +1301,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                     }}
                     className="font-medium text-[#111111] dark:text-[#F5F5F5] underline underline-offset-4 cursor-pointer"
                   >
-                    Đăng nhập
+                    {a.signInLink}
                   </button>
                 </div>
               </form>
@@ -1324,16 +1312,16 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
               <form onSubmit={handleNextFromStep2} className="space-y-5">
                 <div className="space-y-1.5">
                   <h1 className="font-display text-3xl font-semibold tracking-tight text-[#111111] dark:text-[#F5F5F5]">
-                    Thông tin cá nhân
+                    {a.personalInfoTitle}
                   </h1>
                   <p className="text-sm text-neutral-500 dark:text-neutral-400">
-                    Chỉ hai thông tin cơ bản để đảm bảo cộng đồng phù hợp độ tuổi.
+                    {a.step2Subtitle}
                   </p>
                 </div>
 
                 <div>
                   <span className="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-2">
-                    Ngày sinh (ngày / tháng / năm)
+                    {a.birthDateLabel}
                   </span>
                   <div className="grid grid-cols-3 gap-2.5">
                     <input
@@ -1344,8 +1332,8 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                       required
                       value={birthDay}
                       onChange={(e) => setBirthDay(e.target.value)}
-                      placeholder="Ngày"
-                      aria-label="Ngày sinh"
+                      placeholder={a.dayPlaceholder}
+                      aria-label={a.dayPlaceholder}
                       className="min-h-[48px] rounded-2xl bg-[#F5F5F5] dark:bg-[#1C1C1C] px-4 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:bg-[#EFEFEF] dark:focus:bg-[#242424] tabular-nums"
                     />
                     <input
@@ -1356,8 +1344,8 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                       required
                       value={birthMonth}
                       onChange={(e) => setBirthMonth(e.target.value)}
-                      placeholder="Tháng"
-                      aria-label="Tháng sinh"
+                      placeholder={a.monthPlaceholder}
+                      aria-label={a.monthPlaceholder}
                       className="min-h-[48px] rounded-2xl bg-[#F5F5F5] dark:bg-[#1C1C1C] px-4 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:bg-[#EFEFEF] dark:focus:bg-[#242424] tabular-nums"
                     />
                     <input
@@ -1368,8 +1356,8 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                       required
                       value={birthYear}
                       onChange={(e) => setBirthYear(e.target.value)}
-                      placeholder="Năm"
-                      aria-label="Năm sinh"
+                      placeholder={a.yearPlaceholder}
+                      aria-label={a.yearPlaceholder}
                       className="min-h-[48px] rounded-2xl bg-[#F5F5F5] dark:bg-[#1C1C1C] px-4 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:bg-[#EFEFEF] dark:focus:bg-[#242424] tabular-nums"
                     />
                   </div>
@@ -1377,7 +1365,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
 
                 <div>
                   <span className="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-2">
-                    Giới tính
+                    {a.genderLabel}
                   </span>
                   <div className="grid grid-cols-2 gap-2.5">
                     {GENDER_OPTIONS.map((opt) => {
@@ -1393,7 +1381,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                               : 'bg-[#F5F5F5] text-neutral-700 hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:text-neutral-300 dark:hover:bg-[#262626]'
                           }`}
                         >
-                          <span>{opt.label}</span>
+                          <span>{translateGender(opt.value, language)}</span>
                           {active && <Check className="w-3.5 h-3.5 shrink-0" />}
                         </button>
                       );
@@ -1411,14 +1399,14 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                     className="min-h-[48px] px-5 py-3 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-sm font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <ArrowLeft className="w-4 h-4" />
-                    <span>Quay lại</span>
+                    <span>{a.backBtn}</span>
                   </button>
 
                   <button
                     type="submit"
                     className="flex-1 min-h-[48px] px-6 py-3 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-sm font-medium inline-flex items-center justify-center gap-2 cursor-pointer"
                   >
-                    <span>Tiếp tục</span>
+                    <span>{a.continueBtn}</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
                 </div>
@@ -1430,10 +1418,10 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
               <form onSubmit={handleCompleteStep3} className="space-y-5">
                 <div className="space-y-1.5">
                   <h1 className="font-display text-3xl font-semibold tracking-tight text-[#111111] dark:text-[#F5F5F5]">
-                    Thiết lập hồ sơ
+                    {a.profileSetupTitle}
                   </h1>
                   <p className="text-sm text-neutral-500 dark:text-neutral-400">
-                    Chọn hoặc tải ảnh đại diện và ảnh bìa, xem trước trước khi xác nhận email.
+                    {a.step3Subtitle}
                   </p>
                 </div>
 
@@ -1443,7 +1431,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                     {uploadedCover ? (
                       <img
                         src={uploadedCover}
-                        alt="Xem trước ảnh bìa"
+                        alt={a.coverPhotoLabel}
                         className="w-full h-full object-cover"
                         style={{ objectPosition: `center ${coverPosition}` }}
                       />
@@ -1460,7 +1448,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                       {uploadedAvatar ? (
                         <img
                           src={uploadedAvatar}
-                          alt="Xem trước ảnh đại diện"
+                          alt={a.avatarLabel}
                           className="w-full h-full rounded-full object-cover transition-transform"
                           style={{ transform: `scale(${avatarScale})` }}
                         />
@@ -1482,7 +1470,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                         {firstName} {lastName}
                       </div>
                       <div className="text-xs text-neutral-400 dark:text-neutral-500">
-                        Xem trước hồ sơ
+                        {a.profilePreviewSub}
                       </div>
                     </div>
                   </div>
@@ -1492,11 +1480,11 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
-                      Ảnh đại diện (Avatar)
+                      {a.avatarLabel}
                     </span>
                     <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[#111111] dark:text-[#F5F5F5] underline underline-offset-4 cursor-pointer">
                       <Upload className="w-3.5 h-3.5" />
-                      <span>Tải ảnh lên</span>
+                      <span>{a.uploadPhoto}</span>
                       <input
                         type="file"
                         accept="image/*"
@@ -1523,7 +1511,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                               : ''
                           }`}
                           style={{ backgroundColor: av.bg, color: av.fg }}
-                          aria-label={`Chọn avatar ${av.label}`}
+                          aria-label={av.label}
                         >
                           {av.symbol}
                         </button>
@@ -1534,7 +1522,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                   {uploadedAvatar && (
                     <div className="flex items-center gap-3 pt-1">
                       <span className="text-xs text-neutral-400 dark:text-neutral-500 whitespace-nowrap">
-                        Thu phóng avatar
+                        {a.zoomAvatar}
                       </span>
                       <input
                         type="range"
@@ -1553,11 +1541,11 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
-                      Ảnh bìa
+                      {a.coverPhotoLabel}
                     </span>
                     <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[#111111] dark:text-[#F5F5F5] underline underline-offset-4 cursor-pointer">
                       <ImageIcon className="w-3.5 h-3.5" />
-                      <span>Tải ảnh bìa</span>
+                      <span>{a.uploadCover}</span>
                       <input
                         type="file"
                         accept="image/*"
@@ -1586,7 +1574,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                           style={{ background: cv.css }}
                         >
                           <span className="px-2 py-0.5 rounded-full bg-white/85 text-[#111111]">
-                            {cv.label}
+                            {translatePresetCover(cv.id, cv.label, language)}
                           </span>
                         </button>
                       );
@@ -1596,13 +1584,13 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                   {uploadedCover && (
                     <div className="flex items-center gap-2 pt-1">
                       <span className="text-xs text-neutral-400 dark:text-neutral-500">
-                        Căn vị trí:
+                        {a.alignPosition}
                       </span>
                       {(
                         [
-                          { id: 'top', label: 'Trên' },
-                          { id: 'center', label: 'Giữa' },
-                          { id: 'bottom', label: 'Dưới' },
+                          { id: 'top', label: a.posTop },
+                          { id: 'center', label: a.posCenter },
+                          { id: 'bottom', label: a.posBottom },
                         ] as const
                       ).map((pos) => (
                         <button
@@ -1635,7 +1623,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                     className="min-h-[48px] px-5 py-3 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-sm font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <ArrowLeft className="w-4 h-4" />
-                    <span>Quay lại</span>
+                    <span>{a.backBtn}</span>
                   </button>
 
                   <button
@@ -1645,10 +1633,10 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                   >
                     <span>
                       {submitting
-                        ? 'Đang gửi mã xác nhận...'
+                        ? a.sendingVerifyCode
                         : mode === 'clerk'
-                          ? 'Tiếp tục xác nhận Email'
-                          : 'Hoàn tất & Vào ANDRENNA'}
+                          ? a.continueEmailOtp
+                          : a.finishAndEnter}
                     </span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
@@ -1664,14 +1652,14 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                     <MailCheck className="w-5 h-5 text-[#111111] dark:text-[#F5F5F5]" />
                   </div>
                   <h1 className="font-display text-3xl font-semibold tracking-tight text-[#111111] dark:text-[#F5F5F5]">
-                    Xác nhận Email
+                    {a.verifyEmailTitle}
                   </h1>
                   <p className="text-sm text-neutral-500 dark:text-neutral-400 leading-relaxed">
-                    ANDRENNA đã gửi mã OTP gồm 6 chữ số tới{' '}
+                    {a.otpSentPrefix}{' '}
                     <span className="font-medium text-[#111111] dark:text-[#F5F5F5]">
                       {signUpEmail}
                     </span>
-                    . Hãy kiểm tra hộp thư (kể cả mục Spam) và nhập mã bên dưới.
+                    . {a.otpSentSuffix}
                   </p>
                 </div>
 
@@ -1680,7 +1668,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                     htmlFor="signup-otp"
                     className="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1.5"
                   >
-                    Mã xác nhận (6 chữ số)
+                    {a.otpCodeLabel}
                   </label>
                   <input
                     id="signup-otp"
@@ -1701,7 +1689,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                   disabled={submitting || otpCode.trim().length < 6}
                   className="w-full min-h-[50px] rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
                 >
-                  <span>{submitting ? 'Đang xác nhận...' : 'Xác nhận & Vào ANDRENNA'}</span>
+                  <span>{submitting ? a.confirming : a.confirmAndEnter}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
 
@@ -1714,7 +1702,7 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                     }}
                     className="text-neutral-500 dark:text-neutral-400 hover:text-[#111111] dark:hover:text-[#F5F5F5] underline underline-offset-4 cursor-pointer"
                   >
-                    Đổi email khác
+                    {a.changeEmail}
                   </button>
 
                   <button
@@ -1726,8 +1714,8 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                     <RefreshCw className="w-3.5 h-3.5" />
                     <span>
                       {resendCooldown > 0
-                        ? `Gửi lại mã (${resendCooldown}s)`
-                        : 'Gửi lại mã OTP'}
+                        ? `${a.resendAfterPrefix} (${resendCooldown}s)`
+                        : a.resendOtp}
                     </span>
                   </button>
                 </div>

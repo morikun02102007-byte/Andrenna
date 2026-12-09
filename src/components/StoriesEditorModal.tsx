@@ -26,6 +26,7 @@ import {
   type StoryTextLayer,
 } from '../types/andrenna';
 import { createSignal } from '../lib/andrennaService';
+import { useLanguage } from '../lib/i18n';
 import {
   playStoryTrack,
   stopStoryAudio,
@@ -98,6 +99,9 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
   onClose,
   onSignalCreated,
 }) => {
+  const { pages } = useLanguage();
+  const se = pages.storiesEditor;
+
   const [activeTab, setActiveTab] = useState<EditorTab>('media');
   const [symbol, setSymbol] = useState<string>(SIGNAL_SYMBOLS[0]);
   const [caption, setCaption] = useState('');
@@ -337,11 +341,11 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
     label: string;
     icon: React.ComponentType<{ className?: string }>;
   }> = [
-    { id: 'media', label: 'Ảnh & Nền', icon: ImageIcon },
-    { id: 'text', label: 'Chữ', icon: Type },
-    { id: 'music', label: 'Nhạc', icon: Music },
-    { id: 'effects', label: 'Hiệu ứng', icon: Sparkles },
-    { id: 'stickers', label: 'Nhãn dán', icon: Smile },
+    { id: 'media', label: se.tabs.media, icon: ImageIcon },
+    { id: 'text', label: se.tabs.text, icon: Type },
+    { id: 'music', label: se.tabs.music, icon: Music },
+    { id: 'effects', label: se.tabs.effects, icon: Sparkles },
+    { id: 'stickers', label: se.tabs.stickers, icon: Smile },
   ];
 
   return (
@@ -359,7 +363,7 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
               Signals Editor
             </h2>
             <p className="text-xs text-neutral-400 dark:text-neutral-500">
-              Thêm ảnh, chữ, nhạc, hiệu ứng & nhãn dán · Signal tự ẩn sau 12 giờ
+              {se.subtitle}
             </p>
           </div>
 
@@ -369,7 +373,7 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
               onClick={handleResetEditor}
               className="min-h-[38px] px-3.5 py-1.5 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-xs font-medium text-neutral-600 dark:text-neutral-300 cursor-pointer whitespace-nowrap"
             >
-              Làm mới
+              {se.resetBtn}
             </button>
             <button
               type="button"
@@ -377,7 +381,7 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
                 stopStoryAudio();
                 onClose();
               }}
-              aria-label="Đóng Signals Editor"
+              aria-label={se.closeAria}
               className="w-10 h-10 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] flex items-center justify-center text-[#111111] dark:text-[#F5F5F5] cursor-pointer"
             >
               <X className="w-4 h-4" />
@@ -413,7 +417,7 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
             </div>
 
             <div className="text-[11px] text-neutral-400 dark:text-neutral-500 text-center">
-              Kéo thả trực tiếp chữ hoặc nhãn dán trên khung hình để đổi vị trí
+              {se.dragHint}
             </div>
 
             {/* Selected Layer Quick Bar */}
@@ -421,8 +425,8 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
               <div className="w-full max-w-[320px] rounded-2xl bg-[#F7F7F7] dark:bg-[#161616] px-3.5 py-2.5 flex items-center justify-between gap-2">
                 <span className="text-xs text-[#111111] dark:text-[#F5F5F5] truncate">
                   {selectedText
-                    ? `Chữ: "${selectedText.text}"`
-                    : `Nhãn dán: ${selectedSticker?.content}`}
+                    ? `${se.textLayerPrefix} "${selectedText.text}"`
+                    : `${se.stickerPrefix} ${selectedSticker?.content}`}
                 </span>
                 <div className="flex items-center gap-1 shrink-0">
                   {selectedSticker && (
@@ -430,7 +434,6 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
                       <button
                         type="button"
                         onClick={() => handleUpdateStickerTransform(0.15, 0)}
-                        aria-label="Phóng to nhãn dán"
                         className="w-8 h-8 rounded-full bg-white dark:bg-[#242424] text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] cursor-pointer"
                       >
                         +
@@ -438,7 +441,6 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
                       <button
                         type="button"
                         onClick={() => handleUpdateStickerTransform(-0.15, 0)}
-                        aria-label="Thu nhỏ nhãn dán"
                         className="w-8 h-8 rounded-full bg-white dark:bg-[#242424] text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] cursor-pointer"
                       >
                         -
@@ -446,7 +448,6 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
                       <button
                         type="button"
                         onClick={() => handleUpdateStickerTransform(0, 6)}
-                        aria-label="Xoay nhãn dán"
                         className="w-8 h-8 rounded-full bg-white dark:bg-[#242424] flex items-center justify-center text-[#111111] dark:text-[#F5F5F5] cursor-pointer"
                       >
                         <RotateCw className="w-3.5 h-3.5" />
@@ -456,7 +457,7 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
                   <button
                     type="button"
                     onClick={handleDeleteSelected}
-                    aria-label="Xóa lớp đang chọn"
+                    aria-label={se.deleteLayerAria}
                     className="w-8 h-8 rounded-full bg-white dark:bg-[#242424] flex items-center justify-center text-neutral-500 hover:text-red-500 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -502,12 +503,12 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
               <div className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-5 space-y-5">
                 <div className="space-y-2.5">
                   <div className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
-                    Ảnh nền từ thiết bị
+                    {se.uploadBgTitle}
                   </div>
                   <div className="flex items-center gap-2.5 flex-wrap">
                     <label className="min-h-[42px] px-4 py-2 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-xs font-medium inline-flex items-center gap-2 cursor-pointer whitespace-nowrap">
                       <Upload className="w-3.5 h-3.5" />
-                      <span>{backgroundImage ? 'Đổi ảnh khác' : 'Tải ảnh lên'}</span>
+                      <span>{backgroundImage ? se.changePhoto : se.uploadPhoto}</span>
                       <input
                         type="file"
                         accept="image/*"
@@ -521,7 +522,7 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
                         onClick={() => setBackgroundImage(undefined)}
                         className="min-h-[42px] px-4 py-2 rounded-full bg-white dark:bg-[#222222] text-xs font-medium text-neutral-600 dark:text-neutral-300 cursor-pointer"
                       >
-                        Gỡ ảnh
+                        {se.removePhoto}
                       </button>
                     )}
                   </div>
@@ -529,7 +530,7 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
 
                 <div className="space-y-2.5">
                   <div className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
-                    Hoặc chọn phông nền tối giản
+                    {se.orChooseBackdrop}
                   </div>
                   <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
                     {STORY_BACKDROPS.map((b) => {
@@ -563,7 +564,7 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
 
                 <div className="space-y-2.5">
                   <div className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
-                    Biểu tượng tín hiệu 12 giờ
+                    {se.signalSymbolTitle}
                   </div>
                   <div className="flex items-center gap-2 flex-wrap">
                     {SIGNAL_SYMBOLS.map((sym) => (
@@ -590,14 +591,14 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
               <div className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-5 space-y-4">
                 <div className="space-y-2">
                   <div className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
-                    Thêm chữ lên ảnh / khung Signal
+                    {se.addTextTitle}
                   </div>
                   <textarea
                     rows={2}
                     maxLength={120}
                     value={draftText}
                     onChange={(e) => setDraftText(e.target.value)}
-                    placeholder="Ví dụ: Một buổi tối yên bình bên ly trà ấm..."
+                    placeholder={se.textPlaceholder}
                     className="w-full rounded-2xl bg-white dark:bg-[#222222] px-4 py-2.5 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 focus:outline-none resize-none"
                   />
                 </div>
@@ -605,15 +606,15 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1.5">
                     <div className="text-[11px] text-neutral-400 dark:text-neutral-500">
-                      Kiểu chữ
+                      {se.fontStyleLabel}
                     </div>
                     <div className="flex flex-wrap gap-1.5">
                       {(
                         [
-                          { id: 'clean', label: 'Hiện đại' },
-                          { id: 'serif', label: 'Thơ' },
-                          { id: 'mono', label: 'Chữ máy' },
-                          { id: 'highlight', label: 'Nền nổi' },
+                          { id: 'clean', label: se.styles.clean },
+                          { id: 'serif', label: se.styles.serif },
+                          { id: 'mono', label: se.styles.mono },
+                          { id: 'highlight', label: se.styles.highlight },
                         ] as const
                       ).map((st) => (
                         <button
@@ -634,14 +635,14 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
 
                   <div className="space-y-1.5">
                     <div className="text-[11px] text-neutral-400 dark:text-neutral-500">
-                      Cỡ chữ & Màu
+                      {se.sizeColorLabel}
                     </div>
                     <div className="flex items-center gap-2 flex-wrap">
                       {(
                         [
-                          { id: 'sm', label: 'Nhỏ' },
-                          { id: 'md', label: 'Vừa' },
-                          { id: 'lg', label: 'Lớn' },
+                          { id: 'sm', label: se.sizes.sm },
+                          { id: 'md', label: se.sizes.md },
+                          { id: 'lg', label: se.sizes.lg },
                         ] as const
                       ).map((sz) => (
                         <button
@@ -683,14 +684,14 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
                   className="min-h-[40px] px-4 py-2 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Thêm chữ lên Signal</span>
+                  <span>{se.addTextBtn}</span>
                 </button>
 
                 {textLayers.length > 0 && (
                   <div className="pt-2 border-t border-black/[0.06] dark:border-white/[0.08] space-y-2">
                     <div className="text-[11px] text-neutral-400 dark:text-neutral-500 flex items-center gap-1">
                       <Layers className="w-3 h-3" />
-                      <span>Các lớp chữ đã thêm ({textLayers.length})</span>
+                      <span>{se.addedTextLayers} ({textLayers.length})</span>
                     </div>
                     <div className="space-y-1.5">
                       {textLayers.map((layer) => (
@@ -715,7 +716,7 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
                               );
                               if (selectedLayerId === layer.id) setSelectedLayerId(null);
                             }}
-                            aria-label="Xóa lớp chữ"
+                            aria-label={se.deleteLayerAria}
                             className="text-neutral-400 hover:text-red-500 p-1 cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -733,12 +734,12 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
               <div className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-5 space-y-4">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
-                    Nhạc nền dịu nhẹ cho Signal
+                    {se.musicTitle}
                   </div>
                   <div className="flex items-center gap-2">
                     <label className="min-h-[36px] px-3 py-1.5 rounded-full bg-white hover:bg-neutral-100 dark:bg-[#222222] dark:hover:bg-[#2A2A2A] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 cursor-pointer">
                       <Upload className="w-3 h-3" />
-                      <span>Tải nhạc riêng</span>
+                      <span>{se.uploadAudio}</span>
                       <input
                         type="file"
                         accept="audio/*"
@@ -759,7 +760,7 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
                         }}
                         className="min-h-[36px] px-3 py-1.5 rounded-full bg-white dark:bg-[#222222] text-xs text-neutral-500 hover:text-[#111111] dark:hover:text-[#F5F5F5] cursor-pointer"
                       >
-                        Tắt nhạc
+                        {se.stopMusic}
                       </button>
                     )}
                   </div>
@@ -813,7 +814,7 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
               <div className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-5 space-y-5">
                 <div className="space-y-2.5">
                   <div className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
-                    Bộ lọc màu & sắc thái khung hình
+                    {se.filtersTitle}
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     {STORY_EFFECTS.map((ef) => (
@@ -835,7 +836,7 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
 
                 <div className="space-y-2.5">
                   <div className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
-                    Hiệu ứng không khí phủ lên Signal
+                    {se.particlesTitle}
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {STORY_PARTICLES.map((p) => (
@@ -862,7 +863,7 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
               <div className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-5 space-y-5">
                 <div className="space-y-2.5">
                   <div className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
-                    Biểu tượng tâm trạng
+                    {se.moodStickersTitle}
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {STORY_STICKER_EMOJIS.map((emoji) => (
@@ -880,7 +881,7 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
 
                 <div className="space-y-2.5">
                   <div className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
-                    Nhãn dán nhịp giao tiếp
+                    {se.stampStickersTitle}
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {STORY_STICKER_STAMPS.map((stamp) => (
@@ -905,7 +906,7 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
                   htmlFor="story-caption-input"
                   className="text-xs font-medium text-neutral-500 dark:text-neutral-400"
                 >
-                  Lời nhắn kèm trên Tín hiệu 12h
+                  {se.captionLabel}
                 </label>
                 <span className="text-[11px] text-neutral-400 dark:text-neutral-500 tabular-nums">
                   {caption.length}/180
@@ -917,7 +918,7 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
                 maxLength={180}
                 value={caption}
                 onChange={(e) => setCaption(e.target.value)}
-                placeholder="Chia sẻ vài dòng nhẹ nhàng kèm theo Signal này (tùy chọn)..."
+                placeholder={se.captionPlaceholder}
                 className="w-full rounded-2xl bg-white dark:bg-[#222222] px-4 py-2.5 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 focus:outline-none resize-none"
               />
             </div>
@@ -927,8 +928,8 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
         {/* Footer Publish Strip */}
         <div className="px-5 py-4 border-t border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-3 shrink-0 bg-white dark:bg-[#0B0B0B]">
           <div className="text-xs text-neutral-400 dark:text-neutral-500 truncate">
-            {musicTitle ? `Nhạc: ${musicTitle} · ` : ''}
-            {textLayers.length} chữ · {stickers.length} nhãn dán
+            {musicTitle ? `${se.musicFooterPrefix} ${musicTitle} · ` : ''}
+            {textLayers.length} {se.textCountUnit} · {stickers.length} {se.stickerCountUnit}
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
@@ -940,7 +941,7 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
               }}
               className="min-h-[42px] px-4 py-2 rounded-full bg-[#F4F4F4] dark:bg-[#1C1C1C] text-xs font-medium text-neutral-600 dark:text-neutral-300 cursor-pointer"
             >
-              Hủy
+              {se.cancel}
             </button>
             <button
               type="button"
@@ -949,7 +950,7 @@ export const StoriesEditorModal: React.FC<StoriesEditorModalProps> = ({
               className="min-h-[42px] px-5 py-2 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-xs font-medium inline-flex items-center gap-1.5 transition-colors disabled:opacity-40 cursor-pointer whitespace-nowrap"
             >
               <Send className="w-3.5 h-3.5" />
-              <span>{publishing ? 'Đang đăng...' : 'Đăng Signal 12h'}</span>
+              <span>{publishing ? se.publishing : se.publishBtn}</span>
             </button>
           </div>
         </div>

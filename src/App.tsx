@@ -86,7 +86,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   onPerformSignOut,
   onResetSessionTracking,
 }) => {
-  const { language, t } = useLanguage();
+  const { language, t, pages } = useLanguage();
   const [publicView, setPublicView] = useState<PublicView>('landing');
   const [infoRoute, setInfoRoute] = useState<InfoRoute | null>(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
@@ -348,8 +348,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
         });
         data = {
           ...fallback,
-          error_notice:
-            'Kết nối tới Dify.ai đang tạm gián đoạn, hệ thống tạm dùng chế độ phản hồi dự phòng để giữ mạch trò chuyện.',
+          error_notice: pages.app.difyFallbackNotice,
         };
       }
 
@@ -488,12 +487,15 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
       setActiveIntent(saved);
     }
 
+    const suffixParts = pages.app.savedIntentGreetingSuffix.split('\n\n');
+    const headerNote = suffixParts[0] || '';
+    const footerNote = suffixParts.slice(1).join('\n\n');
     const confirmMsg: CompanionMessage = {
       id: `ai-connect-${Date.now()}`,
       role: 'assistant',
-      content: `Mình đã lưu ý định "${target.topic}"${
-        conditionsSummary ? ` cùng lưu ý (${conditionsSummary})` : ''
-      } và lời chào mở đầu của bạn:\n“${greetingText}”\n\nKhi có thành viên cùng tần số ghé qua hoặc bạn mời bạn bè tham gia, lời chào và bối cảnh này sẽ sẵn sàng để mở phòng trò chuyện 1-1 ngay nhé.`,
+      content: `${pages.app.savedIntentReplyPrefix} "${target.topic}"${
+        conditionsSummary ? ` ${pages.app.savedIntentNotesLabel} (${conditionsSummary})` : ''
+      } ${headerNote}\n“${greetingText}”${footerNote ? `\n\n${footerNote}` : ''}`,
       created_at: new Date().toISOString(),
     };
     setCompanionMessages((prev) => [...prev, confirmMsg]);
@@ -515,7 +517,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   if (initializing) {
     return (
       <div className="min-h-screen bg-white dark:bg-[#0B0B0B] flex items-center justify-center text-sm text-neutral-400 dark:text-neutral-500">
-        Đang mở không gian của bạn...
+        {pages.app.loadingSpace}
       </div>
     );
   }

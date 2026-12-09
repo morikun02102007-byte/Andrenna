@@ -1,8 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowUpRight, ChevronLeft, Send, Users } from 'lucide-react';
+import { ArrowUpRight, ChevronLeft, Send } from 'lucide-react';
 import type { Profile } from '../types/andrenna';
 import { MinimalArt } from './MinimalArt';
 import { getOrCreateDifyUserId } from '../lib/difySettings';
+import { useLanguage } from '../lib/i18n';
+import { translateComfortTag } from '../lib/i18nPages';
 
 interface CommunityRoleplayViewProps {
   currentUser: Profile;
@@ -11,56 +13,7 @@ interface CommunityRoleplayViewProps {
   onStartChatWithMember: (partnerId: string, reason: string) => Promise<void>;
 }
 
-const COMMUNITY_CIRCLES = [
-  {
-    title: 'Không gian ưu tiên chữ',
-    tag: 'Ưu tiên nhắn tin',
-    note: 'Góc nhỏ không gọi thoại hay video, nơi câu chữ được lắng nghe trọn vẹn.',
-    art: 0 as const,
-  },
-  {
-    title: 'Thân thiện Khiếm thính',
-    tag: 'Thân thiện Khiếm thính',
-    note: 'Giao tiếp hoàn toàn bằng văn bản, rõ ràng, bình đẳng và dịu nhẹ.',
-    art: 2 as const,
-  },
-  {
-    title: 'Góc an toàn LGBTQ+',
-    tag: 'LGBTQ+',
-    note: 'Thoải mái là chính mình mà không cần giải thích hay phòng thủ.',
-    art: 1 as const,
-  },
-  {
-    title: 'Cú đêm đồng hành',
-    tag: 'Cú đêm',
-    note: 'Những tin nhắn check-in nhẹ nhàng lúc khuya khi đọc sách hay làm việc.',
-    art: 3 as const,
-  },
-];
-
-const ROLEPLAY_SCENARIOS = [
-  {
-    id: 'boundary',
-    title: 'Từ chối khéo khi hết pin xã hội',
-    subtitle: 'Tập nói lời từ chối nhẹ nhàng mà không thấy áy náy.',
-    starter:
-      'Hãy cùng tập thử nhé. Tưởng tượng mình là một người bạn rủ bạn đi ăn tối chỗ rất đông người, còn bạn đang mệt và muốn ở nhà nghỉ ngơi. Bạn sẽ nhắn từ chối thế nào?',
-  },
-  {
-    id: 'hello',
-    title: 'Mở lời làm quen qua tin nhắn',
-    subtitle: 'Luyện cách bắt chuyện 1-1 tự nhiên mà không cần nghĩ quá nhiều.',
-    starter:
-      'Mình thử chậm rãi nhé. Giả sử tụi mình vừa kết nối vì cùng thích trà ấm và đọc sách khuya. Bạn thử nhắn một câu chào đầu tiên bất kỳ xem sao.',
-  },
-  {
-    id: 'feelings',
-    title: 'Chia sẻ cảm xúc thật nhẹ nhàng',
-    subtitle: 'Tập nói ra sự mệt mỏi hay lạc lõng bằng những câu chữ đơn giản.',
-    starter:
-      'Đây là không gian tập dượt an toàn. Giả sử mình là người bạn tin tưởng hỏi thăm: "Tuần này của bạn trôi qua ổn không?" — bạn cứ trả lời thật lòng nhất có thể nhé.',
-  },
-];
+const CIRCLE_ARTS = [0, 2, 1, 3] as const;
 
 export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
   currentUser,
@@ -68,14 +21,19 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
   searchQuery,
   onStartChatWithMember,
 }) => {
+  const { language, pages } = useLanguage();
+  const cm = pages.community;
+
   const [subMode, setSubMode] = useState<'community' | 'roleplay'>('community');
   const [selectedCircleTag, setSelectedCircleTag] = useState<string | null>(null);
   const [startingId, setStartingId] = useState<string | null>(null);
 
-  // Role-play session state
-  const [activeScenario, setActiveScenario] = useState<
-    (typeof ROLEPLAY_SCENARIOS)[number] | null
-  >(null);
+  const [activeScenarioId, setActiveScenarioId] = useState<string | null>(null);
+  const activeScenario = useMemo(
+    () => cm.scenarios.find((s) => s.id === activeScenarioId) || null,
+    [cm.scenarios, activeScenarioId]
+  );
+
   const [rpMessages, setRpMessages] = useState<
     Array<{ id: string; role: 'user' | 'assistant'; content: string }>
   >([]);
@@ -96,8 +54,8 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
     });
   }, [communityProfiles, selectedCircleTag, searchQuery]);
 
-  const handleOpenScenario = (scenario: (typeof ROLEPLAY_SCENARIOS)[number]) => {
-    setActiveScenario(scenario);
+  const handleOpenScenario = (scenario: (typeof cm.scenarios)[number]) => {
+    setActiveScenarioId(scenario.id);
     setRpMessages([
       {
         id: `rp-init-${scenario.id}`,
@@ -124,14 +82,14 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
     setRpLoading(true);
 
     try {
-      const difyUser = getOrCreateDifyUserId();
+      const difyUser = getOrCreateDifyUserId(currentUser.id);
       const response = await fetch('/api/assistant', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          message: `[Tình huống Role-play bằng văn bản: "${activeScenario.title}"] Thành viên vừa nhắn: "${text}". Hãy phản hồi bằng tiếng Việt thật tự nhiên, dịu dàng, đóng vai người bạn hoặc người đồng hành kiên nhẫn trong 2-3 câu ngắn.`,
+          message: `[Role-play Scenario: "${activeScenario.title}"] User replied: "${text}". Respond naturally and kindly in ${cm.roleplayPromptLang} as a patient friend in 2-3 short sentences.`,
           history: nextHistory.slice(-6).map((m) => ({
             role: m.role,
             content: m.content,
@@ -143,6 +101,7 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
           forceMatch: false,
           model: 'companion',
           user: difyUser,
+          language,
         }),
       });
       const data = (await response.json()) as { reply?: string };
@@ -151,9 +110,7 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
         {
           id: `rp-a-${Date.now()}`,
           role: 'assistant',
-          content:
-            data.reply ||
-            'Câu trả lời đó vừa rõ ràng lại vừa tinh tế. Bạn thấy cảm giác khi viết ra dòng vừa rồi thế nào?',
+          content: data.reply || cm.roleplayFallback1,
         },
       ]);
     } catch {
@@ -162,8 +119,7 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
         {
           id: `rp-e-${Date.now()}`,
           role: 'assistant',
-          content:
-            'Cảm ơn bạn đã thử tập tình huống này—cách bạn diễn đạt rất nhẹ nhàng và chân thành.',
+          content: cm.roleplayFallback2,
         },
       ]);
     } finally {
@@ -185,7 +141,7 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
                 : 'text-neutral-400 dark:text-neutral-500 hover:text-[#111111] dark:hover:text-[#F5F5F5]'
             }`}
           >
-            Cộng đồng
+            {cm.tabCommunity}
           </button>
           <button
             type="button"
@@ -196,7 +152,7 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
                 : 'text-neutral-400 dark:text-neutral-500 hover:text-[#111111] dark:hover:text-[#F5F5F5]'
             }`}
           >
-            Role-play
+            {cm.tabRoleplay}
           </button>
         </div>
 
@@ -206,7 +162,8 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
             onClick={() => setSelectedCircleTag(null)}
             className="text-xs text-neutral-500 dark:text-neutral-400 hover:text-[#111111] dark:hover:text-[#F5F5F5] underline underline-offset-4 cursor-pointer"
           >
-            Đang lọc: {selectedCircleTag} · Xem tất cả
+            {cm.filteringPrefix} {translateComfortTag(selectedCircleTag, language)} ·{' '}
+            {cm.viewAll}
           </button>
         )}
       </div>
@@ -215,11 +172,12 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
         <div className="space-y-10">
           {/* Quiet Circles Row */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {COMMUNITY_CIRCLES.map((circle) => {
+            {cm.circles.map((circle, idx) => {
               const active = selectedCircleTag === circle.tag;
+              const art = CIRCLE_ARTS[idx % CIRCLE_ARTS.length];
               return (
                 <button
-                  key={circle.title}
+                  key={circle.tag}
                   type="button"
                   onClick={() =>
                     setSelectedCircleTag(active ? null : circle.tag)
@@ -231,7 +189,7 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
                   }`}
                 >
                   <div className="overflow-hidden rounded-2xl">
-                    <MinimalArt variant={circle.art} />
+                    <MinimalArt variant={art} />
                   </div>
                   <div className="font-display text-base font-semibold">
                     {circle.title}
@@ -254,10 +212,10 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
           {filteredMembers.length === 0 ? (
             <div className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-8 max-w-lg space-y-4">
               <div className="font-display text-xl font-semibold text-[#111111] dark:text-[#F5F5F5]">
-                Chưa có thành viên nào trong vòng tròn này
+                {cm.emptyMembersTitle}
               </div>
               <p className="text-sm text-neutral-500 dark:text-neutral-400">
-                Hãy chờ thêm thành viên gia nhập hoặc mời bạn bè cùng tham gia nhé.
+                {cm.emptyMembersDesc}
               </p>
             </div>
           ) : (
@@ -272,7 +230,7 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
                       {member.display_name}
                     </h3>
                     <span className="text-xs text-neutral-400 dark:text-neutral-500 tabular-nums">
-                      {member.completed_connections} phiên
+                      {member.completed_connections} {cm.sessionsUnit}
                     </span>
                   </div>
 
@@ -281,12 +239,14 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
                   </div>
 
                   <p className="text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
-                    {member.bio || 'Thành viên yêu sự yên tĩnh và giao tiếp qua chữ.'}
+                    {member.bio || cm.bioFallback}
                   </p>
 
                   {member.comfort_tags.length > 0 && (
                     <div className="text-xs text-neutral-400 dark:text-neutral-500">
-                      {member.comfort_tags.join(' · ')}
+                      {member.comfort_tags
+                        .map((tg) => translateComfortTag(tg, language))
+                        .join(' · ')}
                     </div>
                   )}
 
@@ -298,7 +258,7 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
                       try {
                         await onStartChatWithMember(
                           member.id,
-                          'Kết nối từ vòng tròn Cộng đồng.'
+                          cm.connectReason
                         );
                       } finally {
                         setStartingId(null);
@@ -307,7 +267,7 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
                     className="mt-1 min-h-[42px] px-4 py-2 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
                   >
                     <span>
-                      {startingId === member.id ? 'Đang mở...' : 'Nhắn 1-1'}
+                      {startingId === member.id ? cm.opening : cm.chat1on1}
                     </span>
                     <ArrowUpRight className="w-3.5 h-3.5" />
                   </button>
@@ -322,15 +282,15 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
           <div className="flex items-center gap-3">
             <button
               type="button"
-              onClick={() => setActiveScenario(null)}
-              aria-label="Quay lại danh sách kịch bản"
+              onClick={() => setActiveScenarioId(null)}
+              aria-label={cm.backToScenariosAria}
               className="w-10 h-10 rounded-full bg-[#F4F4F4] dark:bg-[#1C1C1C] flex items-center justify-center text-[#111111] dark:text-[#F5F5F5] cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
             <div>
               <div className="text-xs text-neutral-400 dark:text-neutral-500">
-                Role-play nhẹ nhàng
+                {cm.gentleRoleplayLabel}
               </div>
               <h2 className="font-display text-xl font-semibold text-[#111111] dark:text-[#F5F5F5]">
                 {activeScenario.title}
@@ -360,7 +320,7 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
             {rpLoading && (
               <div className="flex justify-start">
                 <div className="rounded-3xl bg-[#F6F6F6] dark:bg-[#161616] px-5 py-3.5 text-sm text-neutral-400 dark:text-neutral-500">
-                  Đang phản hồi dịu dàng...
+                  {cm.respondingStatus}
                 </div>
               </div>
             )}
@@ -371,13 +331,13 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
               type="text"
               value={rpDraft}
               onChange={(e) => setRpDraft(e.target.value)}
-              placeholder="Viết câu trả lời thử của bạn..."
+              placeholder={cm.draftPlaceholder}
               className="flex-1 min-h-[48px] rounded-full bg-[#F4F4F4] dark:bg-[#1C1C1C] px-5 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:bg-[#ECECEC] dark:focus:bg-[#242424]"
             />
             <button
               type="submit"
               disabled={rpLoading || !rpDraft.trim()}
-              aria-label="Gửi câu trả lời Role-play"
+              aria-label={cm.sendAria}
               className="w-12 h-12 rounded-full bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] flex items-center justify-center disabled:opacity-30 shrink-0 cursor-pointer"
             >
               <Send className="w-4 h-4" />
@@ -388,10 +348,10 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
         /* Role-play Scenarios Masonry Grid */
         <div className="space-y-6">
           <p className="text-sm text-neutral-500 dark:text-neutral-400 max-w-xl">
-            Thực hành những cuộc trò chuyện thường ngày bằng chữ trong không gian riêng tư, không phán xét trước khi nhắn tin thật.
+            {cm.roleplayIntro}
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-            {ROLEPLAY_SCENARIOS.map((sc, idx) => (
+            {cm.scenarios.map((sc, idx) => (
               <div
                 key={sc.id}
                 onClick={() => handleOpenScenario(sc)}
@@ -412,7 +372,7 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
                   </p>
                 </div>
                 <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[#111111] dark:text-[#F5F5F5] pt-2">
-                  <span>Bắt đầu tập thử</span>
+                  <span>{cm.startPracticeBtn}</span>
                   <ArrowUpRight className="w-3.5 h-3.5" />
                 </div>
               </div>

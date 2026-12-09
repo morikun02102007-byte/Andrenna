@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { PAGE_TRANSLATIONS, type PageTranslations } from './i18nPages';
 
 export type LanguageCode = 'vi' | 'en' | 'es' | 'cn' | 'jp' | 'kr';
 
@@ -897,6 +898,7 @@ interface LanguageContextValue {
   languageMeta: LanguageOption;
   setLanguage: (code: LanguageCode) => void;
   t: AppTranslations;
+  pages: PageTranslations;
 }
 
 const LanguageContext = createContext<LanguageContextValue | null>(null);
@@ -943,6 +945,7 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       languageMeta,
       setLanguage,
       t: TRANSLATIONS_BY_CODE[language] || VI_TRANSLATIONS,
+      pages: PAGE_TRANSLATIONS[language] || PAGE_TRANSLATIONS.vi,
     }),
     [language, languageMeta, setLanguage]
   );
@@ -958,6 +961,7 @@ export function useLanguage(): LanguageContextValue {
       languageMeta: LANGUAGE_OPTIONS[0],
       setLanguage: () => undefined,
       t: VI_TRANSLATIONS,
+      pages: PAGE_TRANSLATIONS.vi,
     };
   }
   return ctx;

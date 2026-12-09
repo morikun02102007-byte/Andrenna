@@ -22,6 +22,13 @@ import {
   PRESET_COVERS,
 } from '../types/andrenna';
 import { deleteSignal } from '../lib/andrennaService';
+import { useLanguage } from '../lib/i18n';
+import {
+  formatLocalizedHoursLeft,
+  translateComfortTag,
+  translateGender,
+  translatePresetCover,
+} from '../lib/i18nPages';
 import { loadUserSettings } from '../lib/userSettings';
 import { AvatarBadge } from './FloatingChrome';
 
@@ -71,12 +78,6 @@ async function compressUpload(
   });
 }
 
-function formatHoursLeft(expiresAt: string): string {
-  const diff = new Date(expiresAt).getTime() - Date.now();
-  if (diff <= 0) return 'sắp hết hạn';
-  return `còn ${Math.max(1, Math.ceil(diff / (1000 * 60 * 60)))} giờ`;
-}
-
 export const ProfileView: React.FC<ProfileViewProps> = ({
   profile,
   activeIntent,
@@ -87,6 +88,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onOpenAssistant,
   onOpenSignals,
 }) => {
+  const { language, pages } = useLanguage();
+  const p = pages.profile;
+  const labels = pages.labels;
+
   const [editingIdentity, setEditingIdentity] = useState(false);
   const [nameDraft, setNameDraft] = useState(profile.display_name || '');
   const [handleDraft, setHandleDraft] = useState(profile.handle || '');
@@ -107,7 +112,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     [signals, profile.id]
   );
 
-  const notifySaved = (label = 'Đã lưu thay đổi') => {
+  const notifySaved = (label = p.toastSaved) => {
     setSavedNotice(label);
     window.setTimeout(() => {
       setSavedNotice((cur) => (cur === label ? null : cur));
@@ -120,7 +125,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       ? current.filter((t) => t !== tag)
       : [...current, tag];
     await onUpdateProfile({ comfort_tags: next });
-    notifySaved('Đã cập nhật nhãn thoải mái');
+    notifySaved(p.toastTags);
   };
 
   const handleSaveIdentity = async (e: React.FormEvent) => {
@@ -139,7 +144,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         ...(cleanHandle.length >= 2 ? { handle: cleanHandle } : {}),
       });
       setEditingIdentity(false);
-      notifySaved('Đã lưu thông tin hồ sơ');
+      notifySaved(p.toastInfo);
     } finally {
       setSavingIdentity(false);
     }
@@ -151,7 +156,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     try {
       await onUpdateProfile({ bio: bioDraft.trim() });
       setEditingBio(false);
-      notifySaved('Đã lưu giới thiệu');
+      notifySaved(p.toastBio);
     } finally {
       setSavingBio(false);
     }
@@ -162,7 +167,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     if (!file) return;
     const dataUrl = await compressUpload(file, 200, 200);
     await onUpdateProfile({ avatar_url: dataUrl });
-    notifySaved('Đã lưu ảnh đại diện');
+    notifySaved(p.toastAvatar);
   };
 
   const handleChangeCover = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -170,7 +175,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     if (!file) return;
     const dataUrl = await compressUpload(file, 960, 320);
     await onUpdateProfile({ cover_url: dataUrl });
-    notifySaved('Đã lưu ảnh bìa');
+    notifySaved(p.toastCover);
   };
 
   const handleDeleteOwnSignal = async (sigId: string) => {
@@ -189,7 +194,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     ? PRESET_COVERS.find((c) => c.id === coverUrl.replace('preset:', ''))
     : PRESET_COVERS[0];
 
-  const genderLabel = GENDER_OPTIONS.find((g) => g.value === profile.gender)?.label;
+  const hasGender = GENDER_OPTIONS.some((g) => g.value === profile.gender);
+  const genderLabel =
+    hasGender && profile.gender
+      ? translateGender(profile.gender, language)
+      : undefined;
 
   return (
     <div className="w-full max-w-4xl mx-auto py-2 space-y-8">
@@ -197,10 +206,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       <div className="flex items-end justify-between gap-4 flex-wrap">
         <div className="space-y-1">
           <h1 className="font-display text-3xl font-semibold tracking-tight text-[#111111] dark:text-[#F5F5F5]">
-            Profile
+            {p.title}
           </h1>
           <p className="text-sm text-neutral-500 dark:text-neutral-400">
-            Trang cá nhân của bạn trên ANDRENNA · Tối giản và riêng tư theo nhịp riêng
+            {p.subtitle}
           </p>
         </div>
 
@@ -211,7 +220,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             className="min-h-[42px] px-4 py-2 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Đăng Signal</span>
+            <span>{p.postSignalBtn}</span>
           </button>
 
           <button
@@ -220,7 +229,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             className="min-h-[42px] px-4 py-2 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-xs font-medium text-white dark:text-[#111111] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <Settings className="w-3.5 h-3.5" />
-            <span>Mở Settings</span>
+            <span>{p.openSettingsBtn}</span>
           </button>
         </div>
       </div>
@@ -231,7 +240,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           {coverUrl.startsWith('data:image') ? (
             <img
               src={coverUrl}
-              alt="Ảnh bìa hồ sơ"
+              alt={p.coverAlt}
               className="w-full h-full object-cover"
               style={{ objectPosition: `center ${profile.cover_position || 'center'}` }}
             />
@@ -253,12 +262,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               className="px-3 py-1.5 rounded-full bg-white/90 hover:bg-white text-[11px] font-medium text-[#111111] inline-flex items-center gap-1.5 cursor-pointer"
             >
               <ImageIcon className="w-3 h-3" />
-              <span>{showVisualPicker ? 'Ẩn bộ chọn' : 'Chọn mẫu bìa & avatar'}</span>
+              <span>{showVisualPicker ? p.hidePicker : p.chooseTheme}</span>
             </button>
 
             <label className="px-3 py-1.5 rounded-full bg-white/90 hover:bg-white text-[11px] font-medium text-[#111111] inline-flex items-center gap-1.5 cursor-pointer">
               <Upload className="w-3 h-3" />
-              <span>Tải ảnh bìa</span>
+              <span>{p.uploadCover}</span>
               <input
                 type="file"
                 accept="image/*"
@@ -279,7 +288,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               />
             </div>
             <label
-              aria-label="Đổi ảnh đại diện"
+              aria-label={p.changeAvatarAria}
               className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] flex items-center justify-center cursor-pointer"
             >
               <Upload className="w-3.5 h-3.5" />
@@ -306,7 +315,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <div className="text-xs text-neutral-400 dark:text-neutral-500">
-                  Biểu tượng Avatar tối giản
+                  {p.avatarIconsLabel}
                 </div>
                 <div className="flex items-center gap-2.5 flex-wrap">
                   {PRESET_AVATARS.map((av) => {
@@ -318,7 +327,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         type="button"
                         onClick={async () => {
                           await onUpdateProfile({ avatar_url: value });
-                          notifySaved('Đã đổi avatar');
+                          notifySaved(p.toastAvatar);
                         }}
                         aria-label={av.label}
                         className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-display cursor-pointer transition-all ${
@@ -337,7 +346,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
               <div className="space-y-2">
                 <div className="text-xs text-neutral-400 dark:text-neutral-500">
-                  Mẫu ảnh bìa & căn vị trí
+                  {p.coverTemplatesLabel}
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
                   {PRESET_COVERS.map((cv) => {
@@ -349,7 +358,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         type="button"
                         onClick={async () => {
                           await onUpdateProfile({ cover_url: value });
-                          notifySaved('Đã đổi mẫu bìa');
+                          notifySaved(p.toastCover);
                         }}
                         className={`px-3 py-1.5 rounded-full text-xs cursor-pointer transition-colors ${
                           selected
@@ -357,7 +366,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             : 'bg-[#F4F4F4] dark:bg-[#262626] text-neutral-600 dark:text-neutral-300'
                         }`}
                       >
-                        {cv.label}
+                        {translatePresetCover(cv.id, cv.label, language)}
                       </button>
                     );
                   })}
@@ -366,9 +375,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
                   {(
                     [
-                      { value: 'top', label: 'Trên' },
-                      { value: 'center', label: 'Giữa' },
-                      { value: 'bottom', label: 'Dưới' },
+                      { value: 'top', label: p.posTop },
+                      { value: 'center', label: p.posCenter },
+                      { value: 'bottom', label: p.posBottom },
                     ] as const
                   ).map((pos) => (
                     <button
@@ -376,7 +385,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       type="button"
                       onClick={async () => {
                         await onUpdateProfile({ cover_position: pos.value });
-                        notifySaved('Đã căn lại ảnh bìa');
+                        notifySaved(p.toastCoverPos);
                       }}
                       className={`px-2.5 py-1 rounded-full text-[11px] cursor-pointer ${
                         (profile.cover_position || 'center') === pos.value
@@ -403,14 +412,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   required
                   value={nameDraft}
                   onChange={(e) => setNameDraft(e.target.value)}
-                  placeholder="Tên hiển thị"
+                  placeholder={p.displayNamePlaceholder}
                   className="min-h-[42px] rounded-full bg-white dark:bg-[#222222] px-4 py-2 text-sm font-medium text-[#111111] dark:text-[#F5F5F5] focus:outline-none"
                 />
                 <input
                   type="text"
                   value={handleDraft}
                   onChange={(e) => setHandleDraft(e.target.value)}
-                  placeholder="handle (không dấu)"
+                  placeholder={p.handlePlaceholder}
                   className="min-h-[42px] rounded-full bg-white dark:bg-[#222222] px-4 py-2 text-sm text-[#111111] dark:text-[#F5F5F5] focus:outline-none"
                 />
               </div>
@@ -420,7 +429,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   disabled={savingIdentity}
                   className="min-h-[38px] px-4 rounded-full bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-xs font-medium cursor-pointer"
                 >
-                  {savingIdentity ? 'Đang lưu...' : 'Lưu thay đổi'}
+                  {savingIdentity ? p.saving : p.saveChanges}
                 </button>
                 <button
                   type="button"
@@ -431,7 +440,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   }}
                   className="min-h-[38px] px-3.5 rounded-full bg-white dark:bg-[#222222] text-xs text-neutral-600 dark:text-neutral-300 cursor-pointer"
                 >
-                  Hủy
+                  {p.cancel}
                 </button>
               </div>
             </form>
@@ -447,18 +456,18 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   setHandleDraft(profile.handle || '');
                   setEditingIdentity(true);
                 }}
-                aria-label="Chỉnh sửa tên và handle"
+                aria-label={p.editNameHandle}
                 className="inline-flex items-center gap-1.5 text-xs font-medium text-neutral-500 dark:text-neutral-400 hover:text-[#111111] dark:hover:text-[#F5F5F5] cursor-pointer"
               >
                 <Pencil className="w-3.5 h-3.5" />
-                <span>Chỉnh sửa tên / @handle</span>
+                <span>{p.editNameHandle}</span>
               </button>
             </div>
           )}
 
           <div className="text-xs sm:text-sm text-neutral-500 dark:text-neutral-400 tabular-nums">
-            @{profile.handle} · {profile.completed_connections} phiên trò chuyện ·{' '}
-            {mySignals.length} Signal đang bật
+            @{profile.handle} · {profile.completed_connections} {p.sessionsLabel} ·{' '}
+            {mySignals.length} {p.activeSignalsLabel}
             {genderLabel ? ` · ${genderLabel}` : ''}
             {userSettings.showBirthDateOnProfile && profile.birth_date
               ? ` · ${profile.birth_date}`
@@ -474,7 +483,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <section className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-6 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-display text-base font-semibold text-[#111111] dark:text-[#F5F5F5]">
-                Giới thiệu nhịp giao tiếp
+                {p.bioTitle}
               </h3>
               {!editingBio && (
                 <button
@@ -486,7 +495,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   className="inline-flex items-center gap-1 text-xs font-medium text-neutral-500 hover:text-[#111111] dark:hover:text-[#F5F5F5] cursor-pointer"
                 >
                   <Pencil className="w-3.5 h-3.5" />
-                  <span>Sửa</span>
+                  <span>{p.edit}</span>
                 </button>
               )}
             </div>
@@ -497,7 +506,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   rows={3}
                   value={bioDraft}
                   onChange={(e) => setBioDraft(e.target.value)}
-                  placeholder="Viết vài dòng nhẹ nhàng về sở thích hoặc nhịp độ bạn thích..."
+                  placeholder={p.bioPlaceholder}
                   className="w-full rounded-2xl bg-white dark:bg-[#222222] px-4 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none resize-none"
                 />
                 <div className="flex items-center gap-2">
@@ -506,7 +515,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     disabled={savingBio}
                     className="min-h-[38px] px-4 rounded-full bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-xs font-medium cursor-pointer"
                   >
-                    {savingBio ? 'Đang lưu...' : 'Lưu'}
+                    {savingBio ? p.saving : p.save}
                   </button>
                   <button
                     type="button"
@@ -516,14 +525,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     }}
                     className="min-h-[38px] px-4 rounded-full bg-white dark:bg-[#222222] text-xs text-neutral-600 dark:text-neutral-300 cursor-pointer"
                   >
-                    Hủy
+                    {p.cancel}
                   </button>
                 </div>
               </form>
             ) : (
               <p className="text-sm text-neutral-700 dark:text-neutral-300 leading-relaxed">
-                {profile.bio ||
-                  'Chưa có giới thiệu — bạn có thể thêm vài dòng nhẹ nhàng bất cứ lúc nào.'}
+                {profile.bio || p.emptyBio}
               </p>
             )}
           </section>
@@ -532,10 +540,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <section className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-6 space-y-3.5">
             <div className="space-y-0.5">
               <h3 className="font-display text-base font-semibold text-[#111111] dark:text-[#F5F5F5]">
-                Nhãn thoải mái
+                {p.comfortTagsTitle}
               </h3>
               <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                Giúp AI Assistant và người cùng tần số hiểu ranh giới giao tiếp của bạn
+                {p.comfortTagsDesc}
               </p>
             </div>
 
@@ -555,7 +563,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     }`}
                   >
                     {active && <Check className="w-3.5 h-3.5 shrink-0" />}
-                    <span>{tag}</span>
+                    <span>{translateComfortTag(tag, language)}</span>
                   </button>
                 );
               })}
@@ -568,7 +576,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <section className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-6 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-display text-base font-semibold text-[#111111] dark:text-[#F5F5F5]">
-                Intent đang hoạt động
+                {p.activeIntentTitle}
               </h3>
               <button
                 type="button"
@@ -583,16 +591,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             {activeIntent ? (
               <div className="space-y-1.5">
                 <div className="text-sm font-medium text-[#111111] dark:text-[#F5F5F5]">
-                  {activeIntent.inferred_topic || 'Kết nối nhẹ nhàng'}
+                  {activeIntent.inferred_topic || p.defaultIntentTopic}
                 </div>
                 <div className="text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">
-                  Nhịp độ {activeIntent.pace === 'slow' ? 'chậm rãi' : 'dịu nhẹ'} ·{' '}
+                  {activeIntent.pace === 'slow' ? labels.paceSlow : labels.paceGentle} ·{' '}
                   {activeIntent.seeking.slice(0, 3).join(', ')}
                 </div>
               </div>
             ) : (
               <p className="text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">
-                Chưa có Intent nào. Hãy trò chuyện với AI Assistant khi bạn muốn tìm người cùng tần số.
+                {p.noIntentMsg}
               </p>
             )}
           </section>
@@ -601,28 +609,28 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <section className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-6 space-y-3.5">
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-display text-base font-semibold text-[#111111] dark:text-[#F5F5F5]">
-                Signals 12h của bạn
+                {p.mySignalsTitle}
               </h3>
               <button
                 type="button"
                 onClick={onOpenSignals}
                 className="text-xs font-medium text-neutral-500 hover:text-[#111111] dark:hover:text-[#F5F5F5] cursor-pointer"
               >
-                Xem danh sách
+                {p.viewList}
               </button>
             </div>
 
             {mySignals.length === 0 ? (
               <div className="space-y-3">
                 <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                  Chưa có signals nào bạn đăng trong 12 giờ qua.
+                  {p.noSignals12h}
                 </p>
                 <button
                   type="button"
                   onClick={onOpenSignals}
                   className="min-h-[38px] px-4 py-1.5 rounded-full bg-white hover:bg-neutral-100 dark:bg-[#222222] dark:hover:bg-[#2A2A2A] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] cursor-pointer"
                 >
-                  Tạo Signal mới
+                  {p.createNewSignalBtn}
                 </button>
               </div>
             ) : (
@@ -634,7 +642,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   >
                     <div className="min-w-0 space-y-1">
                       <div className="text-xs text-neutral-400 dark:text-neutral-500 tabular-nums">
-                        {sig.symbol || '✦'} · {formatHoursLeft(sig.expires_at)}
+                        {sig.symbol || '✦'} · {formatLocalizedHoursLeft(sig.expires_at, language)}
                         {sig.story_data?.music_title
                           ? ` · ${sig.story_data.music_title}`
                           : ''}
@@ -647,7 +655,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       type="button"
                       disabled={deletingSignalId === sig.id}
                       onClick={() => handleDeleteOwnSignal(sig.id)}
-                      aria-label="Xóa Signal"
+                      aria-label={p.deleteSignalAria}
                       className="w-8 h-8 rounded-full bg-[#F4F4F4] hover:bg-neutral-200 dark:bg-[#2E2E2E] text-neutral-400 hover:text-red-500 flex items-center justify-center shrink-0 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />

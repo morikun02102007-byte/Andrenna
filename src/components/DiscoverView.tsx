@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Music, Plus, Send, Trash2, X } from 'lucide-react';
 import type { Profile, Signal, StoryPayload } from '../types/andrenna';
 import { deleteSignal } from '../lib/andrennaService';
+import { useLanguage } from '../lib/i18n';
+import { formatLocalizedHoursLeft, translateComfortTag } from '../lib/i18nPages';
 import {
   playStoryTrack,
   stopStoryAudio,
@@ -23,12 +25,6 @@ interface DiscoverViewProps {
   ) => Promise<void>;
 }
 
-function formatHoursLeft(expiresAt: string): string {
-  const diff = new Date(expiresAt).getTime() - Date.now();
-  if (diff <= 0) return 'sắp hết hạn';
-  return `còn ${Math.max(1, Math.ceil(diff / (1000 * 60 * 60)))} giờ`;
-}
-
 function hasVisualSignalContent(story?: StoryPayload): boolean {
   if (!story) return false;
   return Boolean(
@@ -48,6 +44,9 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
   onSignalDeleted,
   onStartChatWithMember,
 }) => {
+  const { language, pages } = useLanguage();
+  const d = pages.discover;
+  const labels = pages.labels;
   const [editorOpen, setEditorOpen] = useState(false);
   const [selectedSignal, setSelectedSignal] = useState<Signal | null>(null);
   const [viewerMusicPlaying, setViewerMusicPlaying] = useState(false);
@@ -121,7 +120,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
     try {
       await onStartChatWithMember(
         selectedSignal.user_id,
-        'Mở lời nhẹ nhàng từ Signal 12 giờ.',
+        d.directReason,
         directReply.trim() || undefined
       );
       setDirectReply('');
@@ -160,10 +159,10 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
       <div className="flex items-end justify-between gap-4 flex-wrap">
         <div className="space-y-1">
           <h1 className="font-display text-3xl font-semibold tracking-tight text-[#111111] dark:text-[#F5F5F5]">
-            Signals
+            {d.title}
           </h1>
           <p className="text-sm text-neutral-500 dark:text-neutral-400">
-            Danh sách Signals 12 giờ · Chia sẻ khoảnh khắc kèm ảnh, chữ, nhạc, hiệu ứng & nhãn dán
+            {d.subtitle}
           </p>
         </div>
 
@@ -173,12 +172,12 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
           className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-sm font-medium inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
         >
           <Plus className="w-4 h-4" />
-          <span>Đăng Signal</span>
+          <span>{d.postSignalBtn}</span>
         </button>
       </div>
 
       {/* Horizontal Signals List (12h Strip) */}
-      <section aria-label="Danh sách Signals 12 giờ" className="space-y-3">
+      <section aria-label={d.stripAria} className="space-y-3">
         <div className="flex items-center gap-4 overflow-x-auto no-scrollbar py-1">
           <button
             type="button"
@@ -189,17 +188,17 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
               <Plus className="w-5 h-5" />
             </span>
             <span className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400 group-hover:text-[#111111] dark:group-hover:text-[#F5F5F5] whitespace-nowrap">
-              Tạo Signal
+              {d.createSignal}
             </span>
           </button>
 
           {signals.length === 0 ? (
             <span className="text-xs text-neutral-400 dark:text-neutral-500 pl-2">
-              Chưa có signals nào
+              {d.noSignalsYet}
             </span>
           ) : (
             signals.map((sig) => {
-              const name = sig.profile?.display_name || 'Thành viên';
+              const name = sig.profile?.display_name || labels.memberFallback;
               const first = name.split(' ')[0];
               const thumbImage = sig.story_data?.background_image;
               const thumbBg = sig.story_data?.background_gradient;
@@ -239,7 +238,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                     )}
                   </span>
                   <span className="text-[11px] text-neutral-500 dark:text-neutral-400 group-hover:text-[#111111] dark:group-hover:text-[#F5F5F5] truncate w-full text-center">
-                    {sig.user_id === currentUser.id ? 'Bạn' : first}
+                    {sig.user_id === currentUser.id ? labels.youBadge : first}
                   </span>
                 </button>
               );
@@ -252,12 +251,10 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
       {filteredSignals.length === 0 ? (
         <div className="py-16 px-6 rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] text-center space-y-4 max-w-xl mx-auto">
           <h2 className="font-display text-2xl font-semibold text-[#111111] dark:text-[#F5F5F5]">
-            {searchQuery.trim()
-              ? 'Không tìm thấy signals nào khớp từ khóa'
-              : 'Chưa có signals nào'}
+            {searchQuery.trim() ? d.noMatchSearch : d.noSignalsYet}
           </h2>
           <p className="text-sm text-neutral-500 dark:text-neutral-400 leading-relaxed">
-            Mở Signals Editor để tạo một Signal mới với ảnh, chữ, nhạc, hiệu ứng và nhãn dán. Signal của bạn sẽ hiển thị ngay trên danh sách này trong 12 giờ.
+            {d.emptyDesc}
           </p>
           <div className="pt-2">
             <button
@@ -265,21 +262,21 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
               onClick={() => setEditorOpen(true)}
               className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-sm font-medium cursor-pointer"
             >
-              Mở Signals Editor
+              {d.openEditorBtn}
             </button>
           </div>
         </div>
       ) : (
-        <section aria-label="Tất cả Signals đang hoạt động" className="space-y-4">
+        <section aria-label={d.allSignalsAria} className="space-y-4">
           <div className="text-xs text-neutral-400 dark:text-neutral-500 tabular-nums">
-            Signals đang hiển thị ({filteredSignals.length})
+            {d.showingCount} ({filteredSignals.length})
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
             {filteredSignals.map((sig) => {
               const rich = hasVisualSignalContent(sig.story_data);
-              const authorName = sig.profile?.display_name || 'Thành viên';
-              const authorHandle = sig.profile?.handle || 'thanhvien';
+              const authorName = sig.profile?.display_name || labels.memberFallback;
+              const authorHandle = sig.profile?.handle || 'member';
               const isOwn = sig.user_id === currentUser.id;
 
               return (
@@ -316,7 +313,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                     )}
 
                     <div className="flex items-center justify-between gap-2 text-xs text-neutral-400 dark:text-neutral-500 tabular-nums">
-                      <span>Signal · {formatHoursLeft(sig.expires_at)}</span>
+                      <span>Signal · {formatLocalizedHoursLeft(sig.expires_at, language)}</span>
                       {sig.story_data?.music_title && (
                         <span className="inline-flex items-center gap-1 text-[11px] text-neutral-500 dark:text-neutral-400 truncate max-w-[130px]">
                           <Music className="w-3 h-3 shrink-0" />
@@ -333,7 +330,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                   <div className="pt-1 flex items-center justify-between gap-2">
                     <div className="min-w-0">
                       <div className="text-xs font-medium text-[#111111] dark:text-[#F5F5F5] truncate">
-                        {isOwn ? `${authorName} (Bạn)` : authorName}
+                        {isOwn ? `${authorName} (${labels.youBadge})` : authorName}
                       </div>
                       <div className="text-[11px] text-neutral-400 dark:text-neutral-500 truncate">
                         @{authorHandle}
@@ -348,7 +345,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                           e.stopPropagation();
                           handleDeleteSignal(sig);
                         }}
-                        aria-label="Xóa Signal này"
+                        aria-label={d.deleteSignalAria}
                         className="w-8 h-8 rounded-full bg-white hover:bg-neutral-200 dark:bg-[#222222] dark:hover:bg-[#2E2E2E] flex items-center justify-center text-neutral-400 hover:text-red-500 shrink-0 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -368,7 +365,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
           className="fixed inset-0 z-50 bg-black/50 dark:bg-black/80 backdrop-blur-[3px] flex items-end sm:items-center justify-center p-0 sm:p-4"
           role="dialog"
           aria-modal="true"
-          aria-label="Xem Signal 12 giờ"
+          aria-label={d.lightboxAria}
         >
           <div className="w-full sm:max-w-3xl max-h-[92vh] overflow-y-auto calm-scroll bg-white dark:bg-[#141414] rounded-t-3xl sm:rounded-3xl p-6 sm:p-8">
             <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
@@ -396,18 +393,20 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <div className="text-xs text-neutral-400 dark:text-neutral-500 tabular-nums">
-                      Signal 12 giờ · {formatHoursLeft(selectedSignal.expires_at)}
+                      {d.signal12h} · {formatLocalizedHoursLeft(selectedSignal.expires_at, language)}
                     </div>
                     <h3 className="mt-1 font-display text-xl font-semibold text-[#111111] dark:text-[#F5F5F5]">
-                      {selectedSignal.profile?.display_name || 'Thành viên'}{' '}
+                      {selectedSignal.profile?.display_name || labels.memberFallback}{' '}
                       <span className="text-sm font-normal text-neutral-400 dark:text-neutral-500">
-                        @{selectedSignal.profile?.handle || 'thanhvien'}
+                        @{selectedSignal.profile?.handle || 'member'}
                       </span>
                     </h3>
                     {selectedSignal.profile?.comfort_tags &&
                       selectedSignal.profile.comfort_tags.length > 0 && (
                         <div className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
-                          {selectedSignal.profile.comfort_tags.join(' · ')}
+                          {selectedSignal.profile.comfort_tags
+                            .map((tg) => translateComfortTag(tg, language))
+                            .join(' · ')}
                         </div>
                       )}
                   </div>
@@ -418,7 +417,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                       stopStoryAudio();
                       setSelectedSignal(null);
                     }}
-                    aria-label="Đóng"
+                    aria-label={d.closeAria}
                     className="w-10 h-10 rounded-full bg-[#F4F4F4] dark:bg-[#1C1C1C] flex items-center justify-center text-[#111111] dark:text-[#F5F5F5] shrink-0 cursor-pointer"
                   >
                     <X className="w-4 h-4" />
@@ -439,7 +438,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                         type="text"
                         value={directReply}
                         onChange={(e) => setDirectReply(e.target.value)}
-                        placeholder="Gửi lời chào nhẹ từ Signal này..."
+                        placeholder={d.replyPlaceholder}
                         className="flex-1 min-h-[46px] rounded-full bg-[#F4F4F4] dark:bg-[#1C1C1C] px-4 py-2 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:bg-[#ECECEC] dark:focus:bg-[#242424]"
                       />
                       <button
@@ -448,14 +447,14 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                         className="min-h-[46px] px-5 py-2 rounded-full bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-sm font-medium inline-flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50"
                       >
                         <Send className="w-3.5 h-3.5" />
-                        <span>{sendingChat ? 'Đang mở...' : 'Nhắn 1-1'}</span>
+                        <span>{sendingChat ? d.openingChat : d.chat1on1}</span>
                       </button>
                     </div>
                   </form>
                 ) : (
                   <div className="flex items-center justify-between gap-3 pt-1 flex-wrap">
                     <span className="text-xs text-neutral-400 dark:text-neutral-500">
-                      Đây là Signal của bạn. Không đếm lượt xem hay lượt thích.
+                      {d.ownSignalHint}
                     </span>
                     <button
                       type="button"
@@ -465,7 +464,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       <span>
-                        {deletingId === selectedSignal.id ? 'Đang xóa...' : 'Xóa Signal'}
+                        {deletingId === selectedSignal.id ? d.deleting : d.deleteSignalBtn}
                       </span>
                     </button>
                   </div>

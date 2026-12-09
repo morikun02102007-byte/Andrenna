@@ -17,6 +17,7 @@ import {
   type SlowLetter,
   type SmallGroupMessage,
 } from '../types/andrenna';
+import { useLanguage } from '../lib/i18n';
 import {
   SMALL_GROUP_ROOMS,
   createSlowLetter,
@@ -43,9 +44,9 @@ interface AssistantFeatureDrawersProps {
   onSignalCreated: (signal: Signal) => void;
 }
 
-function formatShortTime(iso: string): string {
+function formatShortTime(iso: string, locale: string): string {
   try {
-    return new Date(iso).toLocaleString('vi-VN', {
+    return new Date(iso).toLocaleString(locale, {
       hour: '2-digit',
       minute: '2-digit',
       day: '2-digit',
@@ -89,6 +90,9 @@ export const AssistantFeatureDrawers: React.FC<AssistantFeatureDrawersProps> = (
   onClose,
   onSignalCreated,
 }) => {
+  const { pages, languageMeta } = useLanguage();
+  const d = pages.drawers;
+
   // Small group state
   const [roomId, setRoomId] = useState<string>(
     initialRoomId || SMALL_GROUP_ROOMS[0].id
@@ -100,8 +104,8 @@ export const AssistantFeatureDrawers: React.FC<AssistantFeatureDrawersProps> = (
   const [letters, setLetters] = useState<SlowLetter[]>([]);
   const [letterTitle, setLetterTitle] = useState('');
   const [letterContent, setLetterContent] = useState('');
-  const [letterMood, setLetterMood] = useState('Nhẹ nhàng');
-  const [letterPace, setLetterPace] = useState('Nhịp chậm 12h–24h');
+  const [letterMood, setLetterMood] = useState('');
+  const [letterPace, setLetterPace] = useState('');
 
   // Saved space state
   const [savedItems, setSavedItems] = useState<SavedSpaceItem[]>([]);
@@ -162,8 +166,8 @@ export const AssistantFeatureDrawers: React.FC<AssistantFeatureDrawersProps> = (
       author: currentUser,
       title: letterTitle,
       content: letterContent,
-      moodLabel: letterMood,
-      paceLabel: letterPace,
+      moodLabel: letterMood || d.moodOptions[0],
+      paceLabel: letterPace || d.paceOptions[0],
     });
     if (created) {
       setLetters((prev) => [created, ...prev]);
@@ -205,10 +209,10 @@ export const AssistantFeatureDrawers: React.FC<AssistantFeatureDrawersProps> = (
   };
 
   const titleByKind: Record<Exclude<AssistantDrawerKind, null>, string> = {
-    'short-signal': 'Tín hiệu ngắn 12 giờ',
-    'small-group': 'Phòng nhóm nhỏ cùng nhịp sống',
-    'slow-letter': 'Thư chậm không vội vã',
-    'saved-space': 'Không gian & ảnh đã lưu',
+    'short-signal': d.titles['short-signal'],
+    'small-group': d.titles['small-group'],
+    'slow-letter': d.titles['slow-letter'],
+    'saved-space': d.titles['saved-space'],
   };
 
   const IconByKind: Record<
@@ -221,6 +225,10 @@ export const AssistantFeatureDrawers: React.FC<AssistantFeatureDrawersProps> = (
     'saved-space': Bookmark,
   };
   const HeaderIcon = IconByKind[activeDrawer];
+  const effectiveMood =
+    letterMood && d.moodOptions.includes(letterMood) ? letterMood : d.moodOptions[0];
+  const effectivePace =
+    letterPace && d.paceOptions.includes(letterPace) ? letterPace : d.paceOptions[0];
 
   return (
     <div
@@ -241,7 +249,7 @@ export const AssistantFeatureDrawers: React.FC<AssistantFeatureDrawersProps> = (
           <button
             type="button"
             onClick={onClose}
-            aria-label="Đóng cửa sổ"
+            aria-label={d.closeAria}
             className="w-10 h-10 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] flex items-center justify-center text-[#111111] dark:text-[#F5F5F5] shrink-0 cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -285,7 +293,7 @@ export const AssistantFeatureDrawers: React.FC<AssistantFeatureDrawersProps> = (
               <div className="flex-1 space-y-3 min-h-[200px]">
                 {groupMessages.length === 0 ? (
                   <p className="text-sm text-neutral-500 dark:text-neutral-400 py-8 text-center">
-                    Phòng nhóm đang yên tĩnh. Bạn có thể gửi vài dòng mở lời nhẹ nhàng bất cứ lúc nào.
+                    {d.emptyRoom}
                   </p>
                 ) : (
                   groupMessages.map((m) => (
@@ -298,7 +306,7 @@ export const AssistantFeatureDrawers: React.FC<AssistantFeatureDrawersProps> = (
                           {m.sender_name}
                         </span>
                         <span className="tabular-nums">
-                          {formatShortTime(m.created_at)}
+                          {formatShortTime(m.created_at, languageMeta.htmlLang)}
                         </span>
                       </div>
                       <p className="text-sm text-neutral-700 dark:text-neutral-300 leading-relaxed whitespace-pre-wrap">
@@ -317,13 +325,13 @@ export const AssistantFeatureDrawers: React.FC<AssistantFeatureDrawersProps> = (
                   type="text"
                   value={groupDraft}
                   onChange={(e) => setGroupDraft(e.target.value)}
-                  placeholder="Nhắn vài dòng nhẹ nhàng vào phòng..."
+                  placeholder={d.roomPlaceholder}
                   className="flex-1 min-h-[46px] rounded-full bg-[#F4F4F4] dark:bg-[#1C1C1C] px-4 py-2.5 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none"
                 />
                 <button
                   type="submit"
                   disabled={!groupDraft.trim()}
-                  aria-label="Gửi tin vào phòng nhóm"
+                  aria-label={d.sendRoomAria}
                   className="w-11 h-11 rounded-full bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] flex items-center justify-center shrink-0 disabled:opacity-30 cursor-pointer"
                 >
                   <Send className="w-4 h-4" />
@@ -336,7 +344,7 @@ export const AssistantFeatureDrawers: React.FC<AssistantFeatureDrawersProps> = (
           {activeDrawer === 'slow-letter' && (
             <div className="space-y-6">
               <p className="text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
-                Thư chậm dành cho những suy nghĩ muốn viết đầy đủ hơn một dòng chat nhanh. Không có áp lực phải trả lời ngay lập tức.
+                {d.slowLetterIntro}
               </p>
 
               <form
@@ -348,31 +356,32 @@ export const AssistantFeatureDrawers: React.FC<AssistantFeatureDrawersProps> = (
                   required
                   value={letterTitle}
                   onChange={(e) => setLetterTitle(e.target.value)}
-                  placeholder="Tiêu đề bức thư (ví dụ: Gửi một buổi tối mưa yên tĩnh)"
+                  placeholder={d.letterTitlePlaceholder}
                   className="w-full min-h-[44px] rounded-xl bg-white dark:bg-[#222222] px-3.5 py-2 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 focus:outline-none"
                 />
 
                 <div className="grid grid-cols-2 gap-2.5">
                   <select
-                    value={letterMood}
+                    value={effectiveMood}
                     onChange={(e) => setLetterMood(e.target.value)}
-                    aria-label="Sắc thái thư"
                     className="min-h-[40px] rounded-xl bg-white dark:bg-[#222222] px-3 text-xs text-[#111111] dark:text-[#F5F5F5] focus:outline-none"
                   >
-                    <option value="Nhẹ nhàng">Sắc thái: Nhẹ nhàng</option>
-                    <option value="Suy ngẫm">Sắc thái: Suy ngẫm</option>
-                    <option value="Tìm đồng điệu">Sắc thái: Tìm đồng điệu</option>
-                    <option value="Cần lắng nghe">Sắc thái: Cần lắng nghe</option>
+                    {d.moodOptions.map((mood) => (
+                      <option key={mood} value={mood}>
+                        {mood}
+                      </option>
+                    ))}
                   </select>
                   <select
-                    value={letterPace}
+                    value={effectivePace}
                     onChange={(e) => setLetterPace(e.target.value)}
-                    aria-label="Nhịp hồi âm"
                     className="min-h-[40px] rounded-xl bg-white dark:bg-[#222222] px-3 text-xs text-[#111111] dark:text-[#F5F5F5] focus:outline-none"
                   >
-                    <option value="Nhịp chậm 12h–24h">Nhịp chậm 12h–24h</option>
-                    <option value="Không cần hồi âm gấp">Không cần hồi âm gấp</option>
-                    <option value="Chỉ để đọc và thấu hiểu">Chỉ để đọc và thấu hiểu</option>
+                    {d.paceOptions.map((paceOpt) => (
+                      <option key={paceOpt} value={paceOpt}>
+                        {paceOpt}
+                      </option>
+                    ))}
                   </select>
                 </div>
 
@@ -381,7 +390,7 @@ export const AssistantFeatureDrawers: React.FC<AssistantFeatureDrawersProps> = (
                   required
                   value={letterContent}
                   onChange={(e) => setLetterContent(e.target.value)}
-                  placeholder="Viết những điều bạn muốn gửi gắm thật chậm rãi..."
+                  placeholder={d.letterContentPlaceholder}
                   className="w-full rounded-xl bg-white dark:bg-[#222222] px-3.5 py-2.5 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 focus:outline-none resize-none"
                 />
 
@@ -391,17 +400,17 @@ export const AssistantFeatureDrawers: React.FC<AssistantFeatureDrawersProps> = (
                   className="min-h-[42px] px-5 py-2 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40 whitespace-nowrap"
                 >
                   <Mail className="w-3.5 h-3.5" />
-                  <span>Gửi vào hòm thư chậm</span>
+                  <span>{d.sendLetterBtn}</span>
                 </button>
               </form>
 
               <div className="space-y-3">
                 <div className="text-xs text-neutral-400 dark:text-neutral-500 tabular-nums">
-                  Thư đã lưu gần đây ({letters.length})
+                  {d.recentLettersCount} ({letters.length})
                 </div>
                 {letters.length === 0 ? (
                   <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                    Chưa có bức thư chậm nào được gửi.
+                    {d.noLetters}
                   </p>
                 ) : (
                   letters.map((lt) => (
@@ -411,7 +420,7 @@ export const AssistantFeatureDrawers: React.FC<AssistantFeatureDrawersProps> = (
                     >
                       <div className="text-xs text-neutral-400 dark:text-neutral-500 tabular-nums">
                         {lt.author_name} · {lt.mood_label} · {lt.pace_label} ·{' '}
-                        {formatShortTime(lt.created_at)}
+                        {formatShortTime(lt.created_at, languageMeta.htmlLang)}
                       </div>
                       <div className="font-display text-base font-semibold text-[#111111] dark:text-[#F5F5F5]">
                         {lt.title}
@@ -430,7 +439,7 @@ export const AssistantFeatureDrawers: React.FC<AssistantFeatureDrawersProps> = (
           {activeDrawer === 'saved-space' && (
             <div className="space-y-6">
               <p className="text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
-                Lưu lại những ý định, góc nhìn thẩm mỹ, ghi chú cá nhân hoặc hình ảnh cảm hứng để dùng khi trò chuyện hoặc collab.
+                {d.savedSpaceIntro}
               </p>
 
               <form
@@ -441,7 +450,7 @@ export const AssistantFeatureDrawers: React.FC<AssistantFeatureDrawersProps> = (
                   type="text"
                   value={spaceTitle}
                   onChange={(e) => setSpaceTitle(e.target.value)}
-                  placeholder="Tiêu đề (ví dụ: Bảng màu tối giản / Ý tưởng collab)"
+                  placeholder={d.spaceTitlePlaceholder}
                   className="w-full min-h-[44px] rounded-xl bg-white dark:bg-[#222222] px-3.5 py-2 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 focus:outline-none"
                 />
 
@@ -449,7 +458,7 @@ export const AssistantFeatureDrawers: React.FC<AssistantFeatureDrawersProps> = (
                   rows={3}
                   value={spaceContent}
                   onChange={(e) => setSpaceContent(e.target.value)}
-                  placeholder="Ghi chú ngắn, cảm hứng hoặc tiêu chí bạn muốn giữ lại..."
+                  placeholder={d.spaceContentPlaceholder}
                   className="w-full rounded-xl bg-white dark:bg-[#222222] px-3.5 py-2.5 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 focus:outline-none resize-none"
                 />
 
@@ -457,7 +466,7 @@ export const AssistantFeatureDrawers: React.FC<AssistantFeatureDrawersProps> = (
                   <div className="relative rounded-xl overflow-hidden max-h-48">
                     <img
                       src={spaceImage}
-                      alt="Xem trước ảnh lưu không gian"
+                      alt={spaceTitle || d.titles['saved-space']}
                       referrerPolicy="no-referrer"
                       className="w-full h-full object-cover"
                     />
@@ -467,7 +476,7 @@ export const AssistantFeatureDrawers: React.FC<AssistantFeatureDrawersProps> = (
                 <div className="flex items-center justify-between gap-3 flex-wrap">
                   <label className="min-h-[40px] px-3.5 py-2 rounded-full bg-white dark:bg-[#222222] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 cursor-pointer">
                     <ImageIcon className="w-3.5 h-3.5" />
-                    <span>{spaceImage ? 'Đổi ảnh' : 'Thêm ảnh'}</span>
+                    <span>{spaceImage ? d.changeImage : d.addImage}</span>
                     <input
                       type="file"
                       accept="image/*"
@@ -481,18 +490,18 @@ export const AssistantFeatureDrawers: React.FC<AssistantFeatureDrawersProps> = (
                     disabled={!spaceTitle.trim() && !spaceContent.trim() && !spaceImage}
                     className="min-h-[40px] px-5 py-2 rounded-full bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-xs font-medium cursor-pointer disabled:opacity-40 whitespace-nowrap"
                   >
-                    Lưu vào không gian
+                    {d.saveToSpaceBtn}
                   </button>
                 </div>
               </form>
 
               <div className="space-y-3">
                 <div className="text-xs text-neutral-400 dark:text-neutral-500 tabular-nums">
-                  Đã lưu ({savedItems.length})
+                  {d.savedCount} ({savedItems.length})
                 </div>
                 {savedItems.length === 0 ? (
                   <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                    Chưa có mục nào được lưu. Bạn có thể lưu trực tiếp tại đây hoặc bấm lưu trên gợi ý trong khung chat.
+                    {d.noSavedItems}
                   </p>
                 ) : (
                   savedItems.map((item) => (
@@ -506,13 +515,13 @@ export const AssistantFeatureDrawers: React.FC<AssistantFeatureDrawersProps> = (
                             {item.title}
                           </div>
                           <div className="text-[11px] text-neutral-400 dark:text-neutral-500 tabular-nums">
-                            {formatShortTime(item.created_at)}
+                            {formatShortTime(item.created_at, languageMeta.htmlLang)}
                           </div>
                         </div>
                         <button
                           type="button"
                           onClick={() => handleDeleteSpaceItem(item.id)}
-                          aria-label="Xóa mục đã lưu"
+                          aria-label={d.deleteSavedAria}
                           className="w-8 h-8 rounded-full hover:bg-white dark:hover:bg-[#242424] flex items-center justify-center text-neutral-400 hover:text-[#111111] dark:hover:text-[#F5F5F5] cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />

@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowUpRight, Compass, Users } from 'lucide-react';
+import { ArrowUpRight, Compass } from 'lucide-react';
 import type { Intent, MatchCandidate, Profile } from '../types/andrenna';
 import { findKindredMatches } from '../lib/andrennaService';
+import { useLanguage } from '../lib/i18n';
+import { translateComfortTag } from '../lib/i18nPages';
 
 interface IntentConnectionsViewProps {
   currentUser: Profile;
@@ -18,6 +20,9 @@ export const IntentConnectionsView: React.FC<IntentConnectionsViewProps> = ({
   onStartChat,
   onOpenAssistant,
 }) => {
+  const { language, pages } = useLanguage();
+  const ic = pages.intents;
+  const labels = pages.labels;
   const [matches, setMatches] = useState<MatchCandidate[]>([]);
   const [loading, setLoading] = useState(true);
   const [startingId, setStartingId] = useState<string | null>(null);
@@ -65,15 +70,17 @@ export const IntentConnectionsView: React.FC<IntentConnectionsViewProps> = ({
       {/* Top Active Intent Summary */}
       <div className="max-w-2xl space-y-3">
         <div className="text-xs text-neutral-400 dark:text-neutral-500">
-          Kết nối Intent
+          {ic.sectionLabel}
         </div>
         <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-[#111111] dark:text-[#F5F5F5]">
-          {activeIntent?.inferred_topic || 'Những người đang cùng tần số với bạn'}
+          {activeIntent?.inferred_topic || ic.defaultHeading}
         </h1>
         <p className="text-sm text-neutral-500 dark:text-neutral-400 leading-relaxed">
           {activeIntent
-            ? `Nhịp độ ${activeIntent.pace === 'slow' ? 'chậm rãi' : 'dịu nhẹ'} · Đang tìm ${activeIntent.seeking.slice(0, 3).join(', ')}.`
-            : 'Nói chuyện với AI Assistant để hệ thống hiểu tâm trạng hiện tại và tìm người bổ trợ cho bạn.'}
+            ? `${ic.paceLabel} ${
+                activeIntent.pace === 'slow' ? labels.paceSlow : labels.paceGentle
+              } · ${ic.seekingLabel} ${activeIntent.seeking.slice(0, 3).join(', ')}.`
+            : ic.noIntentDesc}
         </p>
         <div className="pt-1">
           <button
@@ -83,7 +90,7 @@ export const IntentConnectionsView: React.FC<IntentConnectionsViewProps> = ({
           >
             <Compass className="w-3.5 h-3.5" />
             <span>
-              {activeIntent ? 'Cập nhật Intent cùng AI' : 'Tạo Intent với AI Assistant'}
+              {activeIntent ? ic.updateIntentBtn : ic.createIntentBtn}
             </span>
           </button>
         </div>
@@ -92,15 +99,15 @@ export const IntentConnectionsView: React.FC<IntentConnectionsViewProps> = ({
       {/* Matches Masonry Grid */}
       {loading ? (
         <div className="py-16 text-sm text-neutral-400 dark:text-neutral-500">
-          Đang tìm kiếm những kết nối đồng điệu...
+          {ic.loadingMatches}
         </div>
       ) : filtered.length === 0 ? (
         <div className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-8 max-w-lg space-y-4">
           <div className="font-display text-xl font-semibold text-[#111111] dark:text-[#F5F5F5]">
-            Chưa có kết nối Intent nào
+            {ic.emptyTitle}
           </div>
           <p className="text-sm text-neutral-500 dark:text-neutral-400">
-            Hãy trò chuyện với AI Assistant để thiết lập Intent và tìm những người cùng tần số nhé.
+            {ic.emptyDesc}
           </p>
         </div>
       ) : (
@@ -120,7 +127,8 @@ export const IntentConnectionsView: React.FC<IntentConnectionsViewProps> = ({
                   </div>
                 </div>
                 <span className="text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] tabular-nums">
-                  {candidate.match_score}% phù hợp
+                  {candidate.match_score}
+                  {ic.matchScoreSuffix}
                 </span>
               </div>
 
@@ -136,7 +144,9 @@ export const IntentConnectionsView: React.FC<IntentConnectionsViewProps> = ({
 
               {candidate.profile.comfort_tags.length > 0 && (
                 <div className="text-xs text-neutral-400 dark:text-neutral-500">
-                  {candidate.profile.comfort_tags.join(' · ')}
+                  {candidate.profile.comfort_tags
+                    .map((tg) => translateComfortTag(tg, language))
+                    .join(' · ')}
                 </div>
               )}
 
@@ -149,8 +159,8 @@ export const IntentConnectionsView: React.FC<IntentConnectionsViewProps> = ({
                 >
                   <span>
                     {startingId === candidate.profile.id
-                      ? 'Đang mở phòng...'
-                      : 'Bắt đầu nhắn 1-1'}
+                      ? ic.openingRoom
+                      : ic.startChatBtn}
                   </span>
                   <ArrowUpRight className="w-4 h-4" />
                 </button>

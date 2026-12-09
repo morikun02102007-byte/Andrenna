@@ -19,6 +19,7 @@ import {
   type UserSettings,
 } from '../lib/userSettings';
 import { useLanguage } from '../lib/i18n';
+import { translateComfortTag, translateGender } from '../lib/i18nPages';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import type { InfoRoute } from './MinimalFooter';
 import type { ProfileUpdateInput } from './ProfileView';
@@ -45,7 +46,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onOpenInfo,
   onSignOut,
 }) => {
-  const { t } = useLanguage();
+  const { t, pages, language, languageMeta } = useLanguage();
+  const sf = pages.settingsFull;
   const [activeTab, setActiveTab] = useState<SettingsTab>('account');
 
   const settingsTabs: Array<{
@@ -93,7 +95,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
-  const flashNotice = (label = 'Đã lưu cài đặt') => {
+  const flashNotice = (label = sf.savedToast) => {
     setSavedNotice(label);
     window.setTimeout(() => {
       setSavedNotice((cur) => (cur === label ? null : cur));
@@ -103,7 +105,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const updatePref = <K extends keyof UserSettings>(
     key: K,
     value: UserSettings[K],
-    notice = 'Đã cập nhật tùy chọn'
+    notice = sf.prefToast
   ) => {
     const next = saveUserSettings(profile.id, { ...settings, [key]: value });
     setSettings(next);
@@ -125,7 +127,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         birth_date: birthDate,
         gender,
       });
-      flashNotice('Đã lưu thông tin tài khoản');
+      flashNotice(sf.accountSavedToast);
     } finally {
       setSavingAccount(false);
     }
@@ -137,7 +139,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       ? current.filter((t) => t !== tag)
       : [...current, tag];
     await onUpdateProfile({ comfort_tags: next });
-    flashNotice('Đã cập nhật nhãn thoải mái');
+    flashNotice(sf.tagsSavedToast);
   };
 
   return (
@@ -250,20 +252,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <label className="block space-y-1.5">
                   <span className="text-xs text-neutral-500 dark:text-neutral-400">
-                    Họ
+                    {sf.firstName}
                   </span>
                   <input
                     type="text"
                     value={firstName}
                     onChange={(e) => setFirstName(e.target.value)}
-                    placeholder="Nguyễn"
+                    placeholder="Alex"
                     className="w-full min-h-[44px] rounded-2xl bg-white dark:bg-[#222222] px-4 py-2.5 text-sm text-[#111111] dark:text-[#F5F5F5] focus:outline-none"
                   />
                 </label>
 
                 <label className="block space-y-1.5">
                   <span className="text-xs text-neutral-500 dark:text-neutral-400">
-                    Tên
+                    {sf.lastName}
                   </span>
                   <input
                     type="text"
@@ -276,34 +278,34 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                 <label className="block space-y-1.5">
                   <span className="text-xs text-neutral-500 dark:text-neutral-400">
-                    Tên hiển thị trên ANDRENNA
+                    {sf.displayName}
                   </span>
                   <input
                     type="text"
                     required
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
-                    placeholder="Tên bạn muốn mọi người thấy"
+                    placeholder={sf.displayNamePlaceholder}
                     className="w-full min-h-[44px] rounded-2xl bg-white dark:bg-[#222222] px-4 py-2.5 text-sm text-[#111111] dark:text-[#F5F5F5] focus:outline-none"
                   />
                 </label>
 
                 <label className="block space-y-1.5">
                   <span className="text-xs text-neutral-500 dark:text-neutral-400">
-                    @handle định danh
+                    {sf.handle}
                   </span>
                   <input
                     type="text"
                     value={handle}
                     onChange={(e) => setHandle(e.target.value)}
-                    placeholder="vidu_tenban"
+                    placeholder="andrenna_member"
                     className="w-full min-h-[44px] rounded-2xl bg-white dark:bg-[#222222] px-4 py-2.5 text-sm text-[#111111] dark:text-[#F5F5F5] focus:outline-none"
                   />
                 </label>
 
                 <label className="block space-y-1.5">
                   <span className="text-xs text-neutral-500 dark:text-neutral-400">
-                    Ngày sinh
+                    {sf.birthDate}
                   </span>
                   <input
                     type="date"
@@ -315,7 +317,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                 <label className="block space-y-1.5">
                   <span className="text-xs text-neutral-500 dark:text-neutral-400">
-                    Giới tính
+                    {sf.gender}
                   </span>
                   <select
                     value={gender}
@@ -324,7 +326,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   >
                     {GENDER_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
-                        {opt.label}
+                        {translateGender(opt.value, language)}
                       </option>
                     ))}
                   </select>
@@ -385,23 +387,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="rounded-2xl bg-white dark:bg-[#222222] p-4 flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <div className="text-sm font-medium text-[#111111] dark:text-[#F5F5F5]">
-                      Cỡ chữ hiển thị
+                      {sf.fontSizeTitle}
                     </div>
                     <div className="text-xs text-neutral-500 dark:text-neutral-400">
-                      Phóng nhẹ cỡ chữ giúp đọc tin nhắn và văn bản dài thoải mái hơn
+                      {sf.fontSizeDesc}
                     </div>
                   </div>
                   <div className="inline-flex items-center gap-1 rounded-full bg-[#F4F4F4] dark:bg-[#1A1A1A] p-1">
                     {(
                       [
-                        { id: 'default', label: 'Tiêu chuẩn' },
-                        { id: 'comfortable', label: 'Chữ lớn' },
+                        { id: 'default', label: sf.fontDefault },
+                        { id: 'comfortable', label: sf.fontLarge },
                       ] as Array<{ id: FontScaleMode; label: string }>
                     ).map((opt) => (
                       <button
                         key={opt.id}
                         type="button"
-                        onClick={() => updatePref('fontScale', opt.id, 'Đã đổi cỡ chữ')}
+                        onClick={() => updatePref('fontScale', opt.id, sf.prefToast)}
                         className={`min-h-[34px] px-3 py-1 rounded-full text-xs font-medium cursor-pointer transition-colors ${
                           settings.fontScale === opt.id
                             ? 'bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111]'
@@ -417,17 +419,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <label className="rounded-2xl bg-white dark:bg-[#222222] p-4 flex items-center justify-between gap-4 cursor-pointer">
                   <div>
                     <div className="text-sm font-medium text-[#111111] dark:text-[#F5F5F5]">
-                      Giảm hiệu ứng chuyển động
+                      {sf.reduceMotionTitle}
                     </div>
                     <div className="text-xs text-neutral-500 dark:text-neutral-400">
-                      Tắt các hiệu ứng chuyển cảnh nhằm hạn chế mỏi mắt hoặc rối thị giác
+                      {sf.reduceMotionDesc}
                     </div>
                   </div>
                   <input
                     type="checkbox"
                     checked={settings.reduceMotion}
                     onChange={(e) =>
-                      updatePref('reduceMotion', e.target.checked, 'Đã lưu tùy chọn chuyển động')
+                      updatePref('reduceMotion', e.target.checked, sf.prefToast)
                     }
                     className="w-5 h-5 accent-[#111111] dark:accent-[#F5F5F5] cursor-pointer"
                   />
@@ -436,17 +438,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <label className="rounded-2xl bg-white dark:bg-[#222222] p-4 flex items-center justify-between gap-4 cursor-pointer">
                   <div>
                     <div className="text-sm font-medium text-[#111111] dark:text-[#F5F5F5]">
-                      Âm thanh dịu nhẹ trên Signals
+                      {sf.signalSoundTitle}
                     </div>
                     <div className="text-xs text-neutral-500 dark:text-neutral-400">
-                      Cho phép tự động phát nhạc nền nhẹ khi bạn mở xem một Signal
+                      {sf.signalSoundDesc}
                     </div>
                   </div>
                   <input
                     type="checkbox"
                     checked={settings.soundEnabled}
                     onChange={(e) =>
-                      updatePref('soundEnabled', e.target.checked, 'Đã lưu cài đặt âm thanh')
+                      updatePref('soundEnabled', e.target.checked, sf.prefToast)
                     }
                     className="w-5 h-5 accent-[#111111] dark:accent-[#F5F5F5] cursor-pointer"
                   />
@@ -459,31 +461,31 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-6 sm:p-7 space-y-6">
               <div className="space-y-1">
                 <h2 className="font-display text-lg font-semibold text-[#111111] dark:text-[#F5F5F5]">
-                  Nhịp giao tiếp & Quyền riêng tư
+                  {sf.privacyTitle}
                 </h2>
                 <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                  Kiểm soát cách mọi người nhìn thấy bạn và tốc độ phản hồi mặc định.
+                  {sf.privacyDesc}
                 </p>
               </div>
 
               <div className="space-y-4">
                 <div className="rounded-2xl bg-white dark:bg-[#222222] p-4 space-y-2.5">
                   <div className="text-sm font-medium text-[#111111] dark:text-[#F5F5F5]">
-                    Nhịp độ phản hồi mong muốn mặc định
+                    {sf.defaultPaceTitle}
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {(
                       [
-                        { id: 'slow', label: 'Nhịp chậm 12h–24h' },
-                        { id: 'gentle', label: 'Dịu nhẹ, không giục rep' },
-                        { id: 'open', label: 'Cởi mở khi rảnh' },
+                        { id: 'slow', label: sf.paceSlowLabel },
+                        { id: 'gentle', label: sf.paceGentleLabel },
+                        { id: 'open', label: sf.paceOpenLabel },
                       ] as Array<{ id: DefaultPaceMode; label: string }>
                     ).map((pace) => (
                       <button
                         key={pace.id}
                         type="button"
                         onClick={() =>
-                          updatePref('defaultPace', pace.id, 'Đã lưu nhịp giao tiếp')
+                          updatePref('defaultPace', pace.id, sf.prefToast)
                         }
                         className={`min-h-[36px] px-3.5 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-colors ${
                           settings.defaultPace === pace.id
@@ -500,10 +502,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <label className="rounded-2xl bg-white dark:bg-[#222222] p-4 flex items-center justify-between gap-4 cursor-pointer">
                   <div>
                     <div className="text-sm font-medium text-[#111111] dark:text-[#F5F5F5]">
-                      Gợi ý tôi trong mục Kết nối Intent
+                      {sf.intentMatchTitle}
                     </div>
                     <div className="text-xs text-neutral-500 dark:text-neutral-400">
-                      Cho phép AI Assistant ghép ý định đang mở của bạn với người có cùng tần số
+                      {sf.intentMatchDesc}
                     </div>
                   </div>
                   <input
@@ -519,10 +521,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <label className="rounded-2xl bg-white dark:bg-[#222222] p-4 flex items-center justify-between gap-4 cursor-pointer">
                   <div>
                     <div className="text-sm font-medium text-[#111111] dark:text-[#F5F5F5]">
-                      Nhận lời chào 1-1 từ Signals 12h
+                      {sf.signalRepliesTitle}
                     </div>
                     <div className="text-xs text-neutral-500 dark:text-neutral-400">
-                      Người xem Signal của bạn có thể mở phòng nhắn tin riêng nhẹ nhàng
+                      {sf.signalRepliesDesc}
                     </div>
                   </div>
                   <input
@@ -538,10 +540,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <label className="rounded-2xl bg-white dark:bg-[#222222] p-4 flex items-center justify-between gap-4 cursor-pointer">
                   <div>
                     <div className="text-sm font-medium text-[#111111] dark:text-[#F5F5F5]">
-                      Hiển thị ngày sinh trên trang Profile
+                      {sf.showBirthDateTitle}
                     </div>
                     <div className="text-xs text-neutral-500 dark:text-neutral-400">
-                      Mặc định ẩn để giữ riêng tư tối đa
+                      {sf.showBirthDateDesc}
                     </div>
                   </div>
                   <input
@@ -556,7 +558,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                 <div className="rounded-2xl bg-white dark:bg-[#222222] p-4 space-y-3">
                   <div className="text-sm font-medium text-[#111111] dark:text-[#F5F5F5]">
-                    Nhãn thoải mái ưu tiên
+                    {sf.preferredTagsTitle}
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {COMFORT_TAGS.map((tag) => {
@@ -573,7 +575,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           }`}
                         >
                           {active && <Check className="w-3.5 h-3.5" />}
-                          <span>{tag}</span>
+                          <span>{translateComfortTag(tag, language)}</span>
                         </button>
                       );
                     })}
@@ -587,30 +589,33 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-6 sm:p-7 space-y-6">
               <div className="space-y-1">
                 <h2 className="font-display text-lg font-semibold text-[#111111] dark:text-[#F5F5F5]">
-                  Pháp lý, Dữ liệu & Phiên đăng nhập
+                  {sf.legalSectionTitle}
                 </h2>
                 <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                  Minh bạch quyền dữ liệu và quản lý phiên tài khoản của bạn.
+                  {sf.legalSectionDesc}
                 </p>
               </div>
 
               <div className="rounded-2xl bg-white dark:bg-[#222222] p-4 space-y-3">
                 {profile.legal_consent ? (
                   <p className="text-xs text-neutral-600 dark:text-neutral-300 leading-relaxed">
-                    Bạn đã đồng ý{' '}
+                    {sf.consentAcceptedPrefix}{' '}
                     <span className="font-medium text-[#111111] dark:text-[#F5F5F5]">
-                      Điều khoản v{profile.legal_consent.terms_version}
+                      {sf.consentTerms} v{profile.legal_consent.terms_version}
                     </span>{' '}
                     &{' '}
                     <span className="font-medium text-[#111111] dark:text-[#F5F5F5]">
-                      Quyền riêng tư v{profile.legal_consent.privacy_version}
+                      {sf.consentPrivacy} v{profile.legal_consent.privacy_version}
                     </span>{' '}
-                    vào{' '}
-                    {new Date(profile.legal_consent.accepted_at).toLocaleString('vi-VN')}.
+                    {sf.consentAt}{' '}
+                    {new Date(profile.legal_consent.accepted_at).toLocaleString(
+                      languageMeta.htmlLang
+                    )}
+                    .
                   </p>
                 ) : (
                   <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                    Chưa ghi nhận xác nhận điều khoản phiên bản mới nhất.
+                    {sf.consentMissing}
                   </p>
                 )}
 
@@ -620,28 +625,28 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     onClick={() => onOpenInfo('hub')}
                     className="px-3.5 py-2 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#2C2C2C] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] cursor-pointer"
                   >
-                    Trung tâm Pháp lý
+                    {sf.btnLegalHub}
                   </button>
                   <button
                     type="button"
                     onClick={() => onOpenInfo('privacy')}
                     className="px-3.5 py-2 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#2C2C2C] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] cursor-pointer"
                   >
-                    Chính sách Quyền riêng tư
+                    {sf.btnPrivacyPolicy}
                   </button>
                   <button
                     type="button"
                     onClick={() => onOpenInfo('account-deletion')}
                     className="px-3.5 py-2 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#2C2C2C] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] cursor-pointer"
                   >
-                    Xóa tài khoản & dữ liệu
+                    {sf.btnDeleteAccount}
                   </button>
                   <button
                     type="button"
                     onClick={() => onOpenInfo('contact')}
                     className="px-3.5 py-2 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#2C2C2C] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] cursor-pointer"
                   >
-                    Liên hệ hỗ trợ
+                    {sf.btnContactSupport}
                   </button>
                 </div>
               </div>
@@ -653,7 +658,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   className="flex-1 min-h-[46px] px-5 py-2.5 rounded-full bg-white hover:bg-neutral-100 dark:bg-[#222222] dark:hover:bg-[#2B2B2B] text-sm font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   <Compass className="w-4 h-4" />
-                  <span>Xem lại hướng dẫn sử dụng</span>
+                  <span>{sf.replayGuideBtn}</span>
                 </button>
 
                 <button
@@ -662,7 +667,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   className="flex-1 min-h-[46px] px-5 py-2.5 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-sm font-medium text-white dark:text-[#111111] inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   <LogOut className="w-4 h-4" />
-                  <span>Log Out · Đăng xuất</span>
+                  <span>{sf.logoutBtn}</span>
                 </button>
               </div>
             </div>

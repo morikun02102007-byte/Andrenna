@@ -12,9 +12,10 @@ import {
 } from 'lucide-react';
 import {
   LEGAL_DOCUMENTS,
-  LEGAL_LAST_UPDATED,
   type LegalDocId,
 } from '../data/legalDocuments';
+import { useLanguage } from '../lib/i18n';
+import { LanguageSwitcher } from './LanguageSwitcher';
 import { MinimalFooter, type InfoRoute } from './MinimalFooter';
 import { ThemeSwitcher } from './ThemeSwitcher';
 
@@ -27,26 +28,24 @@ interface LegalCenterViewProps {
 
 const SUPPORT_TICKETS_KEY = 'andrenna_support_inquiries_v1';
 
-const INQUIRY_TOPICS = [
-  'Hỗ trợ tài khoản & kỹ thuật',
-  'Quyền riêng tư & Xóa dữ liệu (Nghị định 13)',
-  'Báo cáo an toàn / Quấy rối',
-  'Khiếu nại bản quyền / DMCA',
-  'Góp ý phát triển ANDRENNA',
-] as const;
-
 export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
   activeRoute,
   onSelectRoute,
   onClose,
   embeddedInModal = false,
 }) => {
+  const { pages } = useLanguage();
+  const lg = pages.legal;
+
   const [contactName, setContactName] = useState('');
   const [contactEmail, setContactEmail] = useState('');
-  const [contactTopic, setContactTopic] = useState<string>(INQUIRY_TOPICS[0]);
+  const [contactTopic, setContactTopic] = useState<string>('');
   const [contactMessage, setContactMessage] = useState('');
   const [contactError, setContactError] = useState<string | null>(null);
   const [contactSubmitted, setContactSubmitted] = useState<string | null>(null);
+
+  const effectiveTopic =
+    contactTopic && lg.topics.includes(contactTopic) ? contactTopic : lg.topics[0];
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -67,11 +66,11 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
     setContactSubmitted(null);
 
     if (!contactName.trim() || !contactMessage.trim()) {
-      setContactError('Vui lòng nhập tên của bạn và nội dung cần trao đổi.');
+      setContactError(lg.errMissing);
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail.trim())) {
-      setContactError('Vui lòng nhập email liên hệ hợp lệ để chúng tôi phản hồi.');
+      setContactError(lg.errEmail);
       return;
     }
 
@@ -79,7 +78,7 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
       id: `ADR-${Date.now().toString().slice(-6)}`,
       name: contactName.trim(),
       email: contactEmail.trim().toLowerCase(),
-      topic: contactTopic,
+      topic: effectiveTopic,
       message: contactMessage.trim(),
       created_at: new Date().toISOString(),
     };
@@ -93,9 +92,7 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
       // Ignore storage failures
     }
 
-    setContactSubmitted(
-      `Yêu cầu mã ${ticket.id} đã được ghi nhận trên thiết bị của bạn. Đối với yêu cầu pháp lý khẩn cấp (xóa dữ liệu, DMCA hoặc an toàn), vui lòng gửi thêm tới email legal@andrenna.vn.`
-    );
+    setContactSubmitted(`${lg.submittedPrefix} ${ticket.id} ${lg.submittedSuffix}`);
     setContactMessage('');
   };
 
@@ -108,7 +105,7 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
       }
       role={embeddedInModal ? 'dialog' : undefined}
       aria-modal={embeddedInModal ? 'true' : undefined}
-      aria-label="Trung tâm thông tin và pháp lý ANDRENNA"
+      aria-label={lg.hubTitle}
     >
       {/* Top Floating Minimal Bar */}
       <div className="sticky top-0 z-20 bg-white/90 dark:bg-[#0B0B0B]/90 backdrop-blur-sm px-5 py-4 sm:px-10">
@@ -119,10 +116,10 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
             className="inline-flex items-center gap-2 min-h-[40px] px-3 py-1.5 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-xs sm:text-sm font-medium text-[#111111] dark:text-[#F5F5F5] transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>{activeDoc ? 'Tất cả tài liệu pháp lý' : 'Quay lại'}</span>
+            <span>{activeDoc ? lg.allDocsBtn : lg.backBtn}</span>
           </button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap justify-end">
             <button
               type="button"
               onClick={() => onSelectRoute('hub')}
@@ -132,7 +129,7 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
                   : 'bg-[#F4F4F4] text-neutral-600 hover:text-[#111111] dark:bg-[#1C1C1C] dark:text-neutral-300 dark:hover:text-[#F5F5F5]'
               }`}
             >
-              Trung tâm Pháp lý
+              {lg.tabHub}
             </button>
             <button
               type="button"
@@ -143,7 +140,7 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
                   : 'bg-[#F4F4F4] text-neutral-600 hover:text-[#111111] dark:bg-[#1C1C1C] dark:text-neutral-300 dark:hover:text-[#F5F5F5]'
               }`}
             >
-              Giới thiệu
+              {lg.tabAbout}
             </button>
             <button
               type="button"
@@ -154,14 +151,15 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
                   : 'bg-[#F4F4F4] text-neutral-600 hover:text-[#111111] dark:bg-[#1C1C1C] dark:text-neutral-300 dark:hover:text-[#F5F5F5]'
               }`}
             >
-              Liên hệ
+              {lg.tabContact}
             </button>
+            <LanguageSwitcher variant="header" />
             <ThemeSwitcher variant="icon" />
             {embeddedInModal && (
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="Đóng"
+                aria-label={lg.backBtn}
                 className="w-9 h-9 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] flex items-center justify-center text-[#111111] dark:text-[#F5F5F5] cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -178,13 +176,13 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
           <div className="space-y-10">
             <div className="max-w-2xl space-y-3">
               <div className="text-xs font-medium text-neutral-400 dark:text-neutral-500">
-                ANDRENNA · Trung tâm Pháp lý · Cập nhật {LEGAL_LAST_UPDATED} · Phiên bản 1.0.0
+                {lg.hubBadge}
               </div>
               <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-[#111111] dark:text-[#F5F5F5]">
-                Trung tâm Pháp lý & Quyền riêng tư
+                {lg.hubTitle}
               </h1>
               <p className="text-sm sm:text-base text-neutral-600 dark:text-neutral-300 leading-relaxed">
-                Toàn bộ 10 tài liệu quy định cách ANDRENNA vận hành mạng xã hội tối giản, bảo vệ dữ liệu cá nhân theo định hướng Nghị định 13/2023/NĐ-CP và sử dụng AI có trách nhiệm.
+                {lg.hubDesc}
               </p>
             </div>
 
@@ -192,16 +190,13 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
             <div className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-6 flex items-start gap-3.5">
               <ShieldCheck className="w-5 h-5 shrink-0 text-[#111111] dark:text-[#F5F5F5] mt-0.5" />
               <div className="space-y-1 text-xs sm:text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
-                <div className="font-medium text-[#111111] dark:text-[#F5F5F5]">
-                  Lưu ý minh bạch về tình trạng văn bản
-                </div>
-                <p>
-                  Các tài liệu dưới đây là bản dự thảo được xây dựng sát với kiến trúc kỹ thuật thực tế của ANDRENNA tại Việt Nam. Các mục có nhãn{' '}
+                <div className="font-medium text-[#111111] dark:text-[#F5F5F5] flex items-center gap-2 flex-wrap">
+                  <span>{lg.draftTitle}</span>
                   <span className="inline-block px-2 py-0.5 rounded-full bg-white dark:bg-[#242424] text-[#111111] dark:text-[#F5F5F5] text-[11px] font-medium">
-                    Cần luật sư rà soát
-                  </span>{' '}
-                  cần được luật sư hành nghề tại Việt Nam thẩm định chính thức trước khi triển khai thương mại quy mô lớn.
-                </p>
+                    {lg.draftBadge}
+                  </span>
+                </div>
+                <p>{lg.draftDesc}</p>
               </div>
             </div>
 
@@ -227,7 +222,7 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
                     {doc.summary}
                   </p>
                   <div className="pt-1 text-[11px] text-neutral-400 dark:text-neutral-500">
-                    Cập nhật: {doc.updatedAt}
+                    {lg.updatedPrefix}: {doc.updatedAt}
                   </div>
                 </button>
               ))}
@@ -241,7 +236,7 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
             {/* Document Quick Switcher */}
             <aside className="lg:col-span-4 space-y-3">
               <div className="text-xs font-medium text-neutral-400 dark:text-neutral-500 px-1">
-                10 tài liệu pháp lý
+                {lg.docsSidebarTitle}
               </div>
               <div className="flex lg:flex-col gap-1.5 overflow-x-auto pb-2 lg:pb-0">
                 {LEGAL_DOCUMENTS.map((doc) => {
@@ -269,9 +264,13 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
             <article className="lg:col-span-8 max-w-3xl space-y-8">
               <header className="space-y-3 pb-4">
                 <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-400 dark:text-neutral-500">
-                  <span>Phiên bản {activeDoc.version}</span>
+                  <span>
+                    {lg.versionPrefix} {activeDoc.version}
+                  </span>
                   <span>·</span>
-                  <span>Cập nhật {activeDoc.updatedAt}</span>
+                  <span>
+                    {lg.updatedPrefix} {activeDoc.updatedAt}
+                  </span>
                 </div>
                 <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-[#111111] dark:text-[#F5F5F5]">
                   {activeDoc.title}
@@ -290,7 +289,7 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
                       </h2>
                       {sec.needsLegalReview && (
                         <span className="px-2.5 py-0.5 rounded-full bg-[#F4F4F4] dark:bg-[#1C1C1C] text-neutral-600 dark:text-neutral-300 text-[11px] font-medium">
-                          Cần luật sư rà soát
+                          {lg.draftBadge}
                         </span>
                       )}
                     </div>
@@ -311,64 +310,33 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
           <div className="max-w-3xl space-y-10">
             <div className="space-y-3">
               <div className="text-xs font-medium text-neutral-400 dark:text-neutral-500">
-                ANDRENNA – Phát triển tại Việt Nam 🇻🇳
+                {lg.aboutTagline}
               </div>
               <h1 className="font-display text-3xl sm:text-5xl font-semibold tracking-tight leading-[1.08] text-[#111111] dark:text-[#F5F5F5]">
-                Một không gian xã hội dành cho những người cùng tần số.
+                {lg.aboutTitle}
               </h1>
               <p className="text-base sm:text-lg text-neutral-600 dark:text-neutral-300 leading-relaxed">
-                ANDRENNA là sản phẩm công nghệ được thiết kế và phát triển tại Việt Nam, với mong muốn tạo ra một không gian mạng dịu nhẹ cho những người cần sự yên tĩnh.
+                {lg.aboutDesc}
               </p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-6 space-y-2">
-                <div className="text-xs text-neutral-400 dark:text-neutral-500">
-                  01 · Không ồn ào
+              {lg.aboutCards.map((card) => (
+                <div
+                  key={card.badge}
+                  className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-6 space-y-2"
+                >
+                  <div className="text-xs text-neutral-400 dark:text-neutral-500">
+                    {card.badge}
+                  </div>
+                  <h2 className="font-display text-lg font-semibold text-[#111111] dark:text-[#F5F5F5]">
+                    {card.title}
+                  </h2>
+                  <p className="text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
+                    {card.desc}
+                  </p>
                 </div>
-                <h2 className="font-display text-lg font-semibold text-[#111111] dark:text-[#F5F5F5]">
-                  Không thuật toán gây nghiện
-                </h2>
-                <p className="text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
-                  Không đếm lượt thích, không bảng xếp hạng công khai và không cuộn vô tận. Bạn chủ động chọn nhịp độ xuất hiện của mình.
-                </p>
-              </div>
-
-              <div className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-6 space-y-2">
-                <div className="text-xs text-neutral-400 dark:text-neutral-500">
-                  02 · Hòa nhập & an toàn
-                </div>
-                <h2 className="font-display text-lg font-semibold text-[#111111] dark:text-[#F5F5F5]">
-                  Giao tiếp bằng chữ tự nhiên
-                </h2>
-                <p className="text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
-                  Tôn trọng người hướng nội, thành viên LGBTQ+, người khiếm thính hoặc câm giao tiếp tự nhiên qua văn bản, cùng các vòng tròn Role-play an toàn.
-                </p>
-              </div>
-
-              <div className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-6 space-y-2">
-                <div className="text-xs text-neutral-400 dark:text-neutral-500">
-                  03 · AI Intent Graph
-                </div>
-                <h2 className="font-display text-lg font-semibold text-[#111111] dark:text-[#F5F5F5]">
-                  Kết nối theo ý định thật
-                </h2>
-                <p className="text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
-                  AI Assistant lắng nghe nhu cầu trò chuyện hiện tại của bạn để gợi ý người đồng điệu thay vì ghép cặp theo ngoại hình hay độ nổi tiếng.
-                </p>
-              </div>
-
-              <div className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-6 space-y-2">
-                <div className="text-xs text-neutral-400 dark:text-neutral-500">
-                  04 · Minh bạch dữ liệu
-                </div>
-                <h2 className="font-display text-lg font-semibold text-[#111111] dark:text-[#F5F5F5]">
-                  Tôn trọng quyền riêng tư
-                </h2>
-                <p className="text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
-                  Xây dựng theo định hướng bảo vệ dữ liệu cá nhân tại Việt Nam. Bạn luôn có quyền xem lại chấp thuận pháp lý và yêu cầu xóa dữ liệu.
-                </p>
-              </div>
+              ))}
             </div>
           </div>
         )}
@@ -379,13 +347,13 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
             <div className="lg:col-span-5 space-y-6">
               <div className="space-y-3">
                 <div className="text-xs font-medium text-neutral-400 dark:text-neutral-500">
-                  Liên hệ ANDRENNA · Phát triển tại Việt Nam 🇻🇳
+                  {lg.contactTagline}
                 </div>
                 <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-[#111111] dark:text-[#F5F5F5]">
-                  Chúng tôi luôn lắng nghe bạn
+                  {lg.contactTitle}
                 </h1>
                 <p className="text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
-                  Dù bạn cần hỗ trợ tài khoản, thực hiện quyền xóa dữ liệu cá nhân, báo cáo nội dung không an toàn hay gửi khiếu nại bản quyền, hãy chọn kênh phù hợp bên dưới.
+                  {lg.contactDesc}
                 </p>
               </div>
 
@@ -393,7 +361,7 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
                 <div className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-5 space-y-1">
                   <div className="text-xs text-neutral-400 dark:text-neutral-500 flex items-center gap-1.5">
                     <Mail className="w-3.5 h-3.5" />
-                    <span>Hỗ trợ chung & Cộng đồng</span>
+                    <span>{lg.generalSupport}</span>
                   </div>
                   <div className="text-sm font-medium text-[#111111] dark:text-[#F5F5F5]">
                     hello@andrenna.vn
@@ -402,7 +370,7 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
 
                 <div className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-5 space-y-1">
                   <div className="text-xs text-neutral-400 dark:text-neutral-500">
-                    Quyền riêng tư, Xóa dữ liệu & DMCA
+                    {lg.privacyDmca}
                   </div>
                   <div className="text-sm font-medium text-[#111111] dark:text-[#F5F5F5]">
                     legal@andrenna.vn · safety@andrenna.vn
@@ -417,7 +385,7 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
                 className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-6 sm:p-8 space-y-4"
               >
                 <div className="text-sm font-medium text-[#111111] dark:text-[#F5F5F5]">
-                  Gửi yêu cầu trực tiếp
+                  {lg.sendDirectTitle}
                 </div>
 
                 {contactError && (
@@ -443,14 +411,14 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
                       htmlFor="contact-name"
                       className="block text-xs text-neutral-500 dark:text-neutral-400 mb-1.5"
                     >
-                      Tên của bạn
+                      {lg.nameLabel}
                     </label>
                     <input
                       id="contact-name"
                       type="text"
                       value={contactName}
                       onChange={(e) => setContactName(e.target.value)}
-                      placeholder="Minh Anh"
+                      placeholder="Alex"
                       className="w-full min-h-[46px] rounded-2xl bg-white dark:bg-[#222222] px-4 py-2.5 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none"
                     />
                   </div>
@@ -459,14 +427,14 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
                       htmlFor="contact-email"
                       className="block text-xs text-neutral-500 dark:text-neutral-400 mb-1.5"
                     >
-                      Email nhận phản hồi
+                      {lg.emailLabel}
                     </label>
                     <input
                       id="contact-email"
                       type="email"
                       value={contactEmail}
                       onChange={(e) => setContactEmail(e.target.value)}
-                      placeholder="ban@example.com"
+                      placeholder="you@example.com"
                       className="w-full min-h-[46px] rounded-2xl bg-white dark:bg-[#222222] px-4 py-2.5 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none"
                     />
                   </div>
@@ -477,15 +445,15 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
                     htmlFor="contact-topic"
                     className="block text-xs text-neutral-500 dark:text-neutral-400 mb-1.5"
                   >
-                    Chủ đề
+                    {lg.topicLabel}
                   </label>
                   <select
                     id="contact-topic"
-                    value={contactTopic}
+                    value={effectiveTopic}
                     onChange={(e) => setContactTopic(e.target.value)}
                     className="w-full min-h-[46px] rounded-2xl bg-white dark:bg-[#222222] px-4 py-2.5 text-sm text-[#111111] dark:text-[#F5F5F5] focus:outline-none"
                   >
-                    {INQUIRY_TOPICS.map((topic) => (
+                    {lg.topics.map((topic) => (
                       <option key={topic} value={topic}>
                         {topic}
                       </option>
@@ -498,14 +466,14 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
                     htmlFor="contact-message"
                     className="block text-xs text-neutral-500 dark:text-neutral-400 mb-1.5"
                   >
-                    Nội dung chi tiết
+                    {lg.messageLabel}
                   </label>
                   <textarea
                     id="contact-message"
                     rows={4}
                     value={contactMessage}
                     onChange={(e) => setContactMessage(e.target.value)}
-                    placeholder="Mô tả điều bạn cần hỗ trợ hoặc phản ánh..."
+                    placeholder={lg.messagePlaceholder}
                     className="w-full rounded-2xl bg-white dark:bg-[#222222] px-4 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none resize-none"
                   />
                 </div>
@@ -515,7 +483,7 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
                   className="min-h-[46px] px-6 py-2.5 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-sm font-medium inline-flex items-center gap-2 transition-colors cursor-pointer"
                 >
                   <Send className="w-4 h-4" />
-                  <span>Gửi yêu cầu</span>
+                  <span>{lg.sendBtn}</span>
                 </button>
               </form>
             </div>
