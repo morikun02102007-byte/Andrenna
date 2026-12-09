@@ -1,12 +1,12 @@
-import { GoogleGenAI, Type } from '@google/genai';
 import {
   COMFORT_TAGS,
   COMMUNITY_CATEGORIES,
+  GROQ_SUPPORTED_MODELS,
   type CommunityAiModelId,
+  type CommunityAiSubModelOption,
   type CommunityCategoryId,
   type CommunityDraft,
 } from '../src/types/andrenna.ts';
-import { resolveDifyEndpoint, resolveDifyKey } from './assistantServer.ts';
 
 export interface CommunityAiChatMessage {
   role: 'user' | 'assistant';
@@ -18,6 +18,7 @@ export interface CommunityAiCreateRequest {
   history?: CommunityAiChatMessage[];
   category?: CommunityCategoryId | 'auto';
   modelProvider?: CommunityAiModelId;
+  modelName?: string;
   currentDraft?: Partial<CommunityDraft> | null;
   profile?: {
     display_name?: string;
@@ -28,6 +29,7 @@ export interface CommunityAiCreateRequest {
 
 export interface CommunityAiCreateResponse {
   reply: string;
+  thinking?: string | null;
   model_requested: CommunityAiModelId;
   model_used_label: string;
   engine_provider: string;
@@ -55,79 +57,73 @@ const VALID_CATEGORY_IDS = new Set<string>(COMMUNITY_CATEGORIES.map((c) => c.id)
 const VALID_COMFORT_TAGS = new Set<string>(COMFORT_TAGS);
 
 const MODEL_STYLE_NOTES: Record<CommunityAiModelId, string> = {
+  groq: 'Phong cách Groq: mạch lạc, phản hồi nhanh, cấu trúc rõ ràng và đi thẳng vào bản sắc cộng đồng.',
   auto: 'Phong cách tự nhiên, cân bằng, rõ ràng và tinh tế.',
-  gemini: 'Phong cách Gemini: mạch lạc, cấu trúc gọn gàng, giàu ngữ cảnh tiếng Việt.',
-  gpt: 'Phong cách GPT: sắc nét, đặt tên cộng đồng sáng tạo và mô tả cô đọng.',
-  claude: 'Phong cách Claude: dịu dàng, sâu sắc, chú trọng ranh giới an toàn cảm xúc.',
-  deepseek: 'Phong cách DeepSeek: phân tích logic danh mục, tiêu chí lọc và quy tắc rõ ràng.',
-  grok: 'Phong cách Grok: thẳng thắn, tự nhiên, gợi ý góc nhìn mới mẻ không sáo rỗng.',
+  openai: 'Phong cách OpenAI GPT: sắc nét, đặt tên cộng đồng sáng tạo và mô tả cô đọng.',
+  anthropic: 'Phong cách Anthropic Claude: dịu dàng, sâu sắc, chú trọng ranh giới an toàn cảm xúc.',
 };
 
-const COMMUNITY_DRAFT_SCHEMA = {
-  type: Type.OBJECT,
-  properties: {
-    reply: {
-      type: Type.STRING,
-      description:
-        'Câu trả lời tiếng Việt tự nhiên (2-4 câu) trao đổi với người dùng về cộng đồng họ muốn tạo.',
-    },
-    ready_to_create: {
-      type: Type.BOOLEAN,
-      description: 'True khi bản nháp cộng đồng đã đủ rõ để người dùng bấm tạo ngay.',
-    },
-    draft: {
-      type: Type.OBJECT,
-      properties: {
-        title: { type: Type.STRING, description: 'Tên cộng đồng tối giản, 3-7 từ.' },
-        category: {
-          type: Type.STRING,
-          description:
-            'Một trong các ID: quiet, creative, study_work, life_support, identity, night_chill.',
-        },
-        tag: {
-          type: Type.STRING,
-          description: `Một nhãn thoải mái phù hợp nhất trong: ${COMFORT_TAGS.join(', ')}.`,
-        },
-        note: {
-          type: Type.STRING,
-          description: 'Mô tả ngắn 1-2 câu tinh tế, không sáo rỗng.',
-        },
-        rules: {
-          type: Type.ARRAY,
-          items: { type: Type.STRING },
-          description: 'Đúng 3 nguyên tắc ngắn gọn giữ không gian an toàn.',
-        },
-        starter_prompt: {
-          type: Type.STRING,
-          description: '1 câu gợi ý mở lời nhẹ nhàng để thành viên mới bắt đầu nhắn.',
-        },
-        art_variant: {
-          type: Type.INTEGER,
-          description: 'Số nguyên từ 0 đến 3 đại diện cho hình minh họa tối giản.',
-        },
-      },
-      required: ['title', 'category', 'tag', 'note', 'rules', 'starter_prompt', 'art_variant'],
-    },
-    follow_ups: {
-      type: Type.ARRAY,
-      items: { type: Type.STRING },
-      description: '2-3 gợi ý câu nhắn tiếp theo để tinh chỉnh cộng đồng.',
-    },
+const GROQ_FRIENDLY_META: Record<string, { label: string; description: string }> = {
+  'openai/gpt-oss-120b': {
+    label: 'GPT-OSS 120B (Groq)',
+    description: 'Model suy luận mở cỡ lớn tốc độ cao trên Groq',
   },
-  required: ['reply', 'ready_to_create', 'draft', 'follow_ups'],
+  'openai/gpt-oss-20b': {
+    label: 'GPT-OSS 20B (Groq)',
+    description: 'Nhanh, gọn nhẹ & suy luận mượt trên Groq',
+  },
+  'qwen/qwen3.8-27b': {
+    label: 'Qwen 3.8 27B (Groq)',
+    description: 'Diễn đạt tiếng Việt tự nhiên, giàu chiều sâu',
+  },
+  'allam-2-7b': {
+    label: 'ALLaM 2 7B (Groq)',
+    description: 'Nhẹ, phản hồi nhanh trên hạ tầng Groq',
+  },
+  'llama-3.3-70b-versatile': {
+    label: 'Llama 3.3 70B Versatile',
+    description: 'Cân bằng, ổn định & đa ngôn ngữ',
+  },
+  'llama-3.1-8b-instant': {
+    label: 'Llama 3.1 8B Instant',
+    description: 'Phản hồi tức thì, độ trễ thấp',
+  },
 };
 
-function getGeminiClient(): GoogleGenAI | null {
-  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') return null;
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
+let cachedGroqModels: { expiresAt: number; models: CommunityAiSubModelOption[] } | null = null;
+
+function isPlaceholderKey(raw: string): boolean {
+  const trimmed = raw.trim();
+  return !trimmed || trimmed.startsWith('MY_');
+}
+
+function getEnvKey(name: string): string {
+  const val = (process.env[name] || '').trim();
+  return isPlaceholderKey(val) ? '' : val;
+}
+
+function uniqueNonEmpty(items: Array<string | undefined | null>): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of items) {
+    const clean = (item || '').trim();
+    if (clean && !seen.has(clean)) {
+      seen.add(clean);
+      out.push(clean);
+    }
+  }
+  return out;
+}
+
+function isGroqReasoningModel(modelId: string): boolean {
+  const lower = modelId.toLowerCase();
+  return (
+    lower.includes('gpt-oss') ||
+    lower.includes('qwen') ||
+    lower.includes('minimax') ||
+    lower.includes('muse-spark') ||
+    lower.includes('deepseek')
+  );
 }
 
 function resolveCategoryMeta(
@@ -145,29 +141,79 @@ function resolveCategoryMeta(
   return COMMUNITY_CATEGORIES[0];
 }
 
-function extractJsonObject<T>(raw: string): T | null {
-  const text = (raw || '').trim();
-  if (!text) return null;
+function extractThinkAndStrip(raw: string): { thinking: string; clean: string } {
+  const text = raw || '';
+  const thinkParts: string[] = [];
+  const clean = text
+    .replace(/<think>([\s\S]*?)(?:<\/think>|$)/gi, (_m, inner: string) => {
+      if (inner && inner.trim()) thinkParts.push(inner.trim());
+      return '';
+    })
+    .trim();
+  return {
+    thinking: thinkParts.join('\n\n').trim(),
+    clean,
+  };
+}
 
-  const fenced = /```(?:json)?\s*([\s\S]*?)\s*```/i.exec(text);
+function extractJsonObject<T>(raw: string): { parsed: T | null; thinking: string; cleanText: string } {
+  const { thinking, clean } = extractThinkAndStrip(raw);
+  if (!clean) return { parsed: null, thinking, cleanText: '' };
+
+  const fenced = /```(?:json)?\s*([\s\S]*?)\s*```/i.exec(clean);
   if (fenced?.[1]) {
     try {
-      return JSON.parse(fenced[1]) as T;
+      return { parsed: JSON.parse(fenced[1]) as T, thinking, cleanText: clean };
     } catch {
-      // continue
+      // Fall through to balanced brace scan
     }
   }
 
-  const start = text.indexOf('{');
-  const end = text.lastIndexOf('}');
-  if (start !== -1 && end > start) {
-    try {
-      return JSON.parse(text.slice(start, end + 1)) as T;
-    } catch {
-      return null;
+  const firstBrace = clean.indexOf('{');
+  if (firstBrace === -1) return { parsed: null, thinking, cleanText: clean };
+
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  let endBrace = -1;
+
+  for (let i = firstBrace; i < clean.length; i++) {
+    const ch = clean[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === '{') {
+      depth++;
+    } else if (ch === '}') {
+      depth--;
+      if (depth === 0) {
+        endBrace = i;
+        break;
+      }
     }
   }
-  return null;
+
+  if (endBrace !== -1) {
+    try {
+      return {
+        parsed: JSON.parse(clean.slice(firstBrace, endBrace + 1)) as T,
+        thinking,
+        cleanText: clean,
+      };
+    } catch {
+      return { parsed: null, thinking, cleanText: clean };
+    }
+  }
+  return { parsed: null, thinking, cleanText: clean };
 }
 
 function normalizeDraft(
@@ -261,7 +307,7 @@ Nhãn thoải mái hợp lệ (chọn đúng 1): ${COMFORT_TAGS.join(', ')}
 ${currentDraftBlock}
 
 YÊU CẦU ĐẦU RA:
-Trả về DUY NHẤT một JSON object hợp lệ (không thêm text thừa ngoài JSON) theo cấu trúc:
+Trả về DUY NHẤT một JSON object hợp lệ (không thêm văn bản giải thích bên ngoài JSON) theo cấu trúc chính xác:
 {
   "reply": "Phản hồi tiếng Việt tự nhiên, tôn trọng, dài 2-4 câu xác nhận ý tưởng và gợi ý nhẹ.",
   "ready_to_create": true,
@@ -286,159 +332,378 @@ Trả về DUY NHẤT một JSON object hợp lệ (không thêm text thừa ngo
   return { systemPrompt, userPrompt };
 }
 
-async function callOpenAiCompatibleJson(params: {
-  url: string;
-  apiKey: string;
-  model: string;
-  systemPrompt: string;
-  userPrompt: string;
-  useJsonFormat?: boolean;
-  extraHeaders?: Record<string, string>;
-}): Promise<RawCommunityAiJson | null> {
-  const payload: Record<string, unknown> = {
-    model: params.model,
-    messages: [
-      { role: 'system', content: params.systemPrompt },
-      { role: 'user', content: params.userPrompt },
-    ],
-  };
-  if (params.useJsonFormat) {
-    payload.response_format = { type: 'json_object' };
-  }
-
-  const res = await fetch(params.url, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${params.apiKey}`,
-      'Content-Type': 'application/json',
-      ...(params.extraHeaders || {}),
-    },
-    body: JSON.stringify(payload),
-  });
-
-  if (!res.ok) return null;
-  const data = (await res.json()) as {
-    choices?: Array<{ message?: { content?: string } }>;
-  };
-  const rawContent = data.choices?.[0]?.message?.content || '';
-  return extractJsonObject<RawCommunityAiJson>(rawContent);
+interface ProviderAttemptResult {
+  parsed?: RawCommunityAiJson;
+  thinking?: string | null;
+  modelName?: string;
+  error?: string;
 }
 
-async function callAnthropicJson(params: {
+async function callGroqSingleModel(params: {
   apiKey: string;
   model: string;
   systemPrompt: string;
   userPrompt: string;
-}): Promise<RawCommunityAiJson | null> {
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'x-api-key': params.apiKey,
-      'anthropic-version': '2023-06-01',
-      'content-type': 'application/json',
-    },
-    body: JSON.stringify({
+}): Promise<ProviderAttemptResult> {
+  const reasoningCapable = isGroqReasoningModel(params.model);
+
+  const attemptModes: Array<{
+    useJsonObject: boolean;
+    reasoningFormat?: 'parsed' | 'hidden';
+  }> = reasoningCapable
+    ? [
+        { useJsonObject: true, reasoningFormat: 'parsed' },
+        { useJsonObject: false, reasoningFormat: 'parsed' },
+        { useJsonObject: false },
+      ]
+    : [{ useJsonObject: true }, { useJsonObject: false }];
+
+  let lastError = `Groq (${params.model}) không phản hồi.`;
+
+  for (const mode of attemptModes) {
+    const body: Record<string, unknown> = {
       model: params.model,
-      max_tokens: 1024,
-      system: params.systemPrompt,
-      messages: [{ role: 'user', content: params.userPrompt }],
-    }),
-  });
-  if (!res.ok) return null;
-  const data = (await res.json()) as {
-    content?: Array<{ type?: string; text?: string }>;
-  };
-  const text = (data.content || [])
-    .filter((b) => b.type === 'text' && typeof b.text === 'string')
-    .map((b) => b.text)
-    .join('\n');
-  return extractJsonObject<RawCommunityAiJson>(text);
-}
+      messages: [
+        { role: 'system', content: params.systemPrompt },
+        { role: 'user', content: params.userPrompt },
+      ],
+    };
 
-async function callGeminiCommunityJson(params: {
-  systemPrompt: string;
-  userPrompt: string;
-}): Promise<{ parsed: RawCommunityAiJson; modelName: string } | null> {
-  const ai = getGeminiClient();
-  if (!ai) return null;
+    if (mode.useJsonObject) {
+      body.response_format = { type: 'json_object' };
+    }
+    if (mode.reasoningFormat) {
+      body.reasoning_format = mode.reasoningFormat;
+    }
 
-  for (const modelName of ['gemini-4-hydrogen', 'gemini-3.1-flash-lite']) {
     try {
-      const response = await ai.models.generateContent({
-        model: modelName,
-        contents: params.userPrompt,
-        config: {
-          systemInstruction: params.systemPrompt,
-          responseMimeType: 'application/json',
-          responseSchema: COMMUNITY_DRAFT_SCHEMA,
+      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${params.apiKey}`,
+          'Content-Type': 'application/json',
         },
+        body: JSON.stringify(body),
       });
-      const text = (response.text ?? '').trim();
-      const parsed = extractJsonObject<RawCommunityAiJson>(text);
-      if (parsed && parsed.draft) {
-        return { parsed, modelName };
+
+      if (!res.ok) {
+        let msg = `HTTP ${res.status}`;
+        try {
+          const errJson = (await res.json()) as {
+            error?: { message?: string };
+            message?: string;
+          };
+          if (errJson?.error?.message) msg = errJson.error.message;
+          else if (errJson?.message) msg = errJson.message;
+        } catch {
+          // Ignore JSON parse error
+        }
+        lastError = `Groq (${params.model}): ${msg}`;
+        // If model is decommissioned or missing, don't waste retries on alternate flags
+        if (
+          msg.toLowerCase().includes('decommissioned') ||
+          msg.toLowerCase().includes('model_not_found') ||
+          res.status === 404
+        ) {
+          return { error: lastError };
+        }
+        continue;
       }
-    } catch {
-      // Try next valid Gemini model
+
+      const data = (await res.json()) as {
+        choices?: Array<{
+          message?: {
+            content?: string;
+            reasoning?: string | null;
+          };
+        }>;
+      };
+
+      const rawContent = data.choices?.[0]?.message?.content || '';
+      const messageReasoning = (data.choices?.[0]?.message?.reasoning || '').trim();
+      const extracted = extractJsonObject<RawCommunityAiJson>(rawContent);
+      const combinedThinking = [messageReasoning, extracted.thinking]
+        .filter(Boolean)
+        .join('\n\n')
+        .trim();
+
+      if (extracted.parsed && extracted.parsed.draft) {
+        return {
+          parsed: extracted.parsed,
+          thinking: combinedThinking || null,
+          modelName: params.model,
+        };
+      }
+
+      if (extracted.cleanText) {
+        return {
+          parsed: {
+            reply: extracted.cleanText,
+            ready_to_create: true,
+          },
+          thinking: combinedThinking || null,
+          modelName: params.model,
+        };
+      }
+    } catch (err) {
+      lastError = `Groq (${params.model}): ${err instanceof Error ? err.message : 'Lỗi kết nối.'}`;
     }
   }
-  return null;
+
+  return { error: lastError };
 }
 
-async function callDifyCommunityJson(params: {
+async function callGroqProvider(params: {
+  requestedModel?: string;
   systemPrompt: string;
   userPrompt: string;
-  modelProvider: CommunityAiModelId;
-  category?: string;
-  user?: string;
-}): Promise<{ parsed: RawCommunityAiJson | null; rawText: string; error?: string }> {
-  const difyKey = resolveDifyKey();
-  if (!difyKey) return { parsed: null, rawText: '', error: 'Thiếu DIFY_API_KEY.' };
+}): Promise<ProviderAttemptResult> {
+  const apiKey = getEnvKey('GROQ_API_KEY');
+  if (!apiKey) return { error: 'Chưa cấu hình GROQ_API_KEY trong Settings > Secrets.' };
 
-  const endpoint = `${resolveDifyEndpoint()}/chat-messages`;
-  try {
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${difyKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        inputs: {
-          mode: 'community_builder',
-          preferred_model: params.modelProvider,
-          category: params.category || 'auto',
-          platform_context: 'Andrenna Community Builder',
-        },
-        query: `${params.systemPrompt}\n\n${params.userPrompt}`,
-        response_mode: 'blocking',
-        conversation_id: '',
-        user: (params.user || 'andrenna-community-builder').trim(),
-      }),
+  const liveModels = await listGroqSupportedModels();
+  const candidates = uniqueNonEmpty([
+    params.requestedModel,
+    process.env.GROQ_MODEL,
+    ...liveModels.map((m) => m.id),
+    'openai/gpt-oss-120b',
+    'openai/gpt-oss-20b',
+    'qwen/qwen3.8-27b',
+    'allam-2-7b',
+  ]);
+
+  let lastError = 'Groq không phản hồi.';
+  for (const model of candidates) {
+    const res = await callGroqSingleModel({
+      apiKey,
+      model,
+      systemPrompt: params.systemPrompt,
+      userPrompt: params.userPrompt,
     });
-    if (!res.ok) {
-      let detail = `Dify lỗi (${res.status})`;
-      try {
-        const errBody = (await res.json()) as { message?: string };
-        if (errBody?.message) detail = `Dify: ${errBody.message}`;
-      } catch {
-        // Ignore parse error
+    if (res.parsed) return res;
+    if (res.error) lastError = res.error;
+  }
+  return { error: lastError };
+}
+
+async function callOpenAiProvider(params: {
+  requestedModel?: string;
+  systemPrompt: string;
+  userPrompt: string;
+}): Promise<ProviderAttemptResult> {
+  const apiKey = getEnvKey('OPENAI_API_KEY');
+  if (!apiKey) return { error: 'Chưa cấu hình OPENAI_API_KEY.' };
+
+  const candidates = uniqueNonEmpty([
+    params.requestedModel,
+    process.env.OPENAI_MODEL,
+    'gpt-4o-mini',
+    'gpt-4.1-mini',
+    'gpt-4o',
+  ]);
+
+  let lastError = 'OpenAI không phản hồi.';
+  for (const model of candidates) {
+    try {
+      const res = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: 'system', content: params.systemPrompt },
+            { role: 'user', content: params.userPrompt },
+          ],
+          response_format: { type: 'json_object' },
+        }),
+      });
+
+      if (!res.ok) {
+        let msg = `HTTP ${res.status}`;
+        try {
+          const errJson = (await res.json()) as { error?: { message?: string } };
+          if (errJson?.error?.message) msg = errJson.error.message;
+        } catch {
+          // Ignore parse error
+        }
+        lastError = `OpenAI (${model}): ${msg}`;
+        continue;
       }
-      return { parsed: null, rawText: '', error: detail };
+
+      const data = (await res.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+      const rawContent = data.choices?.[0]?.message?.content || '';
+      const extracted = extractJsonObject<RawCommunityAiJson>(rawContent);
+      if (extracted.parsed && extracted.parsed.draft) {
+        return { parsed: extracted.parsed, modelName: model };
+      }
+      if (extracted.cleanText) {
+        return {
+          parsed: { reply: extracted.cleanText, ready_to_create: true },
+          modelName: model,
+        };
+      }
+    } catch (err) {
+      lastError = `OpenAI (${model}): ${err instanceof Error ? err.message : 'Lỗi kết nối.'}`;
     }
-    const data = (await res.json()) as { answer?: string };
-    const answer = (data.answer || '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
-    if (!answer) return { parsed: null, rawText: '', error: 'Dify không trả về nội dung.' };
-    return {
-      parsed: extractJsonObject<RawCommunityAiJson>(answer),
-      rawText: answer,
+  }
+  return { error: lastError };
+}
+
+async function callAnthropicProvider(params: {
+  requestedModel?: string;
+  systemPrompt: string;
+  userPrompt: string;
+}): Promise<ProviderAttemptResult> {
+  const apiKey = getEnvKey('ANTHROPIC_API_KEY');
+  if (!apiKey) return { error: 'Chưa cấu hình ANTHROPIC_API_KEY.' };
+
+  const candidates = uniqueNonEmpty([
+    params.requestedModel,
+    process.env.ANTHROPIC_MODEL,
+    'claude-3-5-sonnet-latest',
+    'claude-sonnet-4-20250514',
+    'claude-3-5-haiku-latest',
+    'claude-3-7-sonnet-latest',
+  ]);
+
+  let lastError = 'Anthropic không phản hồi.';
+  for (const model of candidates) {
+    try {
+      const res = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'x-api-key': apiKey,
+          'anthropic-version': '2023-06-01',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          model,
+          max_tokens: 1200,
+          system: params.systemPrompt,
+          messages: [{ role: 'user', content: params.userPrompt }],
+        }),
+      });
+
+      if (!res.ok) {
+        let msg = `HTTP ${res.status}`;
+        try {
+          const errJson = (await res.json()) as { error?: { message?: string } };
+          if (errJson?.error?.message) msg = errJson.error.message;
+        } catch {
+          // Ignore parse error
+        }
+        lastError = `Anthropic (${model}): ${msg}`;
+        continue;
+      }
+
+      const data = (await res.json()) as {
+        content?: Array<{ type?: string; text?: string }>;
+      };
+      const text = (data.content || [])
+        .filter((b) => b.type === 'text' && typeof b.text === 'string')
+        .map((b) => b.text)
+        .join('\n');
+      const extracted = extractJsonObject<RawCommunityAiJson>(text);
+      if (extracted.parsed && extracted.parsed.draft) {
+        return { parsed: extracted.parsed, modelName: model };
+      }
+      if (extracted.cleanText) {
+        return {
+          parsed: {
+            reply: extracted.cleanText,
+            ready_to_create: true,
+          },
+          modelName: model,
+        };
+      }
+    } catch (err) {
+      lastError = `Anthropic (${model}): ${err instanceof Error ? err.message : 'Lỗi kết nối.'}`;
+    }
+  }
+  return { error: lastError };
+}
+
+export async function listGroqSupportedModels(): Promise<CommunityAiSubModelOption[]> {
+  const now = Date.now();
+  if (cachedGroqModels && cachedGroqModels.expiresAt > now) {
+    return cachedGroqModels.models;
+  }
+
+  const groqKey = getEnvKey('GROQ_API_KEY');
+  if (!groqKey) {
+    return GROQ_SUPPORTED_MODELS;
+  }
+
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
+    const res = await fetch('https://api.groq.com/openai/v1/models', {
+      headers: {
+        Authorization: `Bearer ${groqKey}`,
+      },
+      signal: controller.signal,
+    });
+    clearTimeout(timeout);
+
+    if (!res.ok) {
+      return GROQ_SUPPORTED_MODELS;
+    }
+
+    const json = (await res.json()) as {
+      data?: Array<{ id?: string; owned_by?: string; active?: boolean }>;
     };
-  } catch (err) {
-    return {
-      parsed: null,
-      rawText: '',
-      error: err instanceof Error ? err.message : 'Lỗi kết nối Dify.',
+
+    const excludedPatterns = ['whisper', 'tts', 'guard', 'playai', 'orpheus', 'safeguard'];
+
+    const liveChatModels = (json.data || [])
+      .filter((m) => {
+        if (!m.id || m.active === false) return false;
+        const lower = m.id.toLowerCase();
+        return !excludedPatterns.some((pat) => lower.includes(pat));
+      })
+      .map((m): CommunityAiSubModelOption => {
+        const meta = GROQ_FRIENDLY_META[m.id!];
+        if (meta) {
+          return {
+            id: m.id!,
+            label: meta.label,
+            description: meta.description,
+          };
+        }
+        return {
+          id: m.id!,
+          label: m.id!,
+          description: m.owned_by
+            ? `Hỗ trợ bởi Groq (${m.owned_by})`
+            : 'Model hỗ trợ trên groq.com',
+        };
+      });
+
+    if (liveChatModels.length === 0) {
+      return GROQ_SUPPORTED_MODELS;
+    }
+
+    // Prioritize curated order first, then append any additional live Groq models
+    const curatedIds = GROQ_SUPPORTED_MODELS.map((m) => m.id);
+    const liveMap = new Map(liveChatModels.map((m) => [m.id, m]));
+    const prioritized = curatedIds
+      .map((id) => liveMap.get(id))
+      .filter((m): m is CommunityAiSubModelOption => Boolean(m));
+    const extras = liveChatModels.filter((m) => !curatedIds.includes(m.id));
+    const merged = [...prioritized, ...extras];
+
+    cachedGroqModels = {
+      expiresAt: now + 5 * 60 * 1000,
+      models: merged,
     };
+    return merged;
+  } catch {
+    return GROQ_SUPPORTED_MODELS;
   }
 }
 
@@ -447,17 +712,17 @@ export async function generateCommunityBuilderResponse(
 ): Promise<CommunityAiCreateResponse> {
   const modelRequested: CommunityAiModelId =
     req.modelProvider &&
-    ['auto', 'gemini', 'gpt', 'claude', 'deepseek', 'grok'].includes(req.modelProvider)
+    ['groq', 'auto', 'openai', 'anthropic'].includes(req.modelProvider)
       ? req.modelProvider
-      : 'auto';
+      : 'groq';
 
   const { systemPrompt, userPrompt } = buildCommunitySystemPrompt(req, modelRequested);
-  const openRouterKey = (process.env.OPENROUTER_API_KEY || '').trim();
 
   const finalize = (
     parsed: RawCommunityAiJson,
     modelUsedLabel: string,
-    engineProvider: string
+    engineProvider: string,
+    thinking?: string | null
   ): CommunityAiCreateResponse => {
     const draft = normalizeDraft(parsed.draft, req.category, req.currentDraft);
     const followUps = Array.isArray(parsed.follow_ups)
@@ -471,6 +736,7 @@ export async function generateCommunityBuilderResponse(
       reply:
         (parsed.reply || '').trim() ||
         `Mình đã phác thảo cộng đồng "${draft.title}" thuộc danh mục ${draft.category_label} cho bạn.`,
+      thinking: thinking || null,
       model_requested: modelRequested,
       model_used_label: modelUsedLabel,
       engine_provider: engineProvider,
@@ -487,206 +753,65 @@ export async function generateCommunityBuilderResponse(
     };
   };
 
-  // 1. Direct provider routing when native keys or OpenRouter are configured
-  if (modelRequested === 'gpt') {
-    const openaiKey = (process.env.OPENAI_API_KEY || '').trim();
-    if (openaiKey) {
-      const model = (process.env.OPENAI_MODEL || 'gpt-4o-mini').trim();
-      const parsed = await callOpenAiCompatibleJson({
-        url: 'https://api.openai.com/v1/chat/completions',
-        apiKey: openaiKey,
-        model,
-        systemPrompt,
-        userPrompt,
-        useJsonFormat: true,
-      });
-      if (parsed?.draft) return finalize(parsed, `GPT (${model})`, 'openai');
+  const errors: string[] = [];
+
+  if (modelRequested === 'groq') {
+    const res = await callGroqProvider({
+      requestedModel: req.modelName,
+      systemPrompt,
+      userPrompt,
+    });
+    if (res.parsed) {
+      return finalize(res.parsed, `Groq · ${res.modelName}`, 'groq', res.thinking);
     }
-    if (openRouterKey) {
-      const parsed = await callOpenAiCompatibleJson({
-        url: 'https://openrouter.ai/api/v1/chat/completions',
-        apiKey: openRouterKey,
-        model: 'openai/gpt-4o-mini',
+    if (res.error) errors.push(res.error);
+  } else if (modelRequested === 'openai') {
+    const res = await callOpenAiProvider({
+      requestedModel: req.modelName,
+      systemPrompt,
+      userPrompt,
+    });
+    if (res.parsed) {
+      return finalize(res.parsed, `OpenAI · ${res.modelName}`, 'openai', res.thinking);
+    }
+    if (res.error) errors.push(res.error);
+  } else if (modelRequested === 'anthropic') {
+    const res = await callAnthropicProvider({
+      requestedModel: req.modelName,
+      systemPrompt,
+      userPrompt,
+    });
+    if (res.parsed) {
+      return finalize(res.parsed, `Anthropic · ${res.modelName}`, 'anthropic', res.thinking);
+    }
+    if (res.error) errors.push(res.error);
+  } else {
+    // Auto mode: prioritize Groq first, then OpenAI, then Anthropic
+    if (getEnvKey('GROQ_API_KEY')) {
+      const res = await callGroqProvider({
+        requestedModel: req.modelName,
         systemPrompt,
         userPrompt,
-        useJsonFormat: true,
       });
-      if (parsed?.draft) return finalize(parsed, 'GPT-4o Mini', 'openrouter');
+      if (res.parsed) return finalize(res.parsed, `Groq · ${res.modelName}`, 'groq', res.thinking);
+      if (res.error) errors.push(res.error);
+    }
+    if (getEnvKey('OPENAI_API_KEY')) {
+      const res = await callOpenAiProvider({ systemPrompt, userPrompt });
+      if (res.parsed) return finalize(res.parsed, `OpenAI · ${res.modelName}`, 'openai', res.thinking);
+      if (res.error) errors.push(res.error);
+    }
+    if (getEnvKey('ANTHROPIC_API_KEY')) {
+      const res = await callAnthropicProvider({ systemPrompt, userPrompt });
+      if (res.parsed) return finalize(res.parsed, `Anthropic · ${res.modelName}`, 'anthropic', res.thinking);
+      if (res.error) errors.push(res.error);
+    }
+    if (errors.length === 0) {
+      errors.push(
+        'Chưa cấu hình GROQ_API_KEY, OPENAI_API_KEY hoặc ANTHROPIC_API_KEY trong Settings > Secrets.'
+      );
     }
   }
 
-  if (modelRequested === 'claude') {
-    const anthropicKey = (process.env.ANTHROPIC_API_KEY || '').trim();
-    if (anthropicKey) {
-      const model = (process.env.ANTHROPIC_MODEL || 'claude-3-5-sonnet-latest').trim();
-      const parsed = await callAnthropicJson({
-        apiKey: anthropicKey,
-        model,
-        systemPrompt,
-        userPrompt,
-      });
-      if (parsed?.draft) return finalize(parsed, 'Claude Sonnet', 'anthropic');
-    }
-    if (openRouterKey) {
-      const parsed = await callOpenAiCompatibleJson({
-        url: 'https://openrouter.ai/api/v1/chat/completions',
-        apiKey: openRouterKey,
-        model: 'anthropic/claude-3.5-sonnet',
-        systemPrompt,
-        userPrompt,
-      });
-      if (parsed?.draft) return finalize(parsed, 'Claude 3.5 Sonnet', 'openrouter');
-    }
-  }
-
-  if (modelRequested === 'deepseek') {
-    const deepseekKey = (process.env.DEEPSEEK_API_KEY || '').trim();
-    if (deepseekKey) {
-      const model = (process.env.DEEPSEEK_MODEL || 'deepseek-chat').trim();
-      const parsed = await callOpenAiCompatibleJson({
-        url: 'https://api.deepseek.com/chat/completions',
-        apiKey: deepseekKey,
-        model,
-        systemPrompt,
-        userPrompt,
-        useJsonFormat: true,
-      });
-      if (parsed?.draft) return finalize(parsed, 'DeepSeek Chat', 'deepseek');
-    }
-    if (openRouterKey) {
-      const parsed = await callOpenAiCompatibleJson({
-        url: 'https://openrouter.ai/api/v1/chat/completions',
-        apiKey: openRouterKey,
-        model: 'deepseek/deepseek-chat',
-        systemPrompt,
-        userPrompt,
-      });
-      if (parsed?.draft) return finalize(parsed, 'DeepSeek Chat', 'openrouter');
-    }
-  }
-
-  if (modelRequested === 'grok') {
-    const xaiKey = (process.env.XAI_API_KEY || '').trim();
-    if (xaiKey) {
-      const model = (process.env.XAI_MODEL || 'grok-2-latest').trim();
-      const parsed = await callOpenAiCompatibleJson({
-        url: 'https://api.x.ai/v1/chat/completions',
-        apiKey: xaiKey,
-        model,
-        systemPrompt,
-        userPrompt,
-      });
-      if (parsed?.draft) return finalize(parsed, 'Grok', 'xai');
-    }
-    if (openRouterKey) {
-      const parsed = await callOpenAiCompatibleJson({
-        url: 'https://openrouter.ai/api/v1/chat/completions',
-        apiKey: openRouterKey,
-        model: 'x-ai/grok-2-1212',
-        systemPrompt,
-        userPrompt,
-      });
-      if (parsed?.draft) return finalize(parsed, 'Grok 2', 'openrouter');
-    }
-  }
-
-  // 2. Primary / Unified Structured AI Engine via Gemini (@google/genai)
-  const geminiResult = await callGeminiCommunityJson({ systemPrompt, userPrompt });
-  if (geminiResult) {
-    const modelTagMap: Record<CommunityAiModelId, string> = {
-      auto: 'Gemini 4 Hydrogen',
-      gemini: 'Gemini 4 Hydrogen',
-      gpt: 'GPT · Gemini Engine',
-      claude: 'Claude · Gemini Engine',
-      deepseek: 'DeepSeek · Gemini Engine',
-      grok: 'Grok · Gemini Engine',
-    };
-    return finalize(
-      geminiResult.parsed,
-      modelTagMap[modelRequested],
-      `gemini:${geminiResult.modelName}`
-    );
-  }
-
-  // 3. Auto fallback across any configured external vendor keys
-  if (modelRequested === 'auto') {
-    const openaiKey = (process.env.OPENAI_API_KEY || '').trim();
-    if (openaiKey) {
-      const parsed = await callOpenAiCompatibleJson({
-        url: 'https://api.openai.com/v1/chat/completions',
-        apiKey: openaiKey,
-        model: (process.env.OPENAI_MODEL || 'gpt-4o-mini').trim(),
-        systemPrompt,
-        userPrompt,
-        useJsonFormat: true,
-      });
-      if (parsed?.draft) return finalize(parsed, 'GPT-4o Mini', 'openai');
-    }
-    const anthropicKey = (process.env.ANTHROPIC_API_KEY || '').trim();
-    if (anthropicKey) {
-      const parsed = await callAnthropicJson({
-        apiKey: anthropicKey,
-        model: (process.env.ANTHROPIC_MODEL || 'claude-3-5-sonnet-latest').trim(),
-        systemPrompt,
-        userPrompt,
-      });
-      if (parsed?.draft) return finalize(parsed, 'Claude Sonnet', 'anthropic');
-    }
-    const deepseekKey = (process.env.DEEPSEEK_API_KEY || '').trim();
-    if (deepseekKey) {
-      const parsed = await callOpenAiCompatibleJson({
-        url: 'https://api.deepseek.com/chat/completions',
-        apiKey: deepseekKey,
-        model: (process.env.DEEPSEEK_MODEL || 'deepseek-chat').trim(),
-        systemPrompt,
-        userPrompt,
-        useJsonFormat: true,
-      });
-      if (parsed?.draft) return finalize(parsed, 'DeepSeek Chat', 'deepseek');
-    }
-    const xaiKey = (process.env.XAI_API_KEY || '').trim();
-    if (xaiKey) {
-      const parsed = await callOpenAiCompatibleJson({
-        url: 'https://api.x.ai/v1/chat/completions',
-        apiKey: xaiKey,
-        model: (process.env.XAI_MODEL || 'grok-2-latest').trim(),
-        systemPrompt,
-        userPrompt,
-      });
-      if (parsed?.draft) return finalize(parsed, 'Grok', 'xai');
-    }
-  }
-
-  // 4. Dify workflow fallback if configured
-  const difyResult = await callDifyCommunityJson({
-    systemPrompt,
-    userPrompt,
-    modelProvider: modelRequested,
-    category: req.category,
-    user: req.user,
-  });
-  if (difyResult.parsed?.draft) {
-    return finalize(difyResult.parsed, 'Dify AI Workflow', 'dify');
-  }
-  if (difyResult.rawText) {
-    return finalize(
-      {
-        reply: difyResult.rawText,
-        ready_to_create: Boolean(req.currentDraft?.title),
-        draft: req.currentDraft || undefined,
-      },
-      'Dify AI Workflow',
-      'dify'
-    );
-  }
-
-  const hasGeminiKey = Boolean((process.env.GEMINI_API_KEY || '').trim());
-  const reasonParts = [
-    !hasGeminiKey ? 'Chưa thiết lập GEMINI_API_KEY trong Settings > Secrets' : 'Gemini không phản hồi',
-    difyResult.error ? difyResult.error : null,
-  ].filter(Boolean);
-
-  throw new Error(
-    `Chưa thể tạo phản hồi từ AI lúc này (${reasonParts.join(' · ')}). Vui lòng kiểm tra GEMINI_API_KEY hoặc khóa OpenAI / Claude / DeepSeek / Grok trong Settings > Secrets.`
-  );
+  throw new Error(`Không thể tạo phản hồi từ AI lúc này (${errors.join(' · ')}).`);
 }

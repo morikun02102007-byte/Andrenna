@@ -14,7 +14,9 @@ import {
 import {
   COMMUNITY_AI_MODELS,
   COMMUNITY_CATEGORIES,
+  GROQ_SUPPORTED_MODELS,
   type CommunityAiModelId,
+  type CommunityAiSubModelOption,
   type CommunityCategoryId,
   type CommunityCircleMessage,
   type CommunityDraft,
@@ -44,12 +46,14 @@ interface CreatorChatMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
+  thinking?: string | null;
   modelLabel?: string;
   followUps?: string[];
 }
 
 interface CommunityAiApiSuccess {
   reply: string;
+  thinking?: string | null;
   model_requested: CommunityAiModelId;
   model_used_label: string;
   engine_provider: string;
@@ -105,7 +109,13 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
   const [creatorCategory, setCreatorCategory] = useState<CommunityCategoryId | 'auto'>(
     'auto'
   );
-  const [creatorModel, setCreatorModel] = useState<CommunityAiModelId>('auto');
+  const [creatorModel, setCreatorModel] = useState<CommunityAiModelId>('groq');
+  const [creatorSubModel, setCreatorSubModel] = useState<string>(
+    GROQ_SUPPORTED_MODELS[0]?.id || 'openai/gpt-oss-120b'
+  );
+  const [groqModels, setGroqModels] = useState<CommunityAiSubModelOption[]>(
+    GROQ_SUPPORTED_MODELS
+  );
   const [creatorMessages, setCreatorMessages] = useState<CreatorChatMessage[]>([
     {
       id: 'comm-ai-welcome',
@@ -118,7 +128,7 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
   const [creatorLoading, setCreatorLoading] = useState(false);
   const [creatorError, setCreatorError] = useState<string | null>(null);
   const [activeDraft, setActiveDraft] = useState<CommunityDraft | null>(null);
-  const [lastModelUsedLabel, setLastModelUsedLabel] = useState<string>('Multi-AI');
+  const [lastModelUsedLabel, setLastModelUsedLabel] = useState<string>('Groq API');
   const creatorEndRef = useRef<HTMLDivElement | null>(null);
 
   // Role-play state
@@ -189,6 +199,49 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
     });
   }, [communityProfiles, selectedCircleTag, searchQuery]);
 
+  useEffect(() => {
+    let active = true;
+    fetch('/api/community/models')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { groqModels?: CommunityAiSubModelOption[] } | null) => {
+        if (active && Array.isArray(data?.groqModels) && data.groqModels.length > 0) {
+          setGroqModels(data.groqModels);
+          setCreatorSubModel((prev) => {
+            if (creatorModel !== 'groq') return prev;
+            return data.groqModels!.some((m) => m.id === prev)
+              ? prev
+              : data.groqModels![0].id;
+          });
+        }
+      })
+      .catch(() => {
+        // Keep curated fallback list
+      });
+    return () => {
+      active = false;
+    };
+  }, [creatorModel]);
+
+  const availableSubModels = useMemo<CommunityAiSubModelOption[]>(() => {
+    if (creatorModel === 'groq') return groqModels;
+    const found = COMMUNITY_AI_MODELS.find((m) => m.id === creatorModel);
+    return found?.subModels || [];
+  }, [creatorModel, groqModels]);
+
+  const handleSelectCreatorProvider = (nextProvider: CommunityAiModelId) => {
+    setCreatorModel(nextProvider);
+    if (nextProvider === 'auto') {
+      setCreatorSubModel('');
+      return;
+    }
+    if (nextProvider === 'groq') {
+      setCreatorSubModel(groqModels[0]?.id || 'openai/gpt-oss-120b');
+      return;
+    }
+    const found = COMMUNITY_AI_MODELS.find((m) => m.id === nextProvider);
+    setCreatorSubModel(found?.defaultSubModel || found?.subModels?.[0]?.id || '');
+  };
+
   const handleOpenCreator = () => {
     setCreatorOpen(true);
     setCreatorError(null);
@@ -224,6 +277,7 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
           })),
           category: creatorCategory,
           modelProvider: creatorModel,
+          modelName: creatorSubModel || undefined,
           currentDraft: activeDraft,
           profile: {
             display_name: currentUser.display_name,
@@ -244,13 +298,14 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
       }
 
       setActiveDraft(payload.draft);
-      setLastModelUsedLabel(payload.model_used_label || 'Multi-AI');
+      setLastModelUsedLabel(payload.model_used_label || 'Groq API');
       setCreatorMessages((prev) => [
         ...prev,
         {
           id: `comm-a-${Date.now()}`,
           role: 'assistant',
           content: payload.reply!,
+          thinking: payload.thinking ?? null,
           modelLabel: payload.model_used_label,
           followUps: Array.isArray(payload.follow_ups) ? payload.follow_ups : [],
         },
@@ -709,7 +764,7 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
                   Tạo cộng đồng mới với AI
                 </div>
                 <p className="text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">
-                  Nhắn với Gemini, GPT, Claude, DeepSeek hoặc Grok để dựng góc cộng đồng theo danh mục riêng.
+                  Nhắn với Groq (groq.com), OpenAI hoặc Anthropic để dựng góc cộng đồng theo danh mục riêng.
                 </p>
               </div>
             </button>
@@ -918,9 +973,13 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
               </button>
             </div>
 
-            {/* Category & Multi-Model Selector Bar */}
+            {/* Category & Multi-Provider Selector Bar */}
             <div className="px-5 py-3 border-b border-black/5 dark:border-white/10 bg-[#FAFAFA] dark:bg-[#111111] space-y-2.5 shrink-0">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div
+                className={`grid grid-cols-1 gap-2.5 ${
+                  availableSubModels.length > 0 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
+                }`}
+              >
                 <label className="block space-y-1">
                   <span className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
                     Danh mục cộng đồng
@@ -943,22 +1002,41 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
 
                 <label className="block space-y-1">
                   <span className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
-                    Model AI tạo phản hồi
+                    Nhà cung cấp AI
                   </span>
                   <select
                     value={creatorModel}
                     onChange={(e) =>
-                      setCreatorModel(e.target.value as CommunityAiModelId)
+                      handleSelectCreatorProvider(e.target.value as CommunityAiModelId)
                     }
                     className="w-full h-9 rounded-xl bg-white dark:bg-[#1C1C1C] border border-black/10 dark:border-white/10 px-3 text-xs text-[#111111] dark:text-[#F5F5F5] focus:outline-none"
                   >
                     {COMMUNITY_AI_MODELS.map((m) => (
                       <option key={m.id} value={m.id}>
-                        {m.label} — {m.description}
+                        {m.label}
                       </option>
                     ))}
                   </select>
                 </label>
+
+                {availableSubModels.length > 0 && (
+                  <label className="block space-y-1">
+                    <span className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
+                      {creatorModel === 'groq' ? 'Model Groq hỗ trợ' : 'Phiên bản model'}
+                    </span>
+                    <select
+                      value={creatorSubModel}
+                      onChange={(e) => setCreatorSubModel(e.target.value)}
+                      className="w-full h-9 rounded-xl bg-white dark:bg-[#1C1C1C] border border-black/10 dark:border-white/10 px-3 text-xs text-[#111111] dark:text-[#F5F5F5] focus:outline-none"
+                    >
+                      {availableSubModels.map((sub) => (
+                        <option key={sub.id} value={sub.id}>
+                          {sub.label} — {sub.description}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
               </div>
             </div>
 
@@ -982,6 +1060,16 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
                         <div className="text-[11px] text-neutral-400 dark:text-neutral-500 font-medium">
                           {msg.modelLabel}
                         </div>
+                      )}
+                      {msg.role === 'assistant' && msg.thinking && (
+                        <details className="rounded-2xl bg-black/[0.04] dark:bg-white/[0.05] px-3 py-2 text-xs text-neutral-500 dark:text-neutral-400">
+                          <summary className="cursor-pointer select-none font-medium">
+                            Quá trình suy luận của AI
+                          </summary>
+                          <p className="mt-1.5 whitespace-pre-line leading-relaxed">
+                            {msg.thinking}
+                          </p>
+                        </details>
                       )}
                       <p className="whitespace-pre-line">{msg.content}</p>
                     </div>

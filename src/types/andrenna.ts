@@ -410,51 +410,106 @@ export const COMMUNITY_CATEGORIES: CommunityCategoryOption[] = [
   },
 ];
 
-export type CommunityAiModelId = 'auto' | 'gemini' | 'gpt' | 'claude' | 'deepseek' | 'grok';
+export type CommunityAiModelId = 'groq' | 'auto' | 'openai' | 'anthropic';
+
+export interface CommunityAiSubModelOption {
+  id: string;
+  label: string;
+  description: string;
+}
 
 export interface CommunityAiModelOption {
   id: CommunityAiModelId;
   label: string;
   shortLabel: string;
   description: string;
+  defaultSubModel?: string;
+  subModels?: CommunityAiSubModelOption[];
 }
+
+export const GROQ_SUPPORTED_MODELS: CommunityAiSubModelOption[] = [
+  {
+    id: 'openai/gpt-oss-120b',
+    label: 'GPT-OSS 120B (Groq)',
+    description: 'Model suy luận mở cỡ lớn tốc độ cao trên Groq',
+  },
+  {
+    id: 'openai/gpt-oss-20b',
+    label: 'GPT-OSS 20B (Groq)',
+    description: 'Nhanh, gọn nhẹ & suy luận mượt trên Groq',
+  },
+  {
+    id: 'qwen/qwen3.8-27b',
+    label: 'Qwen 3.8 27B (Groq)',
+    description: 'Diễn đạt tiếng Việt tự nhiên, giàu chiều sâu',
+  },
+  {
+    id: 'allam-2-7b',
+    label: 'ALLaM 2 7B (Groq)',
+    description: 'Nhẹ, phản hồi nhanh trên hạ tầng Groq',
+  },
+  {
+    id: 'llama-3.3-70b-versatile',
+    label: 'Llama 3.3 70B Versatile',
+    description: 'Cân bằng, ổn định & đa ngôn ngữ',
+  },
+  {
+    id: 'llama-3.1-8b-instant',
+    label: 'Llama 3.1 8B Instant',
+    description: 'Phản hồi tức thì, độ trễ thấp',
+  },
+];
 
 export const COMMUNITY_AI_MODELS: CommunityAiModelOption[] = [
   {
+    id: 'groq',
+    label: 'Groq API (groq.com)',
+    shortLabel: 'Groq',
+    description: 'Tốc độ siêu nhanh với mọi model Groq hỗ trợ',
+    defaultSubModel: 'openai/gpt-oss-120b',
+    subModels: GROQ_SUPPORTED_MODELS,
+  },
+  {
     id: 'auto',
-    label: 'Tự động (Multi-AI)',
+    label: 'Tự động (Groq / OpenAI / Anthropic)',
     shortLabel: 'Tự động',
-    description: 'Tự chọn engine phản hồi mượt và ổn định nhất',
+    description: 'Ưu tiên Groq và tự chọn nhà cung cấp khả dụng',
   },
   {
-    id: 'gemini',
-    label: 'Gemini',
-    shortLabel: 'Gemini',
-    description: 'Nhanh, rõ cấu trúc và giàu ngữ cảnh tiếng Việt',
+    id: 'openai',
+    label: 'OpenAI (GPT)',
+    shortLabel: 'OpenAI',
+    description: 'Đặt tên và mô tả cộng đồng sắc nét',
+    defaultSubModel: 'gpt-4o-mini',
+    subModels: [
+      { id: 'gpt-4o-mini', label: 'GPT-4o mini', description: 'Nhanh, mượt & ổn định' },
+      { id: 'gpt-4.1-mini', label: 'GPT-4.1 mini', description: 'Hiểu hướng dẫn chi tiết' },
+      { id: 'gpt-4o', label: 'GPT-4o', description: 'Chất lượng cao toàn diện' },
+    ],
   },
   {
-    id: 'gpt',
-    label: 'GPT',
-    shortLabel: 'GPT',
-    description: 'Linh hoạt, gợi ý tên và mô tả cộng đồng sắc nét',
-  },
-  {
-    id: 'claude',
-    label: 'Claude',
-    shortLabel: 'Claude',
+    id: 'anthropic',
+    label: 'Anthropic (Claude)',
+    shortLabel: 'Anthropic',
     description: 'Tinh tế, giàu thấu cảm cho không gian an toàn',
-  },
-  {
-    id: 'deepseek',
-    label: 'DeepSeek',
-    shortLabel: 'DeepSeek',
-    description: 'Phân tích mạch lạc tiêu chí & quy tắc cộng đồng',
-  },
-  {
-    id: 'grok',
-    label: 'Grok',
-    shortLabel: 'Grok',
-    description: 'Trực diện, tự nhiên và giàu ý tưởng mới mẻ',
+    defaultSubModel: 'claude-3-5-sonnet-latest',
+    subModels: [
+      {
+        id: 'claude-3-5-sonnet-latest',
+        label: 'Claude 3.5 Sonnet',
+        description: 'Diễn đạt dịu nhẹ, sâu sắc',
+      },
+      {
+        id: 'claude-sonnet-4-20250514',
+        label: 'Claude Sonnet 4',
+        description: 'Thế hệ mới, phân tích cấu trúc tốt',
+      },
+      {
+        id: 'claude-3-5-haiku-latest',
+        label: 'Claude 3.5 Haiku',
+        description: 'Gọn nhẹ, phản hồi nhanh',
+      },
+    ],
   },
 ];
 

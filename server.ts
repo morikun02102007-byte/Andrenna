@@ -13,6 +13,7 @@ import {
 } from './lib/assistantServer.ts';
 import {
   generateCommunityBuilderResponse,
+  listGroqSupportedModels,
   type CommunityAiCreateRequest,
 } from './lib/communityAiServer.ts';
 import {
@@ -113,6 +114,15 @@ async function startServer() {
       console.error('Greeting drafts endpoint error:', error);
       const body = (req.body || {}) as GreetingRequestBody;
       res.json({ drafts: buildFallbackGreetings(body) });
+    }
+  });
+
+  app.get('/api/community/models', async (_req, res) => {
+    try {
+      const groqModels = await listGroqSupportedModels();
+      res.json({ groqModels });
+    } catch {
+      res.json({ groqModels: [] });
     }
   });
 
