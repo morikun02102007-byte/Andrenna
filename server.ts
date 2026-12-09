@@ -12,6 +12,10 @@ import {
   type AssistantRequestBody,
 } from './lib/assistantServer.ts';
 import {
+  generateCommunityBuilderResponse,
+  type CommunityAiCreateRequest,
+} from './lib/communityAiServer.ts';
+import {
   buildFallbackGreetings,
   buildFallbackHomeTitle,
   buildSmartFallback,
@@ -109,6 +113,21 @@ async function startServer() {
       console.error('Greeting drafts endpoint error:', error);
       const body = (req.body || {}) as GreetingRequestBody;
       res.json({ drafts: buildFallbackGreetings(body) });
+    }
+  });
+
+  app.post('/api/community/ai-create', async (req, res) => {
+    try {
+      const body = (req.body || {}) as CommunityAiCreateRequest;
+      const result = await generateCommunityBuilderResponse(body);
+      res.json(result);
+    } catch (error) {
+      console.error('Community AI create endpoint error:', error);
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'Không thể kết nối tới model AI để tạo cộng đồng.';
+      res.status(503).json({ error: message });
     }
   });
 

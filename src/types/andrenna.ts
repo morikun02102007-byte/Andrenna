@@ -348,3 +348,142 @@ export interface SavedSpaceItem {
   image_url?: string;
   created_at: string;
 }
+
+export type CommunityCategoryId =
+  | 'quiet'
+  | 'creative'
+  | 'study_work'
+  | 'life_support'
+  | 'identity'
+  | 'night_chill';
+
+export interface CommunityCategoryOption {
+  id: CommunityCategoryId;
+  label: string;
+  description: string;
+  defaultTag: ComfortTag;
+  artVariant: 0 | 1 | 2 | 3;
+}
+
+export const COMMUNITY_CATEGORIES: CommunityCategoryOption[] = [
+  {
+    id: 'quiet',
+    label: 'Hướng nội & Tĩnh lặng',
+    description: 'Ưu tiên chữ, nhịp chậm, không áp lực trả lời ngay.',
+    defaultTag: 'Hướng nội / Yên tĩnh',
+    artVariant: 0,
+  },
+  {
+    id: 'creative',
+    label: 'Sở thích & Sáng tạo',
+    description: 'Viết lách, nhiếp ảnh, âm nhạc, thiết kế tối giản.',
+    defaultTag: 'Ưu tiên nhắn tin',
+    artVariant: 3,
+  },
+  {
+    id: 'study_work',
+    label: 'Học tập & Làm việc',
+    description: 'Co-working im lặng, đọc tài liệu, giữ nhịp tập trung.',
+    defaultTag: 'Nhịp độ chậm',
+    artVariant: 2,
+  },
+  {
+    id: 'life_support',
+    label: 'Đời sống & Tâm sự',
+    description: 'Chia sẻ chuyện thường ngày nhẹ nhàng, lắng nghe tôn trọng.',
+    defaultTag: 'Không gian an toàn',
+    artVariant: 1,
+  },
+  {
+    id: 'identity',
+    label: 'Cộng đồng bản sắc',
+    description: 'LGBTQ+, Thân thiện Khiếm thính và các góc an toàn đặc thù.',
+    defaultTag: 'LGBTQ+',
+    artVariant: 2,
+  },
+  {
+    id: 'night_chill',
+    label: 'Đêm khuya & Thư giãn',
+    description: 'Check-in cuối ngày, đọc sách khuya, nghe mưa.',
+    defaultTag: 'Cú đêm',
+    artVariant: 1,
+  },
+];
+
+export type CommunityAiModelId = 'auto' | 'gemini' | 'gpt' | 'claude' | 'deepseek' | 'grok';
+
+export interface CommunityAiModelOption {
+  id: CommunityAiModelId;
+  label: string;
+  shortLabel: string;
+  description: string;
+}
+
+export const COMMUNITY_AI_MODELS: CommunityAiModelOption[] = [
+  {
+    id: 'auto',
+    label: 'Tự động (Multi-AI)',
+    shortLabel: 'Tự động',
+    description: 'Tự chọn engine phản hồi mượt và ổn định nhất',
+  },
+  {
+    id: 'gemini',
+    label: 'Gemini',
+    shortLabel: 'Gemini',
+    description: 'Nhanh, rõ cấu trúc và giàu ngữ cảnh tiếng Việt',
+  },
+  {
+    id: 'gpt',
+    label: 'GPT',
+    shortLabel: 'GPT',
+    description: 'Linh hoạt, gợi ý tên và mô tả cộng đồng sắc nét',
+  },
+  {
+    id: 'claude',
+    label: 'Claude',
+    shortLabel: 'Claude',
+    description: 'Tinh tế, giàu thấu cảm cho không gian an toàn',
+  },
+  {
+    id: 'deepseek',
+    label: 'DeepSeek',
+    shortLabel: 'DeepSeek',
+    description: 'Phân tích mạch lạc tiêu chí & quy tắc cộng đồng',
+  },
+  {
+    id: 'grok',
+    label: 'Grok',
+    shortLabel: 'Grok',
+    description: 'Trực diện, tự nhiên và giàu ý tưởng mới mẻ',
+  },
+];
+
+export interface CommunityDraft {
+  title: string;
+  category: CommunityCategoryId;
+  category_label: string;
+  tag: string;
+  note: string;
+  rules: string[];
+  starter_prompt: string;
+  art_variant: 0 | 1 | 2 | 3;
+}
+
+export interface CustomCommunity extends CommunityDraft {
+  id: string;
+  created_by: string;
+  creator_name: string;
+  creator_handle: string;
+  ai_model_used: string;
+  created_at: string;
+}
+
+export interface CommunityCircleMessage {
+  id: string;
+  community_id: string;
+  sender_id: string;
+  sender_name: string;
+  sender_handle: string;
+  content: string;
+  created_at: string;
+}
