@@ -373,9 +373,13 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
     setCircleDraftMsg('');
   };
 
-  const handleOpenScenario = (scenario: (typeof cm.scenarios)[number]) => {
+  const handleOpenScenario = async (scenario: (typeof cm.scenarios)[number]) => {
     setActiveScenarioId(scenario.id);
     setRpError(null);
+    setRpDraft('');
+    setRpLoading(true);
+
+    // Initial placeholder while Groq generates live opening
     setRpMessages([
       {
         id: `rp-init-${scenario.id}`,
@@ -383,7 +387,39 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
         content: scenario.starter,
       },
     ]);
-    setRpDraft('');
+
+    try {
+      const anonUser = getOrCreateAnonUserId(currentUser.id);
+      const res = await fetch('/api/assistant', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: `[Bắt đầu tình huống Role-play: "${scenario.title}" - ${scenario.subtitle}]. Bạn hãy nhập vai nhân vật trong tình huống và gửi một lời mở đầu tự nhiên, chân thành bằng tiếng Việt (2-3 câu ngắn) để bắt đầu cuộc trò chuyện với ${currentUser.display_name}.`,
+          profile: {
+            display_name: currentUser.display_name,
+            comfort_tags: currentUser.comfort_tags,
+          },
+          forceMatch: false,
+          mode: 'companion',
+          model: DEFAULT_GROQ_MODEL_ID,
+          user: anonUser,
+        }),
+      });
+      const data = (await res.json()) as { reply?: string };
+      if (data?.reply && data.reply.trim()) {
+        setRpMessages([
+          {
+            id: `rp-live-${Date.now()}`,
+            role: 'assistant',
+            content: data.reply.trim(),
+          },
+        ]);
+      }
+    } catch {
+      // Keep initial starter if network blip occurs
+    } finally {
+      setRpLoading(false);
+    }
   };
 
   const handleSendRoleplay = async (e: React.FormEvent) => {
@@ -1022,6 +1058,29 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
                     ))}
                   </select>
                 </label>
+              </div>
+
+              <div className="pt-2 border-t border-black/5 dark:border-white/10 flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                  Model AI Groq ({creatorModel}) tự động phác thảo cộng đồng
+                </span>
+                <button
+                  type="button"
+                  disabled={creatorLoading}
+                  onClick={() => {
+                    const catLabel =
+                      creatorCategory !== 'auto'
+                        ? COMMUNITY_CATEGORIES.find((c) => c.id === creatorCategory)?.label || creatorCategory
+                        : 'hướng nội, tĩnh lặng và an toàn';
+                    handleSendCreatorMessage(
+                      `Hãy phác thảo cho mình một cộng đồng lý tưởng thuộc nhóm "${catLabel}". Gợi ý tên, mô tả và nguyên tắc nhẹ nhàng nhé.`
+                    );
+                  }}
+                  className="px-3.5 py-1.5 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Gọi AI phác thảo ngay</span>
+                </button>
               </div>
             </div>
 

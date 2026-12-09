@@ -967,14 +967,29 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
               </div>
             </form>
 
-            {/* 3. Intent examples underneath: 4 compact, high-value chips */}
+            {/* 3. Intent examples underneath: 4 compact, high-value chips + dynamic AI call */}
             <div className="w-full flex flex-wrap items-center justify-center gap-2 pt-1">
+              <button
+                type="button"
+                disabled={loadingReply}
+                onClick={() =>
+                  onSendMessage(
+                    'Chào bạn, hôm nay mình muốn tìm một kết nối nhẹ nhàng và lắng nghe gợi ý từ bạn.',
+                    true
+                  )
+                }
+                className="text-left rounded-full bg-[#FEF9C3] hover:bg-[#FACC15] text-[#111111] dark:bg-[#2A2410] dark:hover:bg-[#3B3214] dark:text-[#FACC15] px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <Brain className="w-3.5 h-3.5" />
+                <span>Gọi AI mở lời kết nối hôm nay</span>
+              </button>
               {t.assistant.starterPrompts.slice(0, 4).map((prompt) => (
                 <button
                   key={prompt}
                   type="button"
+                  disabled={loadingReply}
                   onClick={() => onSendMessage(prompt, true)}
-                  className="text-left rounded-full bg-[#F5F5F5] hover:bg-[#111111] hover:text-white dark:bg-[#161616] dark:hover:bg-[#F5F5F5] dark:hover:text-[#111111] px-3.5 py-1.5 text-xs text-neutral-600 dark:text-neutral-300 transition-colors cursor-pointer"
+                  className="text-left rounded-full bg-[#F5F5F5] hover:bg-[#111111] hover:text-white dark:bg-[#161616] dark:hover:bg-[#F5F5F5] dark:hover:text-[#111111] px-3.5 py-1.5 text-xs text-neutral-600 dark:text-neutral-300 transition-colors cursor-pointer disabled:opacity-40"
                 >
                   {prompt}
                 </button>

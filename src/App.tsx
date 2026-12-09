@@ -478,15 +478,45 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
       setActiveIntent(saved);
     }
 
+    let dynamicAiNote = '';
+    try {
+      const anonUser = getOrCreateAnonUserId(profile.id);
+      const res = await fetch('/api/assistant', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: `[Hệ thống: Người dùng ${profile.display_name} vừa gửi lời chào kết nối 1-1 tới "${target.displayName}" về chủ đề "${target.topic}". Lời chào: "${greetingText}". Điều kiện: "${conditionsSummary || 'Nhẹ nhàng, tôn trọng'}"] Hãy gửi 1 phản hồi ngắn (2 câu) động viên người dùng, ghi nhận sự dũng cảm và chân thành của họ khi mở lòng kết nối qua ANDRENNA.`,
+          profile: {
+            display_name: profile.display_name,
+            comfort_tags: profile.comfort_tags,
+          },
+          forceMatch: false,
+          mode: 'companion',
+          model: selectedGroqModel,
+          user: anonUser,
+        }),
+      });
+      const resData = (await res.json()) as { reply?: string };
+      if (resData?.reply && resData.reply.trim()) {
+        dynamicAiNote = resData.reply.trim();
+      }
+    } catch {
+      // Fallback to structure below
+    }
+
     const suffixParts = pages.app.savedIntentGreetingSuffix.split('\n\n');
     const headerNote = suffixParts[0] || '';
     const footerNote = suffixParts.slice(1).join('\n\n');
     const confirmMsg: CompanionMessage = {
       id: `ai-connect-${Date.now()}`,
       role: 'assistant',
-      content: `${pages.app.savedIntentReplyPrefix} "${target.topic}"${
-        conditionsSummary ? ` ${pages.app.savedIntentNotesLabel} (${conditionsSummary})` : ''
-      } ${headerNote}\n“${greetingText}”${footerNote ? `\n\n${footerNote}` : ''}`,
+      content: dynamicAiNote
+        ? `${dynamicAiNote}\n\n*Ý định:* "${target.topic}"${
+            conditionsSummary ? ` (${conditionsSummary})` : ''
+          }\n*Lời chào của bạn:* “${greetingText}”`
+        : `${pages.app.savedIntentReplyPrefix} "${target.topic}"${
+            conditionsSummary ? ` ${pages.app.savedIntentNotesLabel} (${conditionsSummary})` : ''
+          } ${headerNote}\n“${greetingText}”${footerNote ? `\n\n${footerNote}` : ''}`,
       created_at: new Date().toISOString(),
     };
     setCompanionMessages((prev) => [...prev, confirmMsg]);
