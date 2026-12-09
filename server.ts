@@ -90,12 +90,13 @@ async function startServer() {
         displayName?: string;
         comfortTags?: string[];
         hour?: number;
+        language?: string;
       };
       const title = await generateHomeTitle(body);
       res.json({ title });
     } catch {
-      const body = (req.body || {}) as { displayName?: string; hour?: number };
-      res.json({ title: buildFallbackHomeTitle(body.displayName, body.hour) });
+      const body = (req.body || {}) as { displayName?: string; hour?: number; language?: string };
+      res.json({ title: buildFallbackHomeTitle(body.displayName, body.hour, body.language) });
     }
   });
 

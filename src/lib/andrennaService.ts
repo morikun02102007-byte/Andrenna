@@ -824,6 +824,47 @@ export async function signOutLocalFallback(): Promise<void> {
   localStorage.removeItem(LOCAL_SESSION_KEY);
 }
 
+export interface SavedAccountSummary {
+  id: string;
+  email: string;
+  profile: Profile;
+}
+
+export function listLocalAccounts(): SavedAccountSummary[] {
+  const store = loadLocalStore();
+  return store.profiles
+    .filter((p) => !isDemoUserId(p.id))
+    .map((p) => {
+      const account = store.accounts.find((a) => a.id === p.id);
+      return {
+        id: p.id,
+        email: account?.email || '',
+        profile: mergeProfileWithMeta(p),
+      };
+    });
+}
+
+export async function switchLocalAccount(userId: string): Promise<Profile | null> {
+  await initBackendClient();
+  const store = loadLocalStore();
+  const found = store.profiles.find((p) => p.id === userId);
+  if (!found) return null;
+  localStorage.setItem(LOCAL_SESSION_KEY, found.id);
+  return mergeProfileWithMeta(found);
+}
+
+export function removeLocalAccountFromDevice(userId: string): void {
+  const activeId = localStorage.getItem(LOCAL_SESSION_KEY);
+  if (activeId === userId) return;
+  const store = loadLocalStore();
+  const cleaned: LocalStore = {
+    ...store,
+    accounts: store.accounts.filter((a) => a.id !== userId),
+    profiles: store.profiles.filter((p) => p.id !== userId),
+  };
+  saveLocalStore(cleaned);
+}
+
 // --- Persistent Profile Updates (Supabase + Clerk metadata + local cache) ---
 
 export async function updateProfile(

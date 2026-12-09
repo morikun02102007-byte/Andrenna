@@ -47,6 +47,7 @@ export interface GreetingRequestBody {
   };
   userMessage?: string;
   user?: string;
+  language?: string;
 }
 
 export function detectLifeCategory(text: string): IntentDomainCategory {
@@ -583,9 +584,39 @@ export function buildFallbackGreetings(body: GreetingRequestBody): GreetingDraft
   ];
 }
 
-export function buildFallbackHomeTitle(displayName?: string, hour?: number): string {
+export function buildFallbackHomeTitle(
+  displayName?: string,
+  hour?: number,
+  language?: string
+): string {
   const name = displayName?.trim() || 'bạn';
   const h = typeof hour === 'number' ? hour : new Date().getHours();
+  const lang = (language || 'vi').toLowerCase();
+
+  if (lang === 'en') {
+    const enName = displayName?.trim() || 'friend';
+    if (h >= 22 || h < 5) return `The night is quiet now, ${enName} — what thought or intent is on your mind?`;
+    if (h >= 5 && h < 11) return `Good gentle morning, ${enName} — what kind of connection feels right today?`;
+    if (h >= 11 && h < 17) return `A calm afternoon, ${enName} — what pace of company are you looking for?`;
+    return `How is your evening flowing, ${enName}? What connection are you hoping to find?`;
+  }
+  if (lang === 'es') {
+    const esName = displayName?.trim() || 'amigo';
+    return `¿Cómo fluye tu día, ${esName}? ¿Qué intención o conexión buscas hoy?`;
+  }
+  if (lang === 'cn') {
+    const cnName = displayName?.trim() || '朋友';
+    return `${cnName}，此刻心情如何？你今天想寻找怎样的交流与连接？`;
+  }
+  if (lang === 'jp') {
+    const jpName = displayName?.trim() || 'あなた';
+    return `${jpName}さん、今はどんな気持ちですか？今日はどんなつながりを探していますか？`;
+  }
+  if (lang === 'kr') {
+    const krName = displayName?.trim() || '친구';
+    return `${krName}님, 지금 어떤 마음이나 의도를 가지고 계신가요?`;
+  }
+
   if (h >= 22 || h < 5) {
     return `Đêm đã lắng xuống rồi, ${name} đang mang theo suy nghĩ hay ý định nào?`;
   }

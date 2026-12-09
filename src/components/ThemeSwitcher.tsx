@@ -1,37 +1,39 @@
 import React from 'react';
 import { Monitor, Moon, Sun } from 'lucide-react';
+import { useLanguage } from '../lib/i18n';
 import { useTheme, type ThemeMode } from '../lib/theme';
 
 interface ThemeSwitcherProps {
   variant?: 'segmented' | 'icon';
 }
 
-const THEME_OPTIONS: Array<{
-  mode: ThemeMode;
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-}> = [
-  { mode: 'light', label: 'Sáng', icon: Sun },
-  { mode: 'dark', label: 'Tối', icon: Moon },
-  { mode: 'system', label: 'Hệ thống', icon: Monitor },
-];
-
 export const ThemeSwitcher: React.FC<ThemeSwitcherProps> = ({
   variant = 'segmented',
 }) => {
   const { theme, setTheme, cycleTheme } = useTheme();
+  const { t } = useLanguage();
+
+  const themeOptions: Array<{
+    mode: ThemeMode;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }> = [
+    { mode: 'light', label: t.theme.light, icon: Sun },
+    { mode: 'dark', label: t.theme.dark, icon: Moon },
+    { mode: 'system', label: t.theme.system, icon: Monitor },
+  ];
 
   if (variant === 'icon') {
     const current =
-      THEME_OPTIONS.find((opt) => opt.mode === theme) || THEME_OPTIONS[2];
+      themeOptions.find((opt) => opt.mode === theme) || themeOptions[2];
     const Icon = current.icon;
 
     return (
       <button
         type="button"
         onClick={cycleTheme}
-        title={`Giao diện: ${current.label} (nhấn để đổi)`}
-        aria-label={`Giao diện hiện tại: ${current.label}. Nhấn để chuyển chế độ`}
+        title={`${t.theme.tooltipPrefix}: ${current.label}`}
+        aria-label={`${t.theme.tooltipPrefix}: ${current.label}`}
         className="w-10 h-10 rounded-full bg-[#F4F4F4] hover:bg-[#E8E8E8] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-[#111111] dark:text-[#F5F5F5] flex items-center justify-center transition-colors shrink-0 cursor-pointer"
       >
         <Icon className="w-4 h-4" />
@@ -42,10 +44,10 @@ export const ThemeSwitcher: React.FC<ThemeSwitcherProps> = ({
   return (
     <div
       role="group"
-      aria-label="Chọn chế độ giao diện"
+      aria-label={t.nav.themeMode}
       className="inline-flex items-center gap-1 rounded-full bg-[#F4F4F4] dark:bg-[#1C1C1C] p-1"
     >
-      {THEME_OPTIONS.map((opt) => {
+      {themeOptions.map((opt) => {
         const Icon = opt.icon;
         const active = theme === opt.mode;
         return (

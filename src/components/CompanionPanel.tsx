@@ -42,6 +42,8 @@ import {
 } from '../types/andrenna';
 import { formatConversationDate } from '../lib/privateChatHistory';
 import { getOrCreateDifyUserId } from '../lib/difySettings';
+import { buildFallbackHomeTitle } from '../lib/assistantFallback';
+import { useLanguage } from '../lib/i18n';
 import {
   AssistantFeatureDrawers,
   type AssistantDrawerKind,
@@ -76,15 +78,6 @@ interface CompanionPanelProps {
   onResetChat: () => void;
 }
 
-const STARTER_PROMPTS = [
-  'Mình muốn tìm bạn cùng học hoặc làm việc im lặng',
-  'Mình đang tìm người collab dự án tối giản, rõ nhịp làm việc',
-  'Hôm nay hơi mệt, muốn tâm sự nhẹ nhàng không áp lực',
-  'Tìm bạn đi dạo hoặc uống cà phê chậm',
-  'Muốn nhờ góp ý gu thẩm mỹ hoặc phối đồ',
-  'Tập Role-play cách mở lời hoặc từ chối khéo',
-];
-
 const COLLAB_QUICK_CONDITIONS = [
   'Phong cách tối giản, trao đổi thẳng thắn',
   'Nhịp làm việc chậm, không giục gấp',
@@ -100,21 +93,6 @@ const PERSONAL_QUICK_CONDITIONS = [
   'Lắng nghe, không vội khuyên bảo',
   'Giữ không gian riêng tư, tôn trọng ranh giới',
 ];
-
-function getInitialTimeTitle(displayName: string): string {
-  const name = displayName.trim() || 'bạn';
-  const h = new Date().getHours();
-  if (h >= 22 || h < 5) {
-    return `Đêm đã lắng xuống rồi, ${name} đang mang theo suy nghĩ hay ý định nào?`;
-  }
-  if (h >= 5 && h < 11) {
-    return `Buổi sáng dịu nhẹ nhé ${name}, hôm nay bạn muốn kết nối điều gì?`;
-  }
-  if (h >= 11 && h < 17) {
-    return `Giữa ngày bình yên nhé ${name}, bạn đang cần một nhịp đồng hành thế nào?`;
-  }
-  return `Tối nay trôi qua thế nào, ${name} đang tìm kiếm một kết nối ra sao?`;
-}
 
 function isCollabCategory(category: IntentDomainCategory): boolean {
   return category === 'collab' || category === 'cowork';
@@ -176,11 +154,12 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
   onNavigateSection,
   onResetChat,
 }) => {
+  const { language, t } = useLanguage();
   const [input, setInput] = useState('');
   const [drawerKind, setDrawerKind] = useState<AssistantDrawerKind>(null);
   const [drawerRoomId, setDrawerRoomId] = useState<string | undefined>(undefined);
   const [homeTitle, setHomeTitle] = useState(() =>
-    getInitialTimeTitle(currentUser.display_name)
+    buildFallbackHomeTitle(currentUser.display_name, undefined, language)
   );
 
   // Model Switcher, Thinking Box, & Private History Drawer state
@@ -240,6 +219,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
   }, []);
 
   useEffect(() => {
+    setHomeTitle(buildFallbackHomeTitle(currentUser.display_name, undefined, language));
     let active = true;
     fetch('/api/assistant/home-title', {
       method: 'POST',
@@ -250,6 +230,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
         displayName: currentUser.display_name,
         comfortTags: currentUser.comfort_tags,
         hour: new Date().getHours(),
+        language,
       }),
     })
       .then((r) => (r.ok ? r.json() : null))
@@ -263,7 +244,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
     return () => {
       active = false;
     };
-  }, [currentUser.id, currentUser.display_name, currentUser.comfort_tags]);
+  }, [currentUser.id, currentUser.display_name, currentUser.comfort_tags, language]);
 
   useEffect(() => {
     if (isChatStarted && scrollContainerRef.current) {
@@ -400,7 +381,8 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
             display_name: currentUser.display_name,
             comfort_tags: currentUser.comfort_tags,
           },
-          user: getOrCreateDifyUserId(),
+          user: getOrCreateDifyUserId(currentUser.id),
+          language,
         }),
       });
       if (!res.ok) throw new Error('Draft request failed');
@@ -456,23 +438,26 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
       ? COLLAB_QUICK_CONDITIONS
       : PERSONAL_QUICK_CONDITIONS;
 
+  const localizedModeMeta = t.assistant.modes[activeModelMeta.id];
+
   const renderModelDropdown = (placement: 'up' | 'down') => (
     <div
       role="listbox"
-      aria-label="Chọn chế độ trí tuệ Andrenna"
+      aria-label={t.assistant.modeDropdownTitle}
       className={`absolute ${
         placement === 'up' ? 'left-0 bottom-full mb-2' : 'right-0 top-full mt-2'
       } w-80 max-w-[90vw] rounded-2xl bg-white dark:bg-[#191919] border border-black/10 dark:border-white/10 shadow-2xl p-2 space-y-2 z-50`}
     >
       <div className="px-2 pt-1 pb-0.5 flex items-center justify-between">
         <span className="text-[11px] font-semibold text-neutral-400 dark:text-neutral-500 uppercase tracking-wider">
-          Chế độ trí tuệ Andrenna
+          {t.assistant.modeDropdownTitle}
         </span>
       </div>
 
       <div className="space-y-1">
         {ANDRENNA_MODE_OPTIONS.map((m) => {
           const selected = m.id === activeModelMeta.id;
+          const localized = t.assistant.modes[m.id];
           return (
             <button
               key={m.id}
@@ -489,15 +474,15 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
             >
               <div className="min-w-0 flex-1">
                 <div className="text-xs font-semibold flex items-center gap-1.5 flex-wrap">
-                  <span>{m.label}</span>
+                  <span>{localized.label}</span>
                   {m.isReasoningNative && (
                     <span className="text-[10px] font-normal px-1.5 py-0.2 rounded-full bg-[#FACC15]/40 text-[#111111] dark:bg-[#FACC15]/30 dark:text-[#FACC15]">
-                      Suy luận
+                      {t.assistant.modes.deep_reasoning.badge}
                     </span>
                   )}
                 </div>
                 <div className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5 leading-snug">
-                  {m.description}
+                  {localized.description}
                 </div>
               </div>
               {selected && (
@@ -537,16 +522,16 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 className="font-display text-base font-semibold text-[#111111] dark:text-[#F5F5F5]">
-                  Trò chuyện riêng tư
+                  {t.assistant.privateHistoryTitle}
                 </h2>
                 <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
-                  Chỉ lưu trên trình duyệt này, không gửi lên máy chủ công khai.
+                  {t.assistant.privateHistorySubtitle}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setHistoryOpen(false)}
-                aria-label="Đóng lịch sử"
+                aria-label={t.accountSwitcher.closeBtn}
                 className="w-9 h-9 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1E1E1E] dark:hover:bg-[#282828] flex items-center justify-center text-[#111111] dark:text-[#F5F5F5] cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
@@ -564,7 +549,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
               className="w-full min-h-[42px] px-4 py-2.5 rounded-full bg-[#FACC15] hover:bg-[#EAB308] text-[#111111] text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              <span>Cuộc trò chuyện mới</span>
+              <span>{t.assistant.newChatBtn}</span>
             </button>
 
             {/* Incognito Mode Switch */}
@@ -580,10 +565,10 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                   <EyeOff className="w-4 h-4 mt-0.5 shrink-0 text-[#111111] dark:text-[#F5F5F5]" />
                   <div className="min-w-0">
                     <div className="text-xs font-semibold text-[#111111] dark:text-[#F5F5F5]">
-                      Chế độ trò chuyện ẩn danh
+                      {t.assistant.incognitoToggleTitle}
                     </div>
                     <p className="text-[11px] text-neutral-600 dark:text-neutral-400 leading-relaxed mt-0.5">
-                      Không lưu lịch sử, tự xóa sạch ngay khi đóng trang.
+                      {t.assistant.incognitoToggleDesc}
                     </p>
                   </div>
                 </div>
@@ -612,13 +597,13 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
             </div>
 
             <div className="text-xs font-medium text-neutral-400 dark:text-neutral-500 pt-1">
-              Đã lưu gần đây · {conversations.length} phiên
+              {t.assistant.recentSavedPrefix} · {conversations.length} {t.assistant.sessionsCountLabel}
             </div>
 
             <div className="flex-1 overflow-y-auto calm-scroll space-y-2 pr-1">
               {conversations.length === 0 ? (
                 <div className="rounded-2xl bg-[#F7F7F7] dark:bg-[#181818] p-4 text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">
-                  Chưa có cuộc trò chuyện nào được lưu trên trình duyệt này. Khi bạn nhắn ở chế độ bình thường, các phiên sẽ hiện gọn ở đây.
+                  {t.assistant.noHistoryMsg}
                 </div>
               ) : (
                 conversations.map((conv) => {
@@ -729,7 +714,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
             {incognitoMode && (
               <div className="inline-flex items-center gap-2 text-xs text-[#111111] dark:text-[#FACC15] bg-[#FEF9C3] dark:bg-[#2A2410] px-3.5 py-1.5 rounded-full">
                 <EyeOff className="w-3.5 h-3.5" />
-                <span>Chế độ ẩn danh · Không lưu lịch sử</span>
+                <span>{t.assistant.incognitoChip}</span>
               </div>
             )}
 
@@ -758,13 +743,13 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                       }
                     }
                   }}
-                  placeholder="Nhập ý định, tâm trạng, hoặc kiểu kết nối bạn đang tìm..."
+                  placeholder={t.assistant.homePlaceholder}
                   className="flex-1 bg-transparent px-2 py-1.5 text-[15px] text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none resize-none leading-relaxed"
                 />
                 <button
                   type="submit"
                   disabled={loadingReply || !input.trim()}
-                  aria-label="Gửi ý định cho AI Assistant"
+                  aria-label={t.assistant.sendAria}
                   className="w-11 h-11 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] flex items-center justify-center transition-colors disabled:opacity-30 shrink-0 cursor-pointer"
                 >
                   <Send className="w-4 h-4" />
@@ -783,7 +768,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                       className="min-h-[32px] px-3 py-1 rounded-full bg-white hover:bg-[#EAEAEA] dark:bg-[#222222] dark:hover:bg-[#2C2C2C] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                     >
                       <SlidersHorizontal className="w-3.5 h-3.5 text-neutral-500 dark:text-neutral-400" />
-                      <span>{activeModelMeta.shortLabel}</span>
+                      <span>{localizedModeMeta.shortLabel}</span>
                       <ChevronDown className="w-3 h-3 opacity-60" />
                     </button>
 
@@ -801,7 +786,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                     }`}
                   >
                     <Brain className="w-3.5 h-3.5" />
-                    <span>Suy luận sâu</span>
+                    <span>{t.assistant.deepReasoningBtn}</span>
                   </button>
 
                   <div className="relative" ref={homeMenuRef}>
@@ -810,7 +795,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                       onClick={() => setHomeMenuOpen((v) => !v)}
                       aria-haspopup="menu"
                       aria-expanded={homeMenuOpen}
-                      title="Tính năng & Lịch sử"
+                      title={t.assistant.historyBtn}
                       className="min-h-[32px] w-9 rounded-full bg-white hover:bg-[#EAEAEA] dark:bg-[#222222] dark:hover:bg-[#2C2C2C] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center justify-center transition-colors cursor-pointer"
                     >
                       <MoreHorizontal className="w-4 h-4" />
@@ -819,7 +804,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                     {homeMenuOpen && (
                       <div
                         role="menu"
-                        aria-label="Menu tính năng"
+                        aria-label="Menu"
                         className="absolute left-0 bottom-full mb-2 w-52 rounded-2xl bg-white dark:bg-[#191919] border border-black/10 dark:border-white/10 shadow-2xl p-1.5 space-y-1 z-50 text-left"
                       >
                         <button
@@ -832,7 +817,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                           className="w-full text-left rounded-xl px-3 py-2 text-xs text-[#111111] dark:text-[#F5F5F5] hover:bg-[#F5F5F5] dark:hover:bg-[#242424] inline-flex items-center gap-2 transition-colors cursor-pointer"
                         >
                           <History className="w-3.5 h-3.5 text-neutral-500" />
-                          <span>Lịch sử{conversations.length > 0 ? ` (${conversations.length})` : ''}</span>
+                          <span>{t.assistant.historyBtn}{conversations.length > 0 ? ` (${conversations.length})` : ''}</span>
                         </button>
                         <button
                           type="button"
@@ -844,7 +829,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                           className="w-full text-left rounded-xl px-3 py-2 text-xs text-[#111111] dark:text-[#F5F5F5] hover:bg-[#F5F5F5] dark:hover:bg-[#242424] inline-flex items-center gap-2 transition-colors cursor-pointer"
                         >
                           <Feather className="w-3.5 h-3.5 text-neutral-500" />
-                          <span>Signals 12h</span>
+                          <span>{t.assistant.signals12hBtn}</span>
                         </button>
                         <button
                           type="button"
@@ -857,7 +842,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                           className="w-full text-left rounded-xl px-3 py-2 text-xs text-[#111111] dark:text-[#F5F5F5] hover:bg-[#F5F5F5] dark:hover:bg-[#242424] inline-flex items-center gap-2 transition-colors cursor-pointer"
                         >
                           <Users className="w-3.5 h-3.5 text-neutral-500" />
-                          <span>Phòng nhóm nhỏ</span>
+                          <span>{t.assistant.smallGroupBtn}</span>
                         </button>
                         <button
                           type="button"
@@ -869,7 +854,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                           className="w-full text-left rounded-xl px-3 py-2 text-xs text-[#111111] dark:text-[#F5F5F5] hover:bg-[#F5F5F5] dark:hover:bg-[#242424] inline-flex items-center gap-2 transition-colors cursor-pointer"
                         >
                           <Mail className="w-3.5 h-3.5 text-neutral-500" />
-                          <span>Thư chậm</span>
+                          <span>{t.assistant.slowLetterBtn}</span>
                         </button>
                         <button
                           type="button"
@@ -881,7 +866,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                           className="w-full text-left rounded-xl px-3 py-2 text-xs text-[#111111] dark:text-[#F5F5F5] hover:bg-[#F5F5F5] dark:hover:bg-[#242424] inline-flex items-center gap-2 transition-colors cursor-pointer"
                         >
                           <Bookmark className="w-3.5 h-3.5 text-neutral-500" />
-                          <span>Lưu không gian</span>
+                          <span>{t.assistant.savedSpaceBtn}</span>
                         </button>
                       </div>
                     )}
@@ -895,14 +880,14 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                   className="min-h-[32px] px-3.5 py-1 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <Compass className="w-3.5 h-3.5" />
-                  <span>Tìm người cùng ý định</span>
+                  <span>{t.assistant.findMatchesBtn}</span>
                 </button>
               </div>
             </form>
 
             {/* 3. Intent examples underneath: 4 compact, high-value chips */}
             <div className="w-full flex flex-wrap items-center justify-center gap-2 pt-1">
-              {STARTER_PROMPTS.slice(0, 4).map((prompt) => (
+              {t.assistant.starterPrompts.slice(0, 4).map((prompt) => (
                 <button
                   key={prompt}
                   type="button"
@@ -929,7 +914,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                 className="min-h-[34px] px-3 py-1 rounded-full bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111] text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>Ý định mới</span>
+                <span>{t.assistant.newIntentBtn}</span>
               </button>
 
               <button
@@ -938,7 +923,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                 className="min-h-[34px] px-3 py-1 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <History className="w-3.5 h-3.5" />
-                <span>Lịch sử{conversations.length > 0 ? ` (${conversations.length})` : ''}</span>
+                <span>{t.assistant.historyBtn}{conversations.length > 0 ? ` (${conversations.length})` : ''}</span>
               </button>
 
               <button
@@ -947,7 +932,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                 className="min-h-[34px] px-3 py-1 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Feather className="w-3.5 h-3.5" />
-                <span>Signals 12h</span>
+                <span>{t.assistant.signals12hBtn}</span>
               </button>
               <button
                 type="button"
@@ -958,7 +943,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                 className="min-h-[34px] px-3 py-1 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Users className="w-3.5 h-3.5" />
-                <span>Phòng nhóm nhỏ</span>
+                <span>{t.assistant.smallGroupBtn}</span>
               </button>
               <button
                 type="button"
@@ -966,7 +951,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                 className="min-h-[34px] px-3 py-1 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Mail className="w-3.5 h-3.5" />
-                <span>Thư chậm</span>
+                <span>{t.assistant.slowLetterBtn}</span>
               </button>
               <button
                 type="button"
@@ -974,7 +959,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                 className="min-h-[34px] px-3 py-1 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Bookmark className="w-3.5 h-3.5" />
-                <span>Lưu không gian</span>
+                <span>{t.assistant.savedSpaceBtn}</span>
               </button>
             </div>
 
@@ -988,8 +973,8 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                 className="min-h-[34px] px-3 py-1 rounded-full bg-[#FEF9C3] hover:bg-[#FACC15] text-xs font-medium text-[#111111] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
               >
                 <SlidersHorizontal className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">{activeModelMeta.shortLabel}</span>
-                <span className="sm:hidden">Chế độ</span>
+                <span className="hidden sm:inline">{localizedModeMeta.shortLabel}</span>
+                <span className="sm:hidden">{t.assistant.modeButtonMobile}</span>
                 <ChevronDown className="w-3 h-3 opacity-70" />
               </button>
 
@@ -1001,14 +986,14 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
             <div className="mb-1 px-3 py-1.5 rounded-2xl bg-[#FEF9C3]/80 dark:bg-[#2A2410] text-[11px] text-[#111111] dark:text-[#FACC15] flex items-center justify-between gap-2 shrink-0">
               <span className="inline-flex items-center gap-1.5">
                 <EyeOff className="w-3.5 h-3.5 shrink-0" />
-                <span>Chế độ trò chuyện ẩn danh · Không lưu lịch sử, tự xóa khi đóng trang</span>
+                <span>{t.assistant.incognitoBanner}</span>
               </span>
               <button
                 type="button"
                 onClick={() => onToggleIncognito(false)}
                 className="underline underline-offset-2 font-medium shrink-0 cursor-pointer"
               >
-                Tắt
+                {t.assistant.turnOff}
               </button>
             </div>
           )}
@@ -1061,7 +1046,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                         >
                           <span className="inline-flex items-center gap-2 text-xs font-medium text-[#111111] dark:text-[#F5F5F5]">
                             <span className="w-2 h-2 rounded-full bg-[#FACC15] shrink-0" />
-                            <span>Quá trình suy luận của AI</span>
+                            <span>{t.assistant.thinkingBoxTitle}</span>
                           </span>
                           {isThinkingExpanded ? (
                             <ChevronUp className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
@@ -1091,7 +1076,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                       >
                         {msg.role === 'assistant' && msg.inferred_topic && (
                           <div className="mb-1.5 text-xs text-neutral-400 dark:text-neutral-500">
-                            Intent ghi nhận ·{' '}
+                            {t.assistant.intentRecorded} ·{' '}
                             <span className="text-[#111111] dark:text-[#F5F5F5] font-medium">
                               {msg.inferred_topic}
                             </span>
@@ -1196,11 +1181,11 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                         >
                           <div className="flex items-baseline justify-between gap-2 px-1">
                             <h2 className="font-display text-sm font-semibold text-[#111111] dark:text-[#F5F5F5]">
-                              Những người có cùng ý định với bạn
+                              {t.assistant.matchingPeopleTitle}
                             </h2>
                             {msg.matches && msg.matches.length > 0 && (
                               <span className="text-xs text-neutral-400 dark:text-neutral-500 tabular-nums">
-                                {msg.matches.length} gợi ý phù hợp nhất
+                                {msg.matches.length} {t.assistant.matchingBadgeSuffix}
                               </span>
                             )}
                           </div>
@@ -1227,7 +1212,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                                           {candidate.profile.display_name}
                                         </span>
                                         <span className="text-xs font-medium text-[#111111] dark:text-[#F5F5F5] tabular-nums shrink-0">
-                                          {candidate.match_score}% đồng điệu
+                                          {candidate.match_score}{t.assistant.matchScoreSuffix}
                                         </span>
                                       </div>
 
@@ -1254,7 +1239,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                                       }
                                       className="min-h-[42px] px-4 py-2 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                                     >
-                                      <span>Kết nối</span>
+                                      <span>{t.assistant.connectBtn}</span>
                                       <ArrowUpRight className="w-3.5 h-3.5" />
                                     </button>
                                   </div>
@@ -1264,14 +1249,14 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                           ) : (
                             <div className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                               <p className="text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
-                                Hiện chưa có thành viên nào khác mở Intent trùng nhịp lúc này. Bạn có thể chọn gợi ý kết nối bên dưới hoặc đăng một Signal 12h để người cùng tần số ghé qua.
+                                {t.assistant.noMatchesMsg}
                               </p>
                               <button
                                 type="button"
                                 onClick={() => setDrawerKind('short-signal')}
                                 className="min-h-[38px] px-4 py-2 rounded-full bg-white hover:bg-neutral-100 dark:bg-[#222222] dark:hover:bg-[#2A2A2A] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] shrink-0 whitespace-nowrap cursor-pointer"
                               >
-                                Đăng Signal 12h
+                                {t.assistant.postSignalBtn}
                               </button>
                             </div>
                           )}
@@ -1282,11 +1267,11 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                       {msg.life_suggestions && msg.life_suggestions.length > 0 && (
                         <section
                           className="space-y-3"
-                          aria-label="Gợi ý kết nối theo nhu cầu cuộc sống cá nhân"
+                          aria-label={t.assistant.lifeSuggestionsTitle}
                         >
                           <div className="px-1">
                             <h2 className="font-display text-sm font-semibold text-[#111111] dark:text-[#F5F5F5]">
-                              Gợi ý kết nối theo nhu cầu cuộc sống cá nhân
+                              {t.assistant.lifeSuggestionsTitle}
                             </h2>
                           </div>
 
@@ -1324,7 +1309,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                                   onClick={() => handleConnectFromLifeNeed(suggestion)}
                                   className="min-h-[42px] px-4 py-2 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                                 >
-                                  <span>Kết nối</span>
+                                  <span>{t.assistant.connectBtn}</span>
                                   <ArrowUpRight className="w-3.5 h-3.5" />
                                 </button>
                               </div>
@@ -1337,11 +1322,11 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                       {msg.space_suggestions && msg.space_suggestions.length > 0 && (
                         <section
                           className="space-y-3"
-                          aria-label="Các nhóm ý định và không gian đồng điệu khác"
+                          aria-label={t.assistant.spaceSuggestionsTitle}
                         >
                           <div className="px-1">
                             <h2 className="font-display text-sm font-semibold text-[#111111] dark:text-[#F5F5F5]">
-                              Các nhóm ý định / không gian đồng điệu khác
+                              {t.assistant.spaceSuggestionsTitle}
                             </h2>
                           </div>
 
@@ -1384,7 +1369,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                     msg.follow_ups.length > 0 && (
                       <div className="space-y-2 pt-1">
                         <div className="px-1 text-[11px] text-neutral-400 dark:text-neutral-500">
-                          Gợi ý tiếp nối nhanh
+                          {t.assistant.quickFollowUpsTitle}
                         </div>
                         <div className="flex flex-wrap gap-2">
                           {msg.follow_ups.slice(0, 3).map((followUp) => (
@@ -1415,20 +1400,20 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                   <div className="space-y-1">
                     <div className="text-xs text-neutral-400 dark:text-neutral-500">
                       {connectStep === 'A'
-                        ? 'Bước A · Xác nhận điều kiện & mong muốn'
-                        : 'Bước B · Chọn hoặc chỉnh lời chào mở đầu'}
+                        ? t.assistant.stepALabel
+                        : t.assistant.stepBLabel}
                     </div>
                     <h3 className="font-display text-lg font-semibold text-[#111111] dark:text-[#F5F5F5]">
-                      Kết nối với {connectTarget.displayName}
+                      {t.assistant.connectWithPrefix} {connectTarget.displayName}
                     </h3>
                     <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                      Chủ đề: {connectTarget.topic}
+                      {t.assistant.topicPrefix} {connectTarget.topic}
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => setConnectTarget(null)}
-                    aria-label="Đóng bước kết nối"
+                    aria-label="Close"
                     className="w-9 h-9 rounded-full bg-white dark:bg-[#242424] flex items-center justify-center text-neutral-500 hover:text-[#111111] dark:hover:text-[#F5F5F5] shrink-0 cursor-pointer"
                   >
                     <X className="w-4 h-4" />
@@ -1438,7 +1423,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                 {connectStep === 'A' ? (
                   <div className="space-y-4">
                     <p className="text-sm text-[#111111] dark:text-[#F5F5F5] leading-relaxed">
-                      Bạn có yêu cầu, mong muốn hoặc lưu ý cụ thể nào ở đối phương không?
+                      {t.assistant.stepAQuestion}
                     </p>
 
                     <div className="flex flex-wrap gap-2">
@@ -1480,14 +1465,14 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                         onClick={() => proceedToStepB(true)}
                         className="min-h-[42px] px-4 py-2 rounded-full bg-white hover:bg-neutral-100 dark:bg-[#222222] dark:hover:bg-[#2A2A2A] text-xs font-medium text-neutral-600 dark:text-neutral-300 cursor-pointer whitespace-nowrap"
                       >
-                        Bỏ qua bước này
+                        {t.assistant.skipStepBtn}
                       </button>
                       <button
                         type="button"
                         onClick={() => proceedToStepB(false)}
                         className="min-h-[42px] px-5 py-2 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                       >
-                        <span>Tiếp tục chọn lời chào</span>
+                        <span>{t.assistant.continueGreetingsBtn}</span>
                         <ArrowUpRight className="w-3.5 h-3.5" />
                       </button>
                     </div>
@@ -1497,19 +1482,19 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                     {(selectedConditions.length > 0 || customCondition.trim()) && (
                       <div className="rounded-2xl bg-white dark:bg-[#222222] px-4 py-3 text-xs text-neutral-600 dark:text-neutral-300">
                         <span className="font-medium text-[#111111] dark:text-[#F5F5F5]">
-                          Lưu ý đã ghi nhận:{' '}
+                          {t.assistant.recordedNotesPrefix}{' '}
                         </span>
                         {buildConditionsSummary(false)}
                       </div>
                     )}
 
                     <p className="text-sm text-[#111111] dark:text-[#F5F5F5] leading-relaxed">
-                      Bạn muốn gửi lời chào theo sắc thái nào? Dưới đây là vài mẫu gợi ý nhẹ nhàng, bạn có thể dùng ngay hoặc chỉnh lại theo ý mình:
+                      {t.assistant.stepBIntro}
                     </p>
 
                     {loadingDrafts ? (
                       <div className="py-6 text-center text-xs text-neutral-400 dark:text-neutral-500">
-                        AI Assistant đang chuẩn bị 3 lời chào tự nhiên theo điều kiện của bạn...
+                        {t.assistant.loadingDrafts}
                       </div>
                     ) : (
                       <div className="space-y-3">
@@ -1533,7 +1518,9 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                               >
                                 <Send className="w-3 h-3" />
                                 <span>
-                                  {submittingConnect ? 'Đang gửi...' : 'Dùng mẫu này'}
+                                  {submittingConnect
+                                    ? t.assistant.sendingBtn
+                                    : t.assistant.useTemplateBtn}
                                 </span>
                               </button>
                               <button
@@ -1546,7 +1533,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                                 className="min-h-[38px] px-4 py-1.5 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#2C2C2C] dark:hover:bg-[#343434] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                               >
                                 <PenLine className="w-3 h-3" />
-                                <span>Chỉnh sửa rồi gửi</span>
+                                <span>{t.assistant.editAndSendBtn}</span>
                               </button>
                             </div>
                           </div>
@@ -1557,13 +1544,13 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                     {editingCustomGreeting ? (
                       <div className="rounded-2xl bg-white dark:bg-[#222222] p-4 space-y-3">
                         <div className="text-xs font-medium text-neutral-400 dark:text-neutral-500">
-                          Lời chào của riêng bạn
+                          {t.assistant.ownGreetingLabel}
                         </div>
                         <textarea
                           rows={3}
                           value={customGreetingText}
                           onChange={(e) => setCustomGreetingText(e.target.value)}
-                          placeholder="Viết lời chào tự nhiên bằng giọng của bạn..."
+                          placeholder={t.assistant.ownGreetingPlaceholder}
                           className="w-full rounded-xl bg-[#F7F7F7] dark:bg-[#181818] px-3.5 py-2.5 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 focus:outline-none resize-none"
                         />
                         <div className="flex items-center justify-end gap-2">
@@ -1572,7 +1559,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                             onClick={() => setEditingCustomGreeting(false)}
                             className="min-h-[38px] px-4 py-1.5 rounded-full bg-[#F4F4F4] dark:bg-[#2C2C2C] text-xs font-medium text-neutral-600 dark:text-neutral-300 cursor-pointer"
                           >
-                            Đóng khung sửa
+                            {t.assistant.closeEditBtn}
                           </button>
                           <button
                             type="button"
@@ -1582,7 +1569,9 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                           >
                             <Send className="w-3 h-3" />
                             <span>
-                              {submittingConnect ? 'Đang gửi...' : 'Gửi lời chào này'}
+                              {submittingConnect
+                                ? t.assistant.sendingBtn
+                                : t.assistant.sendThisGreetingBtn}
                             </span>
                           </button>
                         </div>
@@ -1595,7 +1584,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                           className="min-h-[38px] px-3 py-1.5 rounded-full text-xs font-medium text-neutral-500 hover:text-[#111111] dark:text-neutral-400 dark:hover:text-[#F5F5F5] inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <ArrowLeft className="w-3.5 h-3.5" />
-                          <span>Quay lại Bước A</span>
+                          <span>{t.assistant.backToStepABtn}</span>
                         </button>
 
                         <button
@@ -1607,7 +1596,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                           className="min-h-[38px] px-4 py-1.5 rounded-full bg-white hover:bg-neutral-100 dark:bg-[#222222] dark:hover:bg-[#2A2A2A] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <PenLine className="w-3.5 h-3.5" />
-                          <span>Tự viết lời chào khác</span>
+                          <span>{t.assistant.writeOwnBtn}</span>
                         </button>
                       </div>
                     )}
@@ -1622,7 +1611,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                   !messages[messages.length - 1]?.thinking)) && (
                 <div className="flex justify-start">
                   <div className="rounded-3xl bg-[#F6F6F6] dark:bg-[#161616] px-5 py-3.5 text-sm text-neutral-400 dark:text-neutral-500">
-                    Đang lắng nghe và tìm kết nối phù hợp...
+                    {t.assistant.listeningStatus}
                   </div>
                 </div>
               )}
@@ -1642,10 +1631,10 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                   }`}
                 >
                   <Brain className="w-3.5 h-3.5" />
-                  <span>Suy luận sâu</span>
+                  <span>{t.assistant.deepReasoningBtn}</span>
                 </button>
                 <span className="hidden sm:inline text-xs text-neutral-400 dark:text-neutral-500 truncate">
-                  {activeModelMeta.shortLabel}
+                  {localizedModeMeta.shortLabel}
                 </span>
               </div>
 
@@ -1656,7 +1645,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                 className="min-h-[34px] px-3.5 py-1.5 rounded-full bg-[#F4F4F4] hover:bg-[#111111] hover:text-white dark:bg-[#1C1C1C] dark:hover:bg-[#F5F5F5] dark:hover:text-[#111111] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap transition-colors cursor-pointer disabled:opacity-50"
               >
                 <Compass className="w-3.5 h-3.5" />
-                <span>Tìm người cùng ý định</span>
+                <span>{t.assistant.findMatchesBtn}</span>
               </button>
             </div>
 
@@ -1665,13 +1654,13 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                 type="text"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder="Nhắn tiếp với ANDRENNA AI..."
+                placeholder={t.assistant.chatPlaceholder}
                 className="flex-1 min-h-[48px] rounded-full bg-[#F4F4F4] dark:bg-[#1C1C1C] px-5 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:bg-[#ECECEC] dark:focus:bg-[#242424] transition-colors"
               />
               <button
                 type="submit"
                 disabled={loadingReply || !input.trim()}
-                aria-label="Gửi cho AI Assistant"
+                aria-label={t.assistant.sendAria}
                 className="w-12 h-12 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] flex items-center justify-center transition-colors disabled:opacity-30 shrink-0 cursor-pointer"
               >
                 <Send className="w-4 h-4" />

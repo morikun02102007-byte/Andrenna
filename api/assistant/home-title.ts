@@ -23,6 +23,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     displayName?: string;
     comfortTags?: string[];
     hour?: number;
+    language?: string;
   };
 
   try {
@@ -31,6 +32,6 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   } catch {
     res
       .status(200)
-      .json({ title: buildFallbackHomeTitle(body.displayName, body.hour) });
+      .json({ title: buildFallbackHomeTitle(body.displayName, body.hour, body.language) });
   }
 }

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  ArrowLeftRight,
   Check,
   Compass,
   Eye,
@@ -17,6 +18,8 @@ import {
   type FontScaleMode,
   type UserSettings,
 } from '../lib/userSettings';
+import { useLanguage } from '../lib/i18n';
+import { LanguageSwitcher } from './LanguageSwitcher';
 import type { InfoRoute } from './MinimalFooter';
 import type { ProfileUpdateInput } from './ProfileView';
 import { ThemeSwitcher } from './ThemeSwitcher';
@@ -27,52 +30,55 @@ interface SettingsViewProps {
   profile: Profile;
   onUpdateProfile: (updates: ProfileUpdateInput) => Promise<void>;
   onOpenProfile: () => void;
+  onOpenAccountSwitcher: () => void;
   onReplayOnboarding: () => void;
   onOpenInfo: (route: InfoRoute) => void;
   onSignOut: () => Promise<void>;
 }
 
-const SETTINGS_TABS: Array<{
-  id: SettingsTab;
-  label: string;
-  description: string;
-  icon: React.ComponentType<{ className?: string }>;
-}> = [
-  {
-    id: 'account',
-    label: 'Tài khoản',
-    description: 'Tên, @handle, giới tính, ngày sinh',
-    icon: User,
-  },
-  {
-    id: 'appearance',
-    label: 'Giao diện & Đọc',
-    description: 'Chế độ sáng/tối, cỡ chữ, chuyển động',
-    icon: Eye,
-  },
-  {
-    id: 'privacy',
-    label: 'Nhịp & Quyền riêng tư',
-    description: 'Nhịp phản hồi, ghép cặp & nhãn thoải mái',
-    icon: Sliders,
-  },
-  {
-    id: 'legal',
-    label: 'Pháp lý & Phiên',
-    description: 'Điều khoản, dữ liệu và đăng xuất',
-    icon: ShieldCheck,
-  },
-];
-
 export const SettingsView: React.FC<SettingsViewProps> = ({
   profile,
   onUpdateProfile,
   onOpenProfile,
+  onOpenAccountSwitcher,
   onReplayOnboarding,
   onOpenInfo,
   onSignOut,
 }) => {
+  const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<SettingsTab>('account');
+
+  const settingsTabs: Array<{
+    id: SettingsTab;
+    label: string;
+    description: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }> = [
+    {
+      id: 'account',
+      label: t.settings.tabs.account.label,
+      description: t.settings.tabs.account.description,
+      icon: User,
+    },
+    {
+      id: 'appearance',
+      label: t.settings.tabs.appearance.label,
+      description: t.settings.tabs.appearance.description,
+      icon: Eye,
+    },
+    {
+      id: 'privacy',
+      label: t.settings.tabs.privacy.label,
+      description: t.settings.tabs.privacy.description,
+      icon: Sliders,
+    },
+    {
+      id: 'legal',
+      label: t.settings.tabs.legal.label,
+      description: t.settings.tabs.legal.description,
+      icon: ShieldCheck,
+    },
+  ];
   const [settings, setSettings] = useState<UserSettings>(() =>
     loadUserSettings(profile.id)
   );
@@ -140,10 +146,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <div className="flex items-end justify-between gap-4 flex-wrap">
         <div className="space-y-1">
           <h1 className="font-display text-3xl font-semibold tracking-tight text-[#111111] dark:text-[#F5F5F5]">
-            Settings
+            {t.settings.title}
           </h1>
           <p className="text-sm text-neutral-500 dark:text-neutral-400">
-            Cài đặt tài khoản, hiển thị và ranh giới giao tiếp cá nhân của bạn
+            {t.settings.subtitle}
           </p>
         </div>
 
@@ -160,7 +166,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             className="min-h-[42px] px-4 py-2 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <User className="w-3.5 h-3.5" />
-            <span>Xem trang Profile</span>
+            <span>{t.settings.viewProfile}</span>
           </button>
         </div>
       </div>
@@ -170,7 +176,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {/* Left Navigation */}
         <aside className="md:col-span-4 space-y-1.5 md:sticky md:top-24">
           <div className="flex md:flex-col gap-1.5 overflow-x-auto no-scrollbar pb-1">
-            {SETTINGS_TABS.map((tab) => {
+            {settingsTabs.map((tab) => {
               const Icon = tab.icon;
               const active = activeTab === tab.id;
               return (
@@ -208,18 +214,38 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {/* Right Panel */}
         <div className="md:col-span-8 space-y-6">
           {activeTab === 'account' && (
-            <form
-              onSubmit={handleSaveAccount}
-              className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-6 sm:p-7 space-y-5"
-            >
-              <div className="space-y-1">
-                <h2 className="font-display text-lg font-semibold text-[#111111] dark:text-[#F5F5F5]">
-                  Thông tin tài khoản
-                </h2>
-                <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                  Các thay đổi được lưu trực tiếp vào hồ sơ và đồng bộ cho các lần đăng nhập tiếp theo.
-                </p>
+            <div className="space-y-5">
+              <div className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-6 sm:p-7 flex flex-wrap items-center justify-between gap-4">
+                <div className="space-y-1 max-w-md">
+                  <h2 className="font-display text-lg font-semibold text-[#111111] dark:text-[#F5F5F5]">
+                    {t.settings.switchAccountTitle}
+                  </h2>
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">
+                    {t.settings.switchAccountDesc}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={onOpenAccountSwitcher}
+                  className="min-h-[42px] px-5 py-2 rounded-full bg-[#FACC15] hover:bg-[#EAB308] text-xs font-semibold text-[#111111] inline-flex items-center gap-2 transition-colors cursor-pointer shrink-0"
+                >
+                  <ArrowLeftRight className="w-3.5 h-3.5" />
+                  <span>{t.settings.switchAccountBtn}</span>
+                </button>
               </div>
+
+              <form
+                onSubmit={handleSaveAccount}
+                className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-6 sm:p-7 space-y-5"
+              >
+                <div className="space-y-1">
+                  <h2 className="font-display text-lg font-semibold text-[#111111] dark:text-[#F5F5F5]">
+                    {t.settings.accountSectionTitle}
+                  </h2>
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                    {t.settings.accountSectionDesc}
+                  </p>
+                </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <label className="block space-y-1.5">
@@ -311,20 +337,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   disabled={savingAccount}
                   className="min-h-[44px] px-6 py-2.5 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-sm font-medium transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  {savingAccount ? 'Đang lưu...' : 'Lưu thông tin tài khoản'}
+                  {savingAccount ? t.settings.savingBtn : t.settings.saveAccountBtn}
                 </button>
               </div>
-            </form>
+              </form>
+            </div>
           )}
 
           {activeTab === 'appearance' && (
             <div className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-6 sm:p-7 space-y-6">
               <div className="space-y-1">
                 <h2 className="font-display text-lg font-semibold text-[#111111] dark:text-[#F5F5F5]">
-                  Giao diện & Trải nghiệm đọc
+                  {t.settings.appearanceTitle}
                 </h2>
                 <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                  Tùy chỉnh ánh sáng màn hình, cỡ chữ và chuyển động để mắt luôn dễ chịu.
+                  {t.settings.appearanceDesc}
                 </p>
               </div>
 
@@ -332,10 +359,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="rounded-2xl bg-white dark:bg-[#222222] p-4 flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <div className="text-sm font-medium text-[#111111] dark:text-[#F5F5F5]">
-                      Chế độ Sáng / Tối
+                      {t.settings.languageTitle}
                     </div>
                     <div className="text-xs text-neutral-500 dark:text-neutral-400">
-                      Theo dõi tự động thiết bị hoặc cố định chế độ bạn thích
+                      {t.settings.languageDesc}
+                    </div>
+                  </div>
+                  <div className="w-48">
+                    <LanguageSwitcher variant="full" align="right" />
+                  </div>
+                </div>
+
+                <div className="rounded-2xl bg-white dark:bg-[#222222] p-4 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="text-sm font-medium text-[#111111] dark:text-[#F5F5F5]">
+                      {t.settings.themeTitle}
+                    </div>
+                    <div className="text-xs text-neutral-500 dark:text-neutral-400">
+                      {t.settings.themeDesc}
                     </div>
                   </div>
                   <ThemeSwitcher variant="segmented" />

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ArrowLeftRight,
   Bell,
   Compass,
   Feather,
@@ -20,6 +21,8 @@ import {
   type Profile,
   type Signal,
 } from '../types/andrenna';
+import { useLanguage } from '../lib/i18n';
+import { LanguageSwitcher } from './LanguageSwitcher';
 import type { InfoRoute } from './MinimalFooter';
 import { ThemeSwitcher } from './ThemeSwitcher';
 
@@ -43,21 +46,10 @@ interface FloatingChromeProps {
   sessions: IntentMatch[];
   onOpenSession: (matchId: string) => void;
   onSignOut: () => Promise<void>;
+  onOpenAccountSwitcher: () => void;
   onReplayOnboarding: () => void;
   onOpenInfo: (route: InfoRoute) => void;
 }
-
-const NAV_ITEMS: Array<{
-  id: Exclude<NavSection, 'profile' | 'settings'>;
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-}> = [
-  { id: 'discover', label: 'Signals', icon: LayoutGrid },
-  { id: 'assistant', label: 'AI Assistant', icon: Feather },
-  { id: 'intents', label: 'Kết nối Intent', icon: Waypoints },
-  { id: 'community', label: 'Cộng đồng & Role-play', icon: Users },
-  { id: 'messages', label: 'Tin nhắn', icon: MessageCircle },
-];
 
 export const AvatarBadge: React.FC<{
   profile: Profile;
@@ -104,6 +96,7 @@ interface UserMenuPanelProps {
   onNavigate: (section: NavSection) => void;
   onClose: () => void;
   onSignOut: () => Promise<void>;
+  onOpenAccountSwitcher: () => void;
   onReplayOnboarding: () => void;
   onOpenInfo: (route: InfoRoute) => void;
 }
@@ -114,9 +107,12 @@ const UserMenuPanel: React.FC<UserMenuPanelProps> = ({
   onNavigate,
   onClose,
   onSignOut,
+  onOpenAccountSwitcher,
   onReplayOnboarding,
   onOpenInfo,
 }) => {
+  const { t } = useLanguage();
+
   return (
     <div
       role="menu"
@@ -131,7 +127,7 @@ const UserMenuPanel: React.FC<UserMenuPanelProps> = ({
             {profile.display_name}
           </div>
           <div className="text-xs text-neutral-500 dark:text-neutral-400 truncate tabular-nums">
-            @{profile.handle} · {profile.completed_connections} phiên
+            @{profile.handle} · {profile.completed_connections} {t.nav.sessionsUnit}
           </div>
         </div>
       </div>
@@ -154,7 +150,7 @@ const UserMenuPanel: React.FC<UserMenuPanelProps> = ({
           }`}
         >
           <User className="w-4 h-4 shrink-0 opacity-75" />
-          <span>Profile · Trang cá nhân</span>
+          <span>{t.nav.profile}</span>
         </button>
 
         <button
@@ -171,7 +167,20 @@ const UserMenuPanel: React.FC<UserMenuPanelProps> = ({
           }`}
         >
           <Settings className="w-4 h-4 shrink-0 opacity-75" />
-          <span>Settings · Cài đặt</span>
+          <span>{t.nav.settings}</span>
+        </button>
+
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            onClose();
+            onOpenAccountSwitcher();
+          }}
+          className="w-full text-left rounded-2xl px-3 py-2.5 text-sm text-[#111111] dark:text-[#F5F5F5] hover:bg-[#FEF9C3] dark:hover:bg-[#2A2410] flex items-center gap-2.5 transition-colors cursor-pointer font-medium"
+        >
+          <ArrowLeftRight className="w-4 h-4 shrink-0 text-[#CA8A04] dark:text-[#FACC15]" />
+          <span>{t.nav.switchAccount}</span>
         </button>
 
         <button
@@ -184,7 +193,7 @@ const UserMenuPanel: React.FC<UserMenuPanelProps> = ({
           className="w-full text-left rounded-2xl px-3 py-2.5 text-sm text-[#111111] dark:text-[#F5F5F5] hover:bg-white dark:hover:bg-[#222222] flex items-center gap-2.5 transition-colors cursor-pointer"
         >
           <Compass className="w-4 h-4 shrink-0 text-neutral-500 dark:text-neutral-400" />
-          <span>Hướng dẫn sử dụng</span>
+          <span>{t.nav.guide}</span>
         </button>
 
         <button
@@ -197,7 +206,7 @@ const UserMenuPanel: React.FC<UserMenuPanelProps> = ({
           className="w-full text-left rounded-2xl px-3 py-2.5 text-sm text-[#111111] dark:text-[#F5F5F5] hover:bg-white dark:hover:bg-[#222222] flex items-center gap-2.5 transition-colors cursor-pointer"
         >
           <ShieldCheck className="w-4 h-4 shrink-0 text-neutral-500 dark:text-neutral-400" />
-          <span>Pháp lý & Quyền riêng tư</span>
+          <span>{t.nav.legal}</span>
         </button>
       </div>
 
@@ -206,9 +215,17 @@ const UserMenuPanel: React.FC<UserMenuPanelProps> = ({
       {/* Theme Mode */}
       <div className="px-2.5 py-1.5 space-y-1.5">
         <div className="text-[11px] text-neutral-400 dark:text-neutral-500">
-          Chế độ giao diện
+          {t.nav.themeMode}
         </div>
         <ThemeSwitcher variant="segmented" />
+      </div>
+
+      {/* Language Switcher */}
+      <div className="px-2.5 py-1.5 space-y-1.5">
+        <div className="text-[11px] text-neutral-400 dark:text-neutral-500">
+          {t.nav.language}
+        </div>
+        <LanguageSwitcher variant="full" align="left" />
       </div>
 
       <div className="h-px bg-black/5 dark:bg-white/10 mx-2" />
@@ -224,7 +241,7 @@ const UserMenuPanel: React.FC<UserMenuPanelProps> = ({
         className="w-full text-left rounded-2xl px-3 py-2.5 text-sm text-neutral-600 dark:text-neutral-300 hover:bg-white dark:hover:bg-[#222222] hover:text-red-600 dark:hover:text-red-400 flex items-center gap-2.5 transition-colors cursor-pointer"
       >
         <LogOut className="w-4 h-4 shrink-0" />
-        <span>Log Out · Đăng xuất</span>
+        <span>{t.nav.logout}</span>
       </button>
     </div>
   );
@@ -260,12 +277,26 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
   sessions,
   onOpenSession,
   onSignOut,
+  onOpenAccountSwitcher,
   onReplayOnboarding,
   onOpenInfo,
 }) => {
+  const { t } = useLanguage();
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+
+  const navItems: Array<{
+    id: Exclude<NavSection, 'profile' | 'settings'>;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }> = [
+    { id: 'discover', label: t.nav.discover, icon: LayoutGrid },
+    { id: 'assistant', label: t.nav.assistant, icon: Feather },
+    { id: 'intents', label: t.nav.intents, icon: Waypoints },
+    { id: 'community', label: t.nav.community, icon: Users },
+    { id: 'messages', label: t.nav.messages, icon: MessageCircle },
+  ];
 
   const notifRef = useRef<HTMLDivElement>(null);
   const desktopProfileRef = useRef<HTMLDivElement>(null);
@@ -333,15 +364,15 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
                   onNavigate('discover');
                 }
               }}
-              placeholder="Tìm Signals, Intent, mọi người..."
-              aria-label="Tìm kiếm trên ANDRENNA"
+              placeholder={t.nav.searchPlaceholder}
+              aria-label={t.nav.searchPlaceholder}
               className="w-full bg-transparent text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => onSearchChange('')}
-                aria-label="Xóa tìm kiếm"
+                aria-label={t.nav.clearSearch}
                 className="text-neutral-400 hover:text-[#111111] dark:hover:text-[#F5F5F5] cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
@@ -351,6 +382,7 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
         </div>
 
         <div className="flex items-center gap-2.5 pointer-events-auto">
+          <LanguageSwitcher variant="header" />
           <ThemeSwitcher variant="icon" />
 
           {/* Notification Bell */}
@@ -361,7 +393,7 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
                 setNotifOpen((v) => !v);
                 setProfileMenuOpen(false);
               }}
-              aria-label="Hoạt động gần đây"
+              aria-label={t.nav.recentActivity}
               className="w-10 h-10 rounded-full bg-[#F4F4F4] hover:bg-[#E8E8E8] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] text-[#111111] dark:text-[#F5F5F5] flex items-center justify-center transition-colors relative cursor-pointer"
             >
               <Bell className="w-4 h-4" />
@@ -374,16 +406,16 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
               <div className="absolute right-0 mt-2 w-80 rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] border border-black/5 dark:border-white/10 shadow-[0_14px_40px_rgba(0,0,0,0.09)] dark:shadow-[0_14px_40px_rgba(0,0,0,0.5)] p-4 space-y-3 z-50">
                 <div className="flex items-center justify-between px-1">
                   <span className="font-display text-sm font-semibold text-[#111111] dark:text-[#F5F5F5]">
-                    Hoạt động gần đây
+                    {t.nav.recentActivity}
                   </span>
                   <span className="text-xs text-neutral-400 dark:text-neutral-500 tabular-nums">
-                    {sessions.length} đoạn chat · {signals.length} Signal
+                    {sessions.length} {t.nav.chatCountSuffix} · {signals.length} {t.nav.signalCountSuffix}
                   </span>
                 </div>
 
                 {sessions.length === 0 && recentSignals.length === 0 ? (
                   <p className="text-xs text-neutral-500 dark:text-neutral-400 px-1 py-2">
-                    Chưa có cuộc trò chuyện hay Signal mới nào lúc này.
+                    {t.nav.noRecentActivity}
                   </p>
                 ) : (
                   <div className="space-y-1.5 max-h-72 overflow-y-auto calm-scroll">
@@ -439,7 +471,7 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
               }}
               aria-haspopup="menu"
               aria-expanded={profileMenuOpen}
-              aria-label="Mở User Menu"
+              aria-label={t.nav.openUserMenu}
               className={`rounded-full overflow-hidden transition-all cursor-pointer flex items-center justify-center ${
                 profileMenuOpen || isAccountSection
                   ? 'ring-2 ring-[#111111] dark:ring-[#F5F5F5] ring-offset-2 ring-offset-white dark:ring-offset-[#0B0B0B]'
@@ -456,6 +488,7 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
                 onNavigate={onNavigate}
                 onClose={() => setProfileMenuOpen(false)}
                 onSignOut={onSignOut}
+                onOpenAccountSwitcher={onOpenAccountSwitcher}
                 onReplayOnboarding={onReplayOnboarding}
                 onOpenInfo={onOpenInfo}
               />
@@ -466,10 +499,10 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
 
       {/* DESKTOP LEFT FLOATING VERTICAL ICON MENU */}
       <nav
-        aria-label="Điều hướng chính"
+        aria-label="Navigation"
         className="hidden md:flex fixed left-5 top-1/2 -translate-y-1/2 z-40 flex-col items-center gap-1.5 rounded-full bg-[#111111] dark:bg-[#1C1C1C] p-1.5"
       >
-        {NAV_ITEMS.map((item) => {
+        {navItems.map((item) => {
           const Icon = item.icon;
           const active = activeSection === item.id;
           return (
@@ -509,6 +542,7 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
           </button>
 
           <div className="flex items-center gap-2 pointer-events-auto">
+            <LanguageSwitcher variant="header" />
             <ThemeSwitcher variant="icon" />
 
             <button
@@ -517,7 +551,7 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
                 setMobileSearchOpen((v) => !v);
                 setProfileMenuOpen(false);
               }}
-              aria-label="Tìm kiếm"
+              aria-label={t.nav.openSearch}
               className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                 mobileSearchOpen
                   ? 'bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111]'
@@ -534,7 +568,7 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
                 onClick={() => setProfileMenuOpen((v) => !v)}
                 aria-haspopup="menu"
                 aria-expanded={profileMenuOpen}
-                aria-label="Mở User Menu"
+                aria-label={t.nav.openUserMenu}
                 className={`rounded-full overflow-hidden flex items-center justify-center cursor-pointer transition-all ${
                   profileMenuOpen || isAccountSection
                     ? 'ring-2 ring-[#111111] dark:ring-[#F5F5F5] ring-offset-2 ring-offset-white dark:ring-offset-[#0B0B0B]'
@@ -551,6 +585,7 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
                   onNavigate={onNavigate}
                   onClose={() => setProfileMenuOpen(false)}
                   onSignOut={onSignOut}
+                  onOpenAccountSwitcher={onOpenAccountSwitcher}
                   onReplayOnboarding={onReplayOnboarding}
                   onOpenInfo={onOpenInfo}
                 />
@@ -576,7 +611,7 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
                   onNavigate('discover');
                 }
               }}
-              placeholder="Tìm Signals, Intent, mọi người..."
+              placeholder={t.nav.searchPlaceholder}
               className="w-full bg-transparent text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none"
             />
             <button
@@ -585,7 +620,7 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
                 onSearchChange('');
                 setMobileSearchOpen(false);
               }}
-              aria-label="Đóng tìm kiếm"
+              aria-label={t.nav.closeSearch}
               className="text-neutral-500 dark:text-neutral-400 p-1 cursor-pointer"
             >
               <X className="w-4 h-4" />
@@ -596,10 +631,10 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
 
       {/* MOBILE BOTTOM FLOATING PILL MENU */}
       <nav
-        aria-label="Điều hướng di động"
+        aria-label="Mobile Navigation"
         className="md:hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-40 rounded-full bg-[#111111] dark:bg-[#1C1C1C] px-2 py-1.5 flex items-center gap-1"
       >
-        {NAV_ITEMS.map((item) => {
+        {navItems.map((item) => {
           const Icon = item.icon;
           const active = activeSection === item.id;
           return (

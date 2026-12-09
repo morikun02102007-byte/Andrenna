@@ -9,6 +9,7 @@ import {
 import App from './App.tsx';
 import './index.css';
 import { ThemeProvider } from './lib/theme';
+import { LanguageProvider } from './lib/i18n';
 import { fetchPublicConfig } from './lib/andrennaService';
 
 class RootErrorBoundary extends React.Component<
@@ -89,7 +90,9 @@ const RootShell: React.FC = () => {
 };
 
 createRoot(document.getElementById('root')!).render(
-  <ThemeProvider>
-    <RootShell />
-  </ThemeProvider>
+  <LanguageProvider>
+    <ThemeProvider>
+      <RootShell />
+    </ThemeProvider>
+  </LanguageProvider>
 );

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth, useClerk, useUser } from '@clerk/react';
+import { AccountSwitcherModal } from './components/AccountSwitcherModal';
 import { AuthGate } from './components/AuthGate';
 import { ChatRoomPanel } from './components/ChatRoomPanel';
 import { CommunityRoleplayView } from './components/CommunityRoleplayView';
@@ -31,6 +32,7 @@ import {
   applyUserSettingsToDocument,
   loadUserSettings,
 } from './lib/userSettings';
+import { useLanguage } from './lib/i18n';
 import { getOrCreateDifyUserId } from './lib/difySettings';
 import {
   closeChatSession,
@@ -84,9 +86,14 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   onPerformSignOut,
   onResetSessionTracking,
 }) => {
+  const { language, t } = useLanguage();
   const [publicView, setPublicView] = useState<PublicView>('landing');
   const [infoRoute, setInfoRoute] = useState<InfoRoute | null>(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
+  const [accountSwitcherOpen, setAccountSwitcherOpen] = useState(false);
+  const [switchingAuthMode, setSwitchingAuthMode] = useState<'signin' | 'signup' | null>(
+    null
+  );
 
   const [signals, setSignals] = useState<Signal[]>([]);
   const [communityProfiles, setCommunityProfiles] = useState<Profile[]>([]);
@@ -184,11 +191,15 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
 
   const handleLocalAuthenticated = async (loggedInProfile: Profile) => {
     initializedForIdRef.current = loggedInProfile.id;
+    setSwitchingAuthMode(null);
+    setAccountSwitcherOpen(false);
     setProfile(loggedInProfile);
     setShowOnboarding(loggedInProfile.onboarding_completed === false);
     setCompanionMessages([]);
     setActiveConversationId(createPrivateConversationId());
     setDifyConversationId(null);
+    setIncognitoMode(false);
+    setActiveSessionId(null);
     setPrivateConversations(loadPrivateConversations(loggedInProfile.id));
     setActiveSection('assistant');
     await loadWorkspaceData(loggedInProfile);
@@ -281,7 +292,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
 
     try {
       let data: AssistantResponsePayload | null = null;
-      const difyAnonUser = getOrCreateDifyUserId();
+      const difyAnonUser = getOrCreateDifyUserId(profile.id);
       try {
         const response = await fetch('/api/assistant', {
           method: 'POST',
@@ -302,6 +313,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
             reasoningEnabled,
             conversation_id: difyConversationId || '',
             user: difyAnonUser,
+            language,
           }),
         });
 
@@ -545,6 +557,18 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     );
   }
 
+  if (switchingAuthMode) {
+    return (
+      <AuthGate
+        clerkEnabled={clerkEnabled}
+        initialView={switchingAuthMode}
+        backButtonLabel={t.auth.backToWorkspace}
+        onBackToLanding={() => setSwitchingAuthMode(null)}
+        onLocalAuthenticated={handleLocalAuthenticated}
+      />
+    );
+  }
+
   const requiresReconsent = needsLegalReconsent(profile);
 
   const isFullHeightView =
@@ -566,8 +590,25 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
           setActiveSection('messages');
         }}
         onSignOut={handleSignOut}
+        onOpenAccountSwitcher={() => setAccountSwitcherOpen(true)}
         onReplayOnboarding={() => setShowOnboarding(true)}
         onOpenInfo={setInfoRoute}
+      />
+
+      <AccountSwitcherModal
+        open={accountSwitcherOpen}
+        clerkEnabled={clerkEnabled}
+        currentProfile={profile}
+        onClose={() => setAccountSwitcherOpen(false)}
+        onSwitchedLocalProfile={handleLocalAuthenticated}
+        onOpenAuthForSwitch={(mode) => {
+          setAccountSwitcherOpen(false);
+          if (clerkEnabled) {
+            setPublicView(mode);
+          } else {
+            setSwitchingAuthMode(mode);
+          }
+        }}
       />
 
       {requiresReconsent && (
@@ -736,6 +777,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
             profile={profile}
             onUpdateProfile={handleUpdateProfile}
             onOpenProfile={() => setActiveSection('profile')}
+            onOpenAccountSwitcher={() => setAccountSwitcherOpen(true)}
             onReplayOnboarding={() => setShowOnboarding(true)}
             onOpenInfo={setInfoRoute}
             onSignOut={handleSignOut}

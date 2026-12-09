@@ -41,6 +41,7 @@ export interface AssistantRequestBody {
   difyApiUrl?: string;
   conversation_id?: string | null;
   user?: string;
+  language?: string;
 }
 
 export type AssistantStreamEvent =
@@ -770,6 +771,7 @@ async function callDifyAssistant(params: {
   difyUrl?: string;
   conversationId?: string | null;
   userIdentifier?: string;
+  language?: string;
 }): Promise<DifyCallSuccess | DifyCallError> {
   const difyKey = params.difyKey;
   if (!difyKey) {
@@ -784,6 +786,7 @@ async function callDifyAssistant(params: {
   const endpoint = `${endpointBase}/chat-messages`;
   const userIdentifier = (params.userIdentifier || 'andrenna-anon-user').trim();
   const validConversationId = sanitizeDifyConversationId(params.conversationId);
+  const targetLang = (params.language || 'vi').trim().toLowerCase();
 
   const performRequest = async (convId: string) => {
     return fetch(endpoint, {
@@ -797,6 +800,7 @@ async function callDifyAssistant(params: {
           mode: params.mode || 'companion',
           deep_reasoning: params.wantsThinking ? 'true' : 'false',
           platform_context: 'Andrenna Intent Social Native Platform',
+          language: targetLang,
         },
         query: params.message,
         response_mode: 'blocking',
@@ -1005,6 +1009,7 @@ export async function generateAssistantReply(
     difyUrl: body.difyApiUrl,
     conversationId: body.conversation_id,
     userIdentifier: body.user,
+    language: body.language,
   });
 
   if (difyResult.ok) {
@@ -1090,7 +1095,17 @@ export async function generateGreetingDrafts(
     ...(body.conditionsText?.trim() ? [body.conditionsText.trim()] : []),
   ];
 
-  const prompt = `Hãy viết 3 lời chào mở đầu bằng tiếng Việt tự nhiên, tôn trọng, hoàn toàn không sượng để người dùng "${body.userProfile?.display_name || 'Mình'}" gửi cho "${targetName}" trên mạng xã hội ANDRENNA.
+  const langMap: Record<string, string> = {
+    en: 'English',
+    es: 'Spanish (Español)',
+    cn: 'Simplified Chinese (中文)',
+    jp: 'Japanese (日本語)',
+    kr: 'Korean (한국어)',
+    vi: 'Vietnamese (Tiếng Việt)',
+  };
+  const targetLangLabel = langMap[body.language || 'vi'] || langMap.vi;
+
+  const prompt = `Hãy viết 3 lời chào mở đầu bằng ngôn ngữ ${targetLangLabel} thật tự nhiên, tôn trọng, hoàn toàn không sượng để người dùng "${body.userProfile?.display_name || 'Mình'}" gửi cho "${targetName}" trên mạng xã hội ANDRENNA.
 Chủ đề/ý định kết nối: "${topic}" (nhóm: ${category}).
 Lý do hợp nhau: "${body.target?.summaryReason || ''}".
 Yêu cầu/điều kiện người dùng vừa chọn ở Bước A: ${conditions.length > 0 ? conditions.join('; ') : 'Không có điều kiện thêm'}.
@@ -1099,7 +1114,7 @@ Trả về JSON object có dạng {"drafts": [...]} gồm đúng 3 phần tử t
 1. tone_key: "gentle", tone_label: "Nhẹ nhàng / ít nói"
 2. tone_key: "direct_collab", tone_label: "${category === 'collab' || category === 'cowork' ? 'Thẳng vào ý định / collab' : 'Thẳng vào ý định'}"
 3. tone_key: "everyday", tone_label: "Thân thiện đời thường"
-Mỗi câu chào dài 2-3 câu ngắn, tự nhiên như người Việt nhắn tin thật, lồng ghép khéo léo yêu cầu từ Bước A nếu có.`;
+Mỗi câu chào dài 2-3 câu ngắn, tự nhiên theo đúng ngôn ngữ ${targetLangLabel}, lồng ghép khéo léo yêu cầu từ Bước A nếu có.`;
 
   type RawDrafts =
     | { drafts?: Array<{ tone_key?: string; tone_label?: string; text?: string }> }
@@ -1132,6 +1147,7 @@ Mỗi câu chào dài 2-3 câu ngắn, tự nhiên như người Việt nhắn t
       difyKey,
       conversationId: '',
       userIdentifier: body.user || 'andrenna-greeting-helper',
+      language: body.language,
     });
     if (difyRes.ok && difyRes.content) {
       const mapped = mapDrafts(parseJsonSafe<RawDrafts>(difyRes.content));
@@ -1175,14 +1191,33 @@ Mỗi câu chào dài 2-3 câu ngắn, tự nhiên như người Việt nhắn t
   return buildFallbackGreetings(body);
 }
 
+function resolveLanguageName(code?: string): string {
+  switch ((code || 'vi').toLowerCase()) {
+    case 'en':
+      return 'English';
+    case 'es':
+      return 'Spanish (Español)';
+    case 'cn':
+      return 'Simplified Chinese (简体中文)';
+    case 'jp':
+      return 'Japanese (日本語)';
+    case 'kr':
+      return 'Korean (한국어)';
+    default:
+      return 'Vietnamese (tiếng Việt)';
+  }
+}
+
 export async function generateHomeTitle(params: {
   displayName?: string;
   comfortTags?: string[];
   hour?: number;
+  language?: string;
 }): Promise<string> {
-  const fallback = buildFallbackHomeTitle(params.displayName, params.hour);
+  const fallback = buildFallbackHomeTitle(params.displayName, params.hour, params.language);
   const hour = typeof params.hour === 'number' ? params.hour : new Date().getHours();
-  const prompt = `Viết đúng 1 câu tiêu đề mở đầu thật ngắn (8 đến 14 từ) bằng tiếng Việt tự nhiên, nhẹ nhàng, không phán xét để chào "${params.displayName || 'bạn'}" khi mở trang chủ ANDRENNA AI lúc ${hour} giờ. Nhãn thoải mái của bạn ấy: ${(params.comfortTags || []).join(', ') || 'nhắn chữ nhẹ nhàng'}. Mục đích: khơi gợi bạn ấy gõ ý định, tâm trạng hoặc nhu cầu kết nối hiện tại. Chỉ trả về đúng 1 câu văn bản thuần, không ngoặc kép, không emoji.`;
+  const langName = resolveLanguageName(params.language);
+  const prompt = `Write exactly 1 short, calm, non-judgmental welcome headline (8 to 14 words) in natural ${langName} to greet "${params.displayName || 'friend'}" when opening ANDRENNA AI at hour ${hour}. Comfort tags: ${(params.comfortTags || []).join(', ') || 'gentle text chat'}. Purpose: gently invite them to type their current intent, mood, or desired connection. Return ONLY 1 plain text sentence in ${langName}, no quotation marks, no emoji.`;
 
   // 1. Primary: Dify.ai Chat Messages API
   const difyText = await callDifyText(prompt, 'andrenna-home-title');
@@ -1191,7 +1226,7 @@ export async function generateHomeTitle(params: {
       .split('\n')[0]
       .replace(/^["'“”]+|["'“”]+$/g, '')
       .trim();
-    if (cleaned && cleaned.length >= 12 && cleaned.length <= 120) {
+    if (cleaned && cleaned.length >= 8 && cleaned.length <= 140) {
       return cleaned;
     }
   }
@@ -1205,7 +1240,7 @@ export async function generateHomeTitle(params: {
         contents: prompt,
       });
       const text = (response.text ?? '').trim().replace(/^["'“”]+|["'“”]+$/g, '');
-      if (text && text.length >= 12 && text.length <= 120) {
+      if (text && text.length >= 8 && text.length <= 140) {
         return text;
       }
     } catch {

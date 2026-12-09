@@ -30,6 +30,7 @@ import {
   CURRENT_PRIVACY_VERSION,
   CURRENT_TERMS_VERSION,
 } from '../data/legalDocuments';
+import { LanguageSwitcher } from './LanguageSwitcher';
 import { LegalCenterView } from './LegalCenterView';
 import { MinimalFooter, type InfoRoute } from './MinimalFooter';
 import { ThemeSwitcher } from './ThemeSwitcher';
@@ -37,6 +38,7 @@ import { ThemeSwitcher } from './ThemeSwitcher';
 interface AuthGateProps {
   clerkEnabled: boolean;
   initialView?: 'signin' | 'signup';
+  backButtonLabel?: string;
   onBackToLanding: () => void;
   onLocalAuthenticated: (profile: Profile) => void;
 }
@@ -76,6 +78,7 @@ async function compressImageFile(
 interface AuthUIProps {
   mode: 'clerk' | 'local';
   initialView: 'signin' | 'signup';
+  backButtonLabel?: string;
   onBackToLanding: () => void;
   onLocalAuthenticated: (profile: Profile) => void;
   clerkSignIn?: ReturnType<typeof useSignIn>;
@@ -85,6 +88,7 @@ interface AuthUIProps {
 const AuthGateInner: React.FC<AuthUIProps> = ({
   mode,
   initialView,
+  backButtonLabel,
   onBackToLanding,
   onLocalAuthenticated,
   clerkSignIn,
@@ -728,13 +732,14 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
           className="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-neutral-500 dark:text-neutral-400 hover:text-[#111111] dark:hover:text-[#F5F5F5] transition-colors cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Trang chủ</span>
+          <span>{backButtonLabel || 'Trang chủ'}</span>
         </button>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
           <span className="font-display text-sm font-bold tracking-[0.14em] uppercase text-[#111111] dark:text-[#F5F5F5]">
             ANDRENNA
           </span>
+          <LanguageSwitcher variant="header" />
           <ThemeSwitcher variant="icon" />
         </div>
       </div>
@@ -1750,9 +1755,10 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
 
 const ClerkAuthGateWrapper: React.FC<{
   initialView: 'signin' | 'signup';
+  backButtonLabel?: string;
   onBackToLanding: () => void;
   onLocalAuthenticated: (profile: Profile) => void;
-}> = ({ initialView, onBackToLanding, onLocalAuthenticated }) => {
+}> = ({ initialView, backButtonLabel, onBackToLanding, onLocalAuthenticated }) => {
   const clerkSignIn = useSignIn();
   const clerkSignUp = useSignUp();
 
@@ -1760,6 +1766,7 @@ const ClerkAuthGateWrapper: React.FC<{
     <AuthGateInner
       mode="clerk"
       initialView={initialView}
+      backButtonLabel={backButtonLabel}
       onBackToLanding={onBackToLanding}
       onLocalAuthenticated={onLocalAuthenticated}
       clerkSignIn={clerkSignIn}
@@ -1771,6 +1778,7 @@ const ClerkAuthGateWrapper: React.FC<{
 export const AuthGate: React.FC<AuthGateProps> = ({
   clerkEnabled,
   initialView = 'signup',
+  backButtonLabel,
   onBackToLanding,
   onLocalAuthenticated,
 }) => {
@@ -1778,6 +1786,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
     return (
       <ClerkAuthGateWrapper
         initialView={initialView}
+        backButtonLabel={backButtonLabel}
         onBackToLanding={onBackToLanding}
         onLocalAuthenticated={onLocalAuthenticated}
       />
@@ -1788,6 +1797,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
     <AuthGateInner
       mode="local"
       initialView={initialView}
+      backButtonLabel={backButtonLabel}
       onBackToLanding={onBackToLanding}
       onLocalAuthenticated={onLocalAuthenticated}
     />
