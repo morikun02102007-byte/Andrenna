@@ -2,11 +2,13 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth, useClerk, useUser } from '@clerk/react';
 import { AccountSwitcherModal } from './components/AccountSwitcherModal';
 import { AuthGate } from './components/AuthGate';
+import { CallAiCenter } from './components/CallAiCenter';
 import { ChatRoomPanel } from './components/ChatRoomPanel';
 import { CommunityRoleplayView } from './components/CommunityRoleplayView';
 import { CompanionPanel, type CompleteConnectPayload } from './components/CompanionPanel';
 import { DiscoverView } from './components/DiscoverView';
 import { FloatingChrome, type NavSection } from './components/FloatingChrome';
+import { Headphones, MessageSquare } from 'lucide-react';
 import { IntentConnectionsView } from './components/IntentConnectionsView';
 import { LandingPage } from './components/LandingPage';
 import { LegalCenterView } from './components/LegalCenterView';
@@ -101,6 +103,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
 
   const [companionMessages, setCompanionMessages] = useState<CompanionMessage[]>([]);
   const [loadingReply, setLoadingReply] = useState(false);
+  const [assistantViewMode, setAssistantViewMode] = useState<'call_ai' | 'chat'>('call_ai');
 
   const [selectedMode, setSelectedMode] = useState<AndrennaModeId>('companion');
   const [selectedGroqModel, setSelectedGroqModel] = useState<string>(DEFAULT_GROQ_MODEL_ID);
@@ -682,74 +685,121 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
         )}
 
         {activeSection === 'assistant' && (
-          <CompanionPanel
-            currentUser={profile}
-            messages={companionMessages}
-            loadingReply={loadingReply}
-            selectedModel={selectedMode}
-            onSelectModel={setSelectedMode}
-            selectedGroqModel={selectedGroqModel}
-            onSelectGroqModel={setSelectedGroqModel}
-            reasoningEnabled={reasoningEnabled}
-            onToggleReasoning={setReasoningEnabled}
-            incognitoMode={incognitoMode}
-            onToggleIncognito={(next) => {
-              setIncognitoMode(next);
-              setCompanionMessages([]);
-              setActiveConversationId(createPrivateConversationId());
-            }}
-            conversations={privateConversations}
-            activeConversationId={activeConversationId}
-            onSelectConversation={(convId) => {
-              const found = privateConversations.find((c) => c.id === convId);
-              if (!found) return;
-              setIncognitoMode(false);
-              setActiveConversationId(found.id);
-              setCompanionMessages(found.messages);
-              const safeMode: AndrennaModeId =
-                found.model_id === 'deep_reasoning' || found.model_id === 'intent_iseo'
-                  ? found.model_id
-                  : 'companion';
-              setSelectedMode(safeMode);
-              if (found.groq_model) {
-                setSelectedGroqModel(found.groq_model);
-              }
-              setReasoningEnabled(found.reasoning_enabled);
-            }}
-            onRenameConversation={(convId, newTitle) => {
-              const trimmed = newTitle.trim();
-              if (!trimmed) return;
-              setPrivateConversations((prev) => {
-                const next = prev.map((c) =>
-                  c.id === convId ? { ...c, title: trimmed } : c
-                );
-                savePrivateConversations(profile.id, next);
-                return next;
-              });
-            }}
-            onDeleteConversation={(convId) => {
-              setPrivateConversations((prev) => {
-                const next = prev.filter((c) => c.id !== convId);
-                savePrivateConversations(profile.id, next);
-                return next;
-              });
-              if (activeConversationId === convId) {
-                setCompanionMessages([]);
-                setActiveConversationId(createPrivateConversationId());
-              }
-            }}
-            onSendMessage={handleSendCompanion}
-            onCompleteConnect={handleCompleteConnect}
-            onSignalCreated={(sig) => {
-              setSignals((prev) => [sig, ...prev.filter((s) => s.id !== sig.id)]);
-              setActiveSection('discover');
-            }}
-            onNavigateSection={setActiveSection}
-            onResetChat={() => {
-              setCompanionMessages([]);
-              setActiveConversationId(createPrivateConversationId());
-            }}
-          />
+          <div className="w-full flex-1 flex flex-col min-h-0 space-y-4">
+            {/* View Mode Toggle: Call AI (Primary Agora Engine) vs Chat Chữ */}
+            <div className="w-full max-w-4xl mx-auto flex items-center justify-between gap-3 border-b border-black/[0.05] dark:border-white/[0.07] pb-2 shrink-0">
+              <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[#F4F4F4] dark:bg-[#181818]">
+                <button
+                  type="button"
+                  onClick={() => setAssistantViewMode('call_ai')}
+                  className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer ${
+                    assistantViewMode === 'call_ai'
+                      ? 'bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111] shadow-xs'
+                      : 'text-neutral-500 hover:text-black dark:text-neutral-400 dark:hover:text-white'
+                  }`}
+                >
+                  <Headphones className="w-3.5 h-3.5 text-[#FACC15]" />
+                  <span>Call AI (Agora Voice Engine)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAssistantViewMode('chat')}
+                  className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer ${
+                    assistantViewMode === 'chat'
+                      ? 'bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111] shadow-xs'
+                      : 'text-neutral-500 hover:text-black dark:text-neutral-400 dark:hover:text-white'
+                  }`}
+                >
+                  <MessageSquare className="w-3.5 h-3.5" />
+                  <span>Chat chữ</span>
+                </button>
+              </div>
+
+              <span className="text-[11px] text-neutral-400 hidden sm:inline">
+                {assistantViewMode === 'call_ai'
+                  ? 'Trải nghiệm chính: Gọi thoại tương tác AI thời gian thực'
+                  : 'Trải nghiệm nhắn tin riêng tư'}
+              </span>
+            </div>
+
+            {assistantViewMode === 'call_ai' ? (
+              <CallAiCenter
+                currentUser={profile}
+                onCompleteConnect={handleCompleteConnect}
+                onNavigateSection={setActiveSection}
+                onSwitchToChat={() => setAssistantViewMode('chat')}
+              />
+            ) : (
+              <CompanionPanel
+                currentUser={profile}
+                messages={companionMessages}
+                loadingReply={loadingReply}
+                selectedModel={selectedMode}
+                onSelectModel={setSelectedMode}
+                selectedGroqModel={selectedGroqModel}
+                onSelectGroqModel={setSelectedGroqModel}
+                reasoningEnabled={reasoningEnabled}
+                onToggleReasoning={setReasoningEnabled}
+                incognitoMode={incognitoMode}
+                onToggleIncognito={(next) => {
+                  setIncognitoMode(next);
+                  setCompanionMessages([]);
+                  setActiveConversationId(createPrivateConversationId());
+                }}
+                conversations={privateConversations}
+                activeConversationId={activeConversationId}
+                onSelectConversation={(convId) => {
+                  const found = privateConversations.find((c) => c.id === convId);
+                  if (!found) return;
+                  setIncognitoMode(false);
+                  setActiveConversationId(found.id);
+                  setCompanionMessages(found.messages);
+                  const safeMode: AndrennaModeId =
+                    found.model_id === 'deep_reasoning' || found.model_id === 'intent_iseo'
+                      ? found.model_id
+                      : 'companion';
+                  setSelectedMode(safeMode);
+                  if (found.groq_model) {
+                    setSelectedGroqModel(found.groq_model);
+                  }
+                  setReasoningEnabled(found.reasoning_enabled);
+                }}
+                onRenameConversation={(convId, newTitle) => {
+                  const trimmed = newTitle.trim();
+                  if (!trimmed) return;
+                  setPrivateConversations((prev) => {
+                    const next = prev.map((c) =>
+                      c.id === convId ? { ...c, title: trimmed } : c
+                    );
+                    savePrivateConversations(profile.id, next);
+                    return next;
+                  });
+                }}
+                onDeleteConversation={(convId) => {
+                  setPrivateConversations((prev) => {
+                    const next = prev.filter((c) => c.id !== convId);
+                    savePrivateConversations(profile.id, next);
+                    return next;
+                  });
+                  if (activeConversationId === convId) {
+                    setCompanionMessages([]);
+                    setActiveConversationId(createPrivateConversationId());
+                  }
+                }}
+                onSendMessage={handleSendCompanion}
+                onCompleteConnect={handleCompleteConnect}
+                onSignalCreated={(sig) => {
+                  setSignals((prev) => [sig, ...prev.filter((s) => s.id !== sig.id)]);
+                  setActiveSection('discover');
+                }}
+                onNavigateSection={setActiveSection}
+                onResetChat={() => {
+                  setCompanionMessages([]);
+                  setActiveConversationId(createPrivateConversationId());
+                }}
+              />
+            )}
+          </div>
         )}
 
         {activeSection === 'intents' && (

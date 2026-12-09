@@ -4,6 +4,7 @@ import {
   Bell,
   Compass,
   Feather,
+  Headphones,
   LayoutGrid,
   LogOut,
   MessageCircle,

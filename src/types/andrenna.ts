@@ -226,6 +226,12 @@ export interface ConnectTarget {
   comfortTags: string[];
 }
 
+export interface CompleteConnectPayload {
+  target: ConnectTarget;
+  conditionsSummary: string;
+  greetingText: string;
+}
+
 export type AndrennaModeId = 'companion' | 'deep_reasoning' | 'intent_iseo';
 
 export interface AndrennaModeOption {

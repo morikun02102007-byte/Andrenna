@@ -180,7 +180,7 @@ export interface AppTranslations {
 const VI_TRANSLATIONS: AppTranslations = {
   nav: {
     discover: 'Signals',
-    assistant: 'AI Assistant',
+    assistant: 'Call AI',
     intents: 'Kết nối Intent',
     community: 'Cộng đồng & Role-play',
     messages: 'Tin nhắn',
@@ -358,7 +358,7 @@ const VI_TRANSLATIONS: AppTranslations = {
 const EN_TRANSLATIONS: AppTranslations = {
   nav: {
     discover: 'Signals',
-    assistant: 'AI Assistant',
+    assistant: 'Call AI',
     intents: 'Intent Matches',
     community: 'Community & Role-play',
     messages: 'Messages',
