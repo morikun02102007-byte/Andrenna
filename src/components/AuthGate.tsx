@@ -21,6 +21,7 @@ import {
 } from '../types/andrenna';
 import {
   checkLocalEmailDuplicate,
+  completeVerifiedPasswordSignIn,
   mapClerkError,
   savePendingClerkSignup,
   signInLocalFallback,
@@ -105,8 +106,6 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [showLoginPassword, setShowLoginPassword] = useState(false);
-  const [signInFactorMode, setSignInFactorMode] = useState<null | 'first' | 'second'>(null);
-  const [signInOtpCode, setSignInOtpCode] = useState('');
 
   // Forgot Password state (Clerk OTP code reset)
   const [forgotStep, setForgotStep] = useState<'email' | 'code'>('email');
@@ -227,6 +226,21 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
       });
 
       if (pwErr) {
+        const anyErr = pwErr as {
+          code?: string;
+          errors?: Array<{ code?: string }>;
+        };
+        const code = (anyErr?.errors?.[0]?.code || anyErr?.code || '').toLowerCase();
+        if (code === 'form_identifier_not_found') {
+          const localRes = await signInLocalFallback({
+            email: cleanEmail,
+            password: loginPassword,
+          });
+          if (localRes.profile) {
+            onLocalAuthenticated(localRes.profile);
+            return;
+          }
+        }
         setError(mapClerkError(pwErr));
         return;
       }
@@ -239,89 +253,20 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
         return;
       }
 
-      const statusStr = clerkSignIn.signIn.status as string;
-      if (statusStr === 'needs_second_factor' || statusStr === 'needs_client_trust') {
-        const hasEmailCode = clerkSignIn.signIn.supportedSecondFactors?.some(
-          (f) => f.strategy === 'email_code'
-        );
-        if (hasEmailCode) {
-          const mfaApi = clerkSignIn.signIn.mfa as unknown as {
-            sendEmailCode?: () => Promise<{ error: unknown | null }>;
-          };
-          const { error: sendErr } = mfaApi?.sendEmailCode
-            ? await mfaApi.sendEmailCode()
-            : await clerkSignIn.signIn.emailCode.sendCode({});
-          if (sendErr) {
-            setError(mapClerkError(sendErr));
-            return;
-          }
-          setSignInFactorMode('second');
-          setSignInOtpCode('');
-          return;
-        }
+      // Password was verified by Clerk; skip secondary Client Trust / email OTP
+      // prompt on sign-in and let the user straight into the app.
+      const userData = clerkSignIn.signIn.userData;
+      const resettable = clerkSignIn.signIn as unknown as {
+        reset?: () => Promise<unknown>;
+      };
+      if (typeof resettable.reset === 'function') {
+        resettable.reset().catch(() => undefined);
       }
-
-      if (clerkSignIn.signIn.status === 'needs_first_factor') {
-        const emailFactor = clerkSignIn.signIn.supportedFirstFactors?.find(
-          (f) => f.strategy === 'email_code'
-        );
-        if (emailFactor && 'emailAddressId' in emailFactor) {
-          const { error: sendErr } = await clerkSignIn.signIn.emailCode.sendCode({
-            emailAddressId: emailFactor.emailAddressId,
-          });
-          if (sendErr) {
-            setError(mapClerkError(sendErr));
-            return;
-          }
-          setSignInFactorMode('first');
-          setSignInOtpCode('');
-          return;
-        }
-      }
-
-      setError('Tài khoản yêu cầu bước xác minh bổ sung chưa được hỗ trợ.');
-    } catch (err) {
-      setError(mapClerkError(err));
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleSignInOtpVerify = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!clerkSignIn?.signIn || !signInFactorMode) return;
-    setError(null);
-    setSubmitting(true);
-    try {
-      const code = signInOtpCode.trim();
-      let verifyError: unknown | null = null;
-
-      if (signInFactorMode === 'second') {
-        const mfaApi = clerkSignIn.signIn.mfa as unknown as {
-          verifyEmailCode?: (params: { code: string }) => Promise<{ error: unknown | null }>;
-        };
-        const res = mfaApi?.verifyEmailCode
-          ? await mfaApi.verifyEmailCode({ code })
-          : await clerkSignIn.signIn.emailCode.verifyCode({ code });
-        verifyError = res.error;
-      } else {
-        const res = await clerkSignIn.signIn.emailCode.verifyCode({ code });
-        verifyError = res.error;
-      }
-
-      if (verifyError) {
-        setError(mapClerkError(verifyError));
-        return;
-      }
-
-      if (clerkSignIn.signIn.status === 'complete') {
-        const { error: finErr } = await clerkSignIn.signIn.finalize();
-        if (finErr) {
-          setError(mapClerkError(finErr));
-        }
-      } else {
-        setError('Chưa hoàn tất xác minh. Bạn kiểm tra lại mã OTP nhé.');
-      }
+      const directProfile = await completeVerifiedPasswordSignIn({
+        email: cleanEmail,
+        userData,
+      });
+      onLocalAuthenticated(directProfile);
     } catch (err) {
       setError(mapClerkError(err));
     } finally {
@@ -745,12 +690,10 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
           <div className="space-y-6">
             <div className="space-y-2">
               <h1 className="font-display text-3xl font-semibold tracking-tight text-[#111111] dark:text-[#F5F5F5]">
-                {signInFactorMode ? a.verifyLoginTitle : a.welcomeBackTitle}
+                {a.welcomeBackTitle}
               </h1>
               <p className="text-sm text-neutral-500 dark:text-neutral-400">
-                {signInFactorMode
-                  ? `${a.verifyLoginSubtitlePrefix} ${loginEmail}`
-                  : a.loginSubtitle}
+                {a.loginSubtitle}
               </p>
             </div>
 
@@ -764,129 +707,86 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
               </div>
             )}
 
-            {signInFactorMode ? (
-              <form onSubmit={handleSignInOtpVerify} className="space-y-4">
-                <div>
-                  <label
-                    htmlFor="signin-otp"
-                    className="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1.5"
-                  >
-                    {a.otpCodeLabel}
-                  </label>
-                  <input
-                    id="signin-otp"
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    required
-                    maxLength={6}
-                    value={signInOtpCode}
-                    onChange={(e) => setSignInOtpCode(e.target.value)}
-                    placeholder="••••••"
-                    className="w-full min-h-[52px] rounded-2xl bg-[#F5F5F5] dark:bg-[#1C1C1C] px-4 py-3 text-center text-lg tracking-[0.35em] font-medium text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:bg-[#EFEFEF] dark:focus:bg-[#242424] tabular-nums"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="w-full min-h-[50px] rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
+            <form onSubmit={handleSignIn} className="space-y-4">
+              <div>
+                <label
+                  htmlFor="login-email"
+                  className="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1.5"
                 >
-                  <span>{submitting ? a.verifying : a.verifyAndSignIn}</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSignInFactorMode(null);
-                    setError(null);
-                  }}
-                  className="w-full text-xs text-neutral-500 dark:text-neutral-400 hover:text-[#111111] dark:hover:text-[#F5F5F5] underline underline-offset-4 cursor-pointer"
-                >
-                  {a.backToPassword}
-                </button>
-              </form>
-            ) : (
-              <form onSubmit={handleSignIn} className="space-y-4">
-                <div>
-                  <label
-                    htmlFor="login-email"
-                    className="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1.5"
-                  >
-                    {a.emailLabel}
-                  </label>
-                  <input
-                    id="login-email"
-                    type="email"
-                    required
-                    value={loginEmail}
-                    onChange={(e) => setLoginEmail(e.target.value)}
-                    placeholder="you@example.com"
-                    className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] dark:bg-[#1C1C1C] px-4 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:bg-[#EFEFEF] dark:focus:bg-[#242424]"
-                  />
-                </div>
+                  {a.emailLabel}
+                </label>
+                <input
+                  id="login-email"
+                  type="email"
+                  required
+                  value={loginEmail}
+                  onChange={(e) => setLoginEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] dark:bg-[#1C1C1C] px-4 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:bg-[#EFEFEF] dark:focus:bg-[#242424]"
+                />
+              </div>
 
-                <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label
-                      htmlFor="login-password"
-                      className="block text-xs font-medium text-neutral-500 dark:text-neutral-400"
-                    >
-                      {a.passwordLabel}
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setForgotEmail(loginEmail);
-                        setForgotStep('email');
-                        setForgotCode('');
-                        setForgotNewPassword('');
-                        setForgotConfirmPassword('');
-                        setError(null);
-                        setForgotSuccess(null);
-                        setView('forgot');
-                      }}
-                      className="text-xs text-neutral-500 dark:text-neutral-400 hover:text-[#111111] dark:hover:text-[#F5F5F5] underline underline-offset-4 cursor-pointer"
-                    >
-                      {a.forgotPasswordLink}
-                    </button>
-                  </div>
-                  <div className="relative flex items-center">
-                    <input
-                      id="login-password"
-                      type={showLoginPassword ? 'text' : 'password'}
-                      required
-                      value={loginPassword}
-                      onChange={(e) => setLoginPassword(e.target.value)}
-                      placeholder={a.passwordPlaceholder}
-                      className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] dark:bg-[#1C1C1C] pl-4 pr-12 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:bg-[#EFEFEF] dark:focus:bg-[#242424]"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowLoginPassword((v) => !v)}
-                      aria-label={
-                        showLoginPassword ? a.hidePasswordAria : a.showPasswordAria
-                      }
-                      className="absolute right-2 w-10 h-10 rounded-full flex items-center justify-center text-neutral-500 dark:text-neutral-400 hover:text-[#111111] dark:hover:text-[#F5F5F5] cursor-pointer"
-                    >
-                      {showLoginPassword ? (
-                        <EyeOff className="w-4 h-4" />
-                      ) : (
-                        <Eye className="w-4 h-4" />
-                      )}
-                    </button>
-                  </div>
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label
+                    htmlFor="login-password"
+                    className="block text-xs font-medium text-neutral-500 dark:text-neutral-400"
+                  >
+                    {a.passwordLabel}
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForgotEmail(loginEmail);
+                      setForgotStep('email');
+                      setForgotCode('');
+                      setForgotNewPassword('');
+                      setForgotConfirmPassword('');
+                      setError(null);
+                      setForgotSuccess(null);
+                      setView('forgot');
+                    }}
+                    className="text-xs text-neutral-500 dark:text-neutral-400 hover:text-[#111111] dark:hover:text-[#F5F5F5] underline underline-offset-4 cursor-pointer"
+                  >
+                    {a.forgotPasswordLink}
+                  </button>
                 </div>
+                <div className="relative flex items-center">
+                  <input
+                    id="login-password"
+                    type={showLoginPassword ? 'text' : 'password'}
+                    required
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    placeholder={a.passwordPlaceholder}
+                    className="w-full min-h-[48px] rounded-2xl bg-[#F5F5F5] dark:bg-[#1C1C1C] pl-4 pr-12 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:bg-[#EFEFEF] dark:focus:bg-[#242424]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowLoginPassword((v) => !v)}
+                    aria-label={
+                      showLoginPassword ? a.hidePasswordAria : a.showPasswordAria
+                    }
+                    className="absolute right-2 w-10 h-10 rounded-full flex items-center justify-center text-neutral-500 dark:text-neutral-400 hover:text-[#111111] dark:hover:text-[#F5F5F5] cursor-pointer"
+                  >
+                    {showLoginPassword ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
 
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="w-full min-h-[50px] mt-2 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
-                >
-                  <span>{submitting ? a.signingIn : a.signInBtn}</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-              </form>
-            )}
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full min-h-[50px] mt-2 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                <span>{submitting ? a.signingIn : a.signInBtn}</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </form>
 
             <div className="text-center text-sm text-neutral-500 dark:text-neutral-400 pt-2">
               {a.noAccountYet}{' '}
@@ -894,7 +794,6 @@ const AuthGateInner: React.FC<AuthUIProps> = ({
                 type="button"
                 onClick={() => {
                   setError(null);
-                  setSignInFactorMode(null);
                   setSignUpStep(1);
                   setView('signup');
                 }}

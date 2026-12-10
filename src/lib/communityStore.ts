@@ -39,7 +39,7 @@ function saveCustomCommunities(items: CustomCommunity[]): void {
 export function createCustomCommunity(
   draft: CommunityDraft,
   creator: Profile,
-  aiModelUsed: string
+  sourceLabel?: string
 ): CustomCommunity {
   const newItem: CustomCommunity = {
     ...draft,
@@ -47,12 +47,34 @@ export function createCustomCommunity(
     created_by: creator.id,
     creator_name: creator.display_name || 'Thành viên',
     creator_handle: creator.handle || 'thanhvien',
-    ai_model_used: aiModelUsed,
+    ai_model_used: sourceLabel || 'Cộng đồng tự tạo',
+    member_count: 1 + (draft.invited_members?.length || 0),
+    invite_code: draft.invite_code || Math.random().toString(36).slice(2, 8).toUpperCase(),
     created_at: new Date().toISOString(),
   };
   const existing = loadCustomCommunities();
   saveCustomCommunities([newItem, ...existing]);
   return newItem;
+}
+
+export function inviteMemberToCommunity(
+  communityId: string,
+  memberId: string
+): CustomCommunity[] {
+  const existing = loadCustomCommunities();
+  const next = existing.map((comm) => {
+    if (comm.id !== communityId) return comm;
+    const currentInvited = comm.invited_members || [];
+    if (currentInvited.includes(memberId)) return comm;
+    const nextInvited = [...currentInvited, memberId];
+    return {
+      ...comm,
+      invited_members: nextInvited,
+      member_count: Math.max(1, (comm.member_count || 1) + 1),
+    };
+  });
+  saveCustomCommunities(next);
+  return next;
 }
 
 export function deleteCustomCommunity(communityId: string, requesterId: string): CustomCommunity[] {

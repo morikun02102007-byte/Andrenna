@@ -1,63 +1,66 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
+  ArrowLeftRight,
   ArrowUpRight,
+  BookOpen,
   Check,
   ChevronLeft,
+  Coffee,
+  Crown,
+  Flame,
+  Heart,
+  Image as ImageIcon,
+  LogIn,
   MessageSquare,
+  Moon,
+  Music,
   Plus,
+  Search,
   Send,
+  ShieldCheck,
   Sparkles,
+  Swords,
   Trash2,
+  UserCheck,
+  UserPlus,
+  Users,
+  Wand2,
   X,
 } from 'lucide-react';
 import {
   COMMUNITY_CATEGORIES,
-  DEFAULT_GROQ_MODEL_ID,
-  GROQ_SUPPORTED_MODELS,
   type CommunityCategoryId,
   type CommunityCircleMessage,
-  type CommunityDraft,
   type CustomCommunity,
-  type GroqModelOption,
   type Profile,
+  type RoleplayCharacter,
 } from '../types/andrenna';
 import {
   appendCommunityCircleMessage,
-  createCustomCommunity,
   deleteCustomCommunity,
   loadCommunityCircleMessages,
   loadCustomCommunities,
 } from '../lib/communityStore';
-import { getOrCreateAnonUserId } from '../lib/anonUser';
+import {
+  ROLEPLAY_UNIVERSES,
+  deleteRoleplayCharacter,
+  loadCommunitySeekingCharacters,
+  loadMyCharacters,
+  switchProfileToCharacter,
+} from '../lib/roleplayStore';
 import { useLanguage } from '../lib/i18n';
 import { translateComfortTag } from '../lib/i18nPages';
 import { MinimalArt } from './MinimalArt';
+import { CreateCommunityModal } from './CreateCommunityModal';
+import { CreateCharacterModal } from './CreateCharacterModal';
 
 interface CommunityRoleplayViewProps {
   currentUser: Profile;
   communityProfiles: Profile[];
   searchQuery: string;
   onStartChatWithMember: (partnerId: string, reason: string) => Promise<void>;
-}
-
-interface CreatorChatMessage {
-  id: string;
-  role: 'user' | 'assistant';
-  content: string;
-  thinking?: string | null;
-  modelLabel?: string;
-  followUps?: string[];
-}
-
-interface CommunityAiApiSuccess {
-  reply: string;
-  thinking?: string | null;
-  model_requested: string;
-  model_used_label: string;
-  ready_to_create: boolean;
-  draft: CommunityDraft;
-  follow_ups: string[];
+  onSwitchToCharacterProfile?: (profile: Profile) => Promise<void> | void;
 }
 
 const CIRCLE_ARTS = [0, 2, 1, 3] as const;
@@ -69,30 +72,136 @@ const DEFAULT_CIRCLE_CATEGORIES: Record<string, CommunityCategoryId> = {
   'Cú đêm': 'night_chill',
 };
 
-const CREATOR_STARTER_PROMPTS = [
-  'Tạo cộng đồng đọc sách khuya cho người hướng nội',
-  'Lập góc co-working im lặng cho freelancer & thiết kế',
-  'Tạo không gian tâm sự cuối ngày nhẹ nhàng, chỉ nhắn chữ',
-  'Cộng đồng chia sẻ nhiếp ảnh tối giản và viết nhật ký',
-];
+const PRESET_COVER_MAP: Record<string, string> = {
+  'cover-yellow': 'linear-gradient(135deg, #FEF08A 0%, #FACC15 60%, #EAB308 100%)',
+  'cover-dark': 'linear-gradient(135deg, #262626 0%, #111111 60%, #000000 100%)',
+  'cover-calm': 'linear-gradient(135deg, #E2E8F0 0%, #CBD5E1 50%, #94A3B8 100%)',
+  'cover-sunset': 'linear-gradient(135deg, #FED7AA 0%, #FDBA74 50%, #FB923C 100%)',
+  'cover-night': 'linear-gradient(135deg, #1E1B4B 0%, #312E81 50%, #1E293B 100%)',
+  'cover-aurora': 'linear-gradient(135deg, #CCFBF1 0%, #99F6E4 50%, #5EEAD4 100%)',
+  'cover-cyber': 'linear-gradient(135deg, #18181B 0%, #0369A1 50%, #0284C7 100%)',
+  'cover-ancient': 'linear-gradient(135deg, #451A03 0%, #78350F 50%, #B45309 100%)',
+};
+
+function resolveCoverBackground(coverUrl?: string): React.CSSProperties {
+  if (!coverUrl) {
+    return {
+      background: 'linear-gradient(135deg, #F5F5F5 0%, #E5E5E5 100%)',
+    };
+  }
+  if (coverUrl.startsWith('data:image/') || coverUrl.startsWith('http')) {
+    return {
+      backgroundImage: `url(${coverUrl})`,
+      backgroundSize: 'cover',
+      backgroundPosition: 'center',
+    };
+  }
+  if (coverUrl.startsWith('preset:')) {
+    const key = coverUrl.replace(/^preset:/, '');
+    const gradient = PRESET_COVER_MAP[key] || PRESET_COVER_MAP['cover-yellow'];
+    return { background: gradient };
+  }
+  if (coverUrl.startsWith('linear-gradient')) {
+    return { background: coverUrl };
+  }
+  return { background: PRESET_COVER_MAP['cover-yellow'] };
+}
+
+function CommunityAvatarBadge({
+  avatarUrl,
+  title,
+  sizeClass = 'w-10 h-10',
+}: {
+  avatarUrl?: string;
+  title: string;
+  sizeClass?: string;
+}) {
+  if (avatarUrl && (avatarUrl.startsWith('data:image/') || avatarUrl.startsWith('http'))) {
+    return (
+      <img
+        src={avatarUrl}
+        alt={title}
+        className={`${sizeClass} rounded-2xl object-cover shrink-0 shadow-sm`}
+      />
+    );
+  }
+
+  const presetId = avatarUrl?.startsWith('preset:')
+    ? avatarUrl.replace(/^preset:/, '')
+    : 'sparkles';
+
+  let IconComponent = Sparkles;
+  let bg = '#111111';
+  let fg = '#FACC15';
+
+  if (presetId === 'book') {
+    IconComponent = BookOpen;
+    bg = '#111111';
+    fg = '#FACC15';
+  } else if (presetId === 'coffee') {
+    IconComponent = Coffee;
+    bg = '#FACC15';
+    fg = '#111111';
+  } else if (presetId === 'moon') {
+    IconComponent = Moon;
+    bg = '#1E293B';
+    fg = '#F8FAFC';
+  } else if (presetId === 'flame') {
+    IconComponent = Flame;
+    bg = '#EA580C';
+    fg = '#FFFFFF';
+  } else if (presetId === 'music') {
+    IconComponent = Music;
+    bg = '#0F172A';
+    fg = '#38BDF8';
+  } else if (presetId === 'heart') {
+    IconComponent = Heart;
+    bg = '#BE185D';
+    fg = '#FDF2F8';
+  } else if (presetId === 'users') {
+    IconComponent = Users;
+    bg = '#14532D';
+    fg = '#DCFCE7';
+  } else if (presetId === 'wand') {
+    IconComponent = Wand2;
+    bg = '#1E1B4B';
+    fg = '#C7D2FE';
+  } else if (presetId === 'swords') {
+    IconComponent = Swords;
+    bg = '#881337';
+    fg = '#FECDD3';
+  } else if (presetId === 'crown') {
+    IconComponent = Crown;
+    bg = '#78350F';
+    fg = '#FDE68A';
+  }
+
+  return (
+    <div
+      className={`${sizeClass} rounded-2xl flex items-center justify-center shrink-0 shadow-sm`}
+      style={{ backgroundColor: bg, color: fg }}
+    >
+      <IconComponent className="w-5 h-5" />
+    </div>
+  );
+}
 
 export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
   currentUser,
   communityProfiles,
   searchQuery,
   onStartChatWithMember,
+  onSwitchToCharacterProfile,
 }) => {
   const { language, pages } = useLanguage();
   const cm = pages.community;
 
   const [subMode, setSubMode] = useState<'community' | 'roleplay'>('community');
-  const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<
-    CommunityCategoryId | 'all'
-  >('all');
+  const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>('all');
   const [selectedCircleTag, setSelectedCircleTag] = useState<string | null>(null);
   const [startingId, setStartingId] = useState<string | null>(null);
 
-  // Custom AI-created communities & active detail circle
+  // Custom communities & active detail circle
   const [customCommunities, setCustomCommunities] = useState<CustomCommunity[]>(() =>
     loadCustomCommunities()
   );
@@ -102,52 +211,36 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
   const [circleMessages, setCircleMessages] = useState<CommunityCircleMessage[]>([]);
   const [circleDraftMsg, setCircleDraftMsg] = useState('');
 
-  // AI Community Creator Studio state
-  const [creatorOpen, setCreatorOpen] = useState(false);
-  const [creatorCategory, setCreatorCategory] = useState<CommunityCategoryId | 'auto'>(
-    'auto'
-  );
-  const [creatorModel, setCreatorModel] = useState<string>(DEFAULT_GROQ_MODEL_ID);
-  const [groqModels, setGroqModels] = useState<GroqModelOption[]>(
-    GROQ_SUPPORTED_MODELS
-  );
-  const [creatorMessages, setCreatorMessages] = useState<CreatorChatMessage[]>([
-    {
-      id: 'comm-ai-welcome',
-      role: 'assistant',
-      content:
-        'Chào bạn! Hãy kể cho mình nghe bạn muốn tạo cộng đồng theo chủ đề hay danh mục nào (ví dụ: đọc sách khuya, làm việc im lặng, sáng tạo tối giản...). Mình sẽ cùng bạn phác thảo tên, mô tả và nguyên tắc an toàn qua Groq.com rồi tạo ngay.',
-    },
-  ]);
-  const [creatorDraftInput, setCreatorDraftInput] = useState('');
-  const [creatorLoading, setCreatorLoading] = useState(false);
-  const [creatorError, setCreatorError] = useState<string | null>(null);
-  const [groqStatusNote, setGroqStatusNote] = useState<string | null>(null);
-  const [checkingGroqStatus, setCheckingGroqStatus] = useState(false);
-  const [activeDraft, setActiveDraft] = useState<CommunityDraft | null>(null);
-  const [lastModelUsedLabel, setLastModelUsedLabel] = useState<string>(
-    `Groq · ${DEFAULT_GROQ_MODEL_ID}`
-  );
-  const creatorEndRef = useRef<HTMLDivElement | null>(null);
+  // 4-step Community Creator modal state
+  const [createCommModalOpen, setCreateCommModalOpen] = useState(false);
 
-  // Role-play state
-  const [activeScenarioId, setActiveScenarioId] = useState<string | null>(null);
-  const activeScenario = useMemo(
-    () => cm.scenarios.find((s) => s.id === activeScenarioId) || null,
-    [cm.scenarios, activeScenarioId]
+  // Role-play Persona state
+  const [rpSubTab, setRpSubTab] = useState<'my_characters' | 'find_partners'>('my_characters');
+  const [myCharacters, setMyCharacters] = useState<RoleplayCharacter[]>(() =>
+    loadMyCharacters(currentUser.id)
   );
-
-  const [rpMessages, setRpMessages] = useState<
-    Array<{ id: string; role: 'user' | 'assistant'; content: string }>
-  >([]);
-  const [rpDraft, setRpDraft] = useState('');
-  const [rpLoading, setRpLoading] = useState(false);
-  const [rpError, setRpError] = useState<string | null>(null);
+  const [seekingCharacters, setSeekingCharacters] = useState<RoleplayCharacter[]>(() =>
+    loadCommunitySeekingCharacters(currentUser.id)
+  );
+  const [selectedRpUniverse, setSelectedRpUniverse] = useState<string>('all');
+  const [rpSearchQuery, setRpSearchQuery] = useState('');
+  const [createCharModalOpen, setCreateCharModalOpen] = useState(false);
+  const [switchFeedbackNote, setSwitchFeedbackNote] = useState<string | null>(null);
+  const [switchingCharId, setSwitchingCharId] = useState<string | null>(null);
 
   const activeCustomCommunity = useMemo(
     () => customCommunities.find((c) => c.id === activeCustomCommunityId) || null,
     [customCommunities, activeCustomCommunityId]
   );
+
+  const refreshCharacters = () => {
+    setMyCharacters(loadMyCharacters(currentUser.id));
+    setSeekingCharacters(loadCommunitySeekingCharacters(currentUser.id));
+  };
+
+  useEffect(() => {
+    refreshCharacters();
+  }, [currentUser.id]);
 
   useEffect(() => {
     if (!activeCustomCommunityId) {
@@ -158,20 +251,35 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
     setCircleDraftMsg('');
   }, [activeCustomCommunityId]);
 
-  useEffect(() => {
-    if (creatorOpen) {
-      creatorEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }
-  }, [creatorMessages, creatorLoading, activeDraft, creatorOpen]);
+  // Extract custom categories
+  const customCategoryOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const list: Array<{ id: string; label: string }> = [];
+    customCommunities.forEach((c) => {
+      if (c.category === 'custom' || c.custom_category_name) {
+        const label = (c.custom_category_name || c.category_label || '').trim();
+        if (label && !seen.has(label)) {
+          seen.add(label);
+          list.push({ id: `custom_${label}`, label });
+        }
+      }
+    });
+    return list;
+  }, [customCommunities]);
 
   const visibleCustomCommunities = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return customCommunities.filter((c) => {
-      if (selectedCategoryFilter !== 'all' && c.category !== selectedCategoryFilter) {
-        return false;
+      if (selectedCategoryFilter !== 'all') {
+        if (selectedCategoryFilter.startsWith('custom_')) {
+          const customName = selectedCategoryFilter.replace(/^custom_/, '');
+          if ((c.custom_category_name || c.category_label) !== customName) return false;
+        } else if (c.category !== selectedCategoryFilter) {
+          return false;
+        }
       }
       if (!q) return true;
-      return [c.title, c.note, c.category_label, c.tag, c.rules.join(' ')]
+      return [c.title, c.note, c.category_label, c.tag, (c.rules || []).join(' ')]
         .join(' ')
         .toLowerCase()
         .includes(q);
@@ -180,6 +288,7 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
 
   const visibleDefaultCircles = useMemo(() => {
     if (selectedCategoryFilter === 'all') return cm.circles;
+    if (selectedCategoryFilter.startsWith('custom_')) return [];
     return cm.circles.filter(
       (circle) => DEFAULT_CIRCLE_CATEGORIES[circle.tag] === selectedCategoryFilter
     );
@@ -199,157 +308,35 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
     });
   }, [communityProfiles, selectedCircleTag, searchQuery]);
 
-  useEffect(() => {
-    let active = true;
-    fetch('/api/community/models')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { groqModels?: GroqModelOption[] } | null) => {
-        if (active && Array.isArray(data?.groqModels) && data.groqModels.length > 0) {
-          setGroqModels(data.groqModels);
-        }
-      })
-      .catch(() => {
-        // Keep curated Groq list
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const handleOpenCreator = () => {
-    setCreatorOpen(true);
-    setCreatorError(null);
-    setGroqStatusNote(null);
-  };
-
-  const handleVerifyGroqConnection = async () => {
-    if (checkingGroqStatus) return;
-    setCheckingGroqStatus(true);
-    setGroqStatusNote(null);
-    try {
-      const res = await fetch('/api/community/models');
-      const data = (await res.json()) as {
-        groqModels?: GroqModelOption[];
-        status?: { connected?: boolean; message?: string; modelCount?: number };
-      };
-      if (Array.isArray(data.groqModels) && data.groqModels.length > 0) {
-        setGroqModels(data.groqModels);
+  // Filtered community seeking characters
+  const visibleSeekingCharacters = useMemo(() => {
+    const q = rpSearchQuery.trim().toLowerCase();
+    return seekingCharacters.filter((c) => {
+      if (selectedRpUniverse !== 'all' && c.universe !== selectedRpUniverse) {
+        return false;
       }
-      if (data.status?.connected) {
-        setGroqStatusNote(
-          `Đã kết nối Groq.com (${data.status.modelCount || data.groqModels?.length || 0} model khả dụng).`
-        );
-      } else {
-        setGroqStatusNote(
-          data.status?.message ||
-            'Chưa kết nối được Groq.com. Vui lòng kiểm tra GROQ_API_KEY trong Settings > Secrets.'
-        );
-      }
-    } catch {
-      setGroqStatusNote('Không thể kiểm tra máy chủ Groq.com lúc này.');
-    } finally {
-      setCheckingGroqStatus(false);
-    }
-  };
+      if (!q) return true;
+      return [
+        c.display_name,
+        c.handle,
+        c.nickname || '',
+        c.universe,
+        c.bio,
+        c.catchphrase || '',
+        c.traits.join(' '),
+        c.comfort_tags.join(' '),
+      ]
+        .join(' ')
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [seekingCharacters, selectedRpUniverse, rpSearchQuery]);
 
-  const handleSendCreatorMessage = async (rawText: string) => {
-    const text = rawText.trim();
-    if (!text || creatorLoading) return;
-
-    const userMsg: CreatorChatMessage = {
-      id: `comm-u-${Date.now()}`,
-      role: 'user',
-      content: text,
-    };
-
-    const nextHistory = [...creatorMessages, userMsg];
-    setCreatorMessages(nextHistory);
-    setCreatorDraftInput('');
-    setCreatorError(null);
-    setGroqStatusNote(null);
-    setCreatorLoading(true);
-
-    try {
-      const response = await fetch('/api/community/ai-create', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          message: text,
-          history: nextHistory.slice(-8).map((m) => ({
-            role: m.role,
-            content: m.content,
-          })),
-          category: creatorCategory,
-          modelName: creatorModel || DEFAULT_GROQ_MODEL_ID,
-          currentDraft: activeDraft,
-          profile: {
-            display_name: currentUser.display_name,
-            comfort_tags: currentUser.comfort_tags,
-          },
-          user: getOrCreateAnonUserId(currentUser.id),
-        }),
-      });
-
-      const payload = (await response.json()) as Partial<CommunityAiApiSuccess> & {
-        error?: string;
-      };
-
-      if (!response.ok || !payload.reply || !payload.draft) {
-        throw new Error(
-          payload.error ||
-            'Chưa thể tạo phản hồi từ Groq.com. Vui lòng kiểm tra GROQ_API_KEY rồi thử lại.'
-        );
-      }
-
-      setActiveDraft(payload.draft);
-      setLastModelUsedLabel(payload.model_used_label || `Groq · ${creatorModel}`);
-      setCreatorMessages((prev) => [
-        ...prev,
-        {
-          id: `comm-a-${Date.now()}`,
-          role: 'assistant',
-          content: payload.reply!,
-          thinking: payload.thinking ?? null,
-          modelLabel: payload.model_used_label,
-          followUps: Array.isArray(payload.follow_ups) ? payload.follow_ups : [],
-        },
-      ]);
-    } catch (err) {
-      setCreatorError(
-        err instanceof Error
-          ? err.message
-          : 'Không thể kết nối tới Groq.com lúc này. Vui lòng kiểm tra GROQ_API_KEY.'
-      );
-    } finally {
-      setCreatorLoading(false);
-    }
-  };
-
-  const handleConfirmCreateCommunity = () => {
-    if (!activeDraft) return;
-    const created = createCustomCommunity(
-      activeDraft,
-      currentUser,
-      lastModelUsedLabel
-    );
-    setCustomCommunities((prev) => [created, ...prev]);
+  const handleCreatedCommunity = (newComm: CustomCommunity) => {
+    setCustomCommunities((prev) => [newComm, ...prev]);
     setSelectedCategoryFilter('all');
-    setSelectedCircleTag(created.tag);
-    setActiveCustomCommunityId(created.id);
-    setCreatorOpen(false);
-
-    // Reset studio cleanly for next community
-    setActiveDraft(null);
-    setCreatorMessages([
-      {
-        id: `comm-ai-welcome-${Date.now()}`,
-        role: 'assistant',
-        content:
-          'Chào bạn! Hãy kể cho mình nghe bạn muốn tạo cộng đồng theo chủ đề hay danh mục nào. Mình sẽ cùng bạn thiết kế tên, mô tả và nguyên tắc an toàn rồi tạo ngay.',
-      },
-    ]);
+    setSelectedCircleTag(newComm.tag);
+    setActiveCustomCommunityId(newComm.id);
   };
 
   const handleDeleteCustomCommunity = (communityId: string) => {
@@ -373,116 +360,32 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
     setCircleDraftMsg('');
   };
 
-  const handleOpenScenario = async (scenario: (typeof cm.scenarios)[number]) => {
-    setActiveScenarioId(scenario.id);
-    setRpError(null);
-    setRpDraft('');
-    setRpLoading(true);
-
-    // Initial placeholder while Groq generates live opening
-    setRpMessages([
-      {
-        id: `rp-init-${scenario.id}`,
-        role: 'assistant',
-        content: scenario.starter,
-      },
-    ]);
-
+  // Switch workspace login to character persona
+  const handleSwitchToCharacter = async (char: RoleplayCharacter) => {
+    if (switchingCharId) return;
+    setSwitchingCharId(char.id);
     try {
-      const anonUser = getOrCreateAnonUserId(currentUser.id);
-      const res = await fetch('/api/assistant', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: `[Bắt đầu tình huống Role-play: "${scenario.title}" - ${scenario.subtitle}]. Bạn hãy nhập vai nhân vật trong tình huống và gửi một lời mở đầu tự nhiên, chân thành bằng tiếng Việt (2-3 câu ngắn) để bắt đầu cuộc trò chuyện với ${currentUser.display_name}.`,
-          profile: {
-            display_name: currentUser.display_name,
-            comfort_tags: currentUser.comfort_tags,
-          },
-          forceMatch: false,
-          mode: 'companion',
-          model: DEFAULT_GROQ_MODEL_ID,
-          user: anonUser,
-        }),
-      });
-      const data = (await res.json()) as { reply?: string };
-      if (data?.reply && data.reply.trim()) {
-        setRpMessages([
-          {
-            id: `rp-live-${Date.now()}`,
-            role: 'assistant',
-            content: data.reply.trim(),
-          },
-        ]);
+      const switchedProfile = await switchProfileToCharacter(char);
+      if (onSwitchToCharacterProfile) {
+        await onSwitchToCharacterProfile(switchedProfile);
       }
-    } catch {
-      // Keep initial starter if network blip occurs
+      setSwitchFeedbackNote(
+        `Đã chuyển đăng nhập sang nhân vật "${char.display_name}". Bạn đang sử dụng toàn bộ tính năng của app dưới danh nghĩa nhân vật này.`
+      );
+      setTimeout(() => setSwitchFeedbackNote(null), 5000);
     } finally {
-      setRpLoading(false);
+      setSwitchingCharId(null);
     }
   };
 
-  const handleSendRoleplay = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!activeScenario || !rpDraft.trim() || rpLoading) return;
-    const text = rpDraft.trim();
-    setRpDraft('');
-    setRpError(null);
-
-    const userEntry = {
-      id: `rp-u-${Date.now()}`,
-      role: 'user' as const,
-      content: text,
-    };
-    const nextHistory = [...rpMessages, userEntry];
-    setRpMessages(nextHistory);
-    setRpLoading(true);
-
-    try {
-      const anonUser = getOrCreateAnonUserId(currentUser.id);
-      const response = await fetch('/api/assistant', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          message: `[Tình huống Role-play: "${activeScenario.title}"] Người dùng vừa nhắn: "${text}". Hãy đóng vai một người bạn kiên nhẫn, dịu nhẹ để phản hồi tự nhiên bằng ${cm.roleplayPromptLang} trong 2-3 câu ngắn.`,
-          history: nextHistory.slice(-6).map((m) => ({
-            role: m.role,
-            content: m.content,
-          })),
-          profile: {
-            display_name: currentUser.display_name,
-            comfort_tags: currentUser.comfort_tags,
-          },
-          forceMatch: false,
-          mode: 'companion',
-          model: DEFAULT_GROQ_MODEL_ID,
-          user: anonUser,
-        }),
-      });
-      const data = (await response.json()) as { reply?: string; error?: string };
-      if (!response.ok || !data.reply) {
-        throw new Error(data.error || cm.roleplayErrorMsg);
-      }
-      setRpMessages((prev) => [
-        ...prev,
-        {
-          id: `rp-a-${Date.now()}`,
-          role: 'assistant',
-          content: data.reply!,
-        },
-      ]);
-    } catch (err) {
-      setRpError(err instanceof Error ? err.message : cm.roleplayErrorMsg);
-    } finally {
-      setRpLoading(false);
-    }
+  const handleDeleteCharacter = (charId: string) => {
+    deleteRoleplayCharacter(charId, currentUser.id);
+    refreshCharacters();
   };
 
   return (
     <div className="w-full max-w-7xl mx-auto space-y-7">
-      {/* Sub-mode Switcher + AI Community Creator CTA */}
+      {/* Sub-mode Switcher + Top Action CTAs */}
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <div className="flex items-center gap-6">
           <button
@@ -505,7 +408,7 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
                 : 'text-neutral-400 dark:text-neutral-500 hover:text-[#111111] dark:hover:text-[#F5F5F5]'
             }`}
           >
-            {cm.tabRoleplay}
+            Không gian Nhập vai (Role-play)
           </button>
         </div>
 
@@ -527,16 +430,45 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
           {subMode === 'community' && (
             <button
               type="button"
-              onClick={handleOpenCreator}
-              className="min-h-[40px] px-4 py-2 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-xs font-medium inline-flex items-center gap-2 transition-colors cursor-pointer"
+              onClick={() => setCreateCommModalOpen(true)}
+              className="min-h-[40px] px-4 py-2 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-xs font-medium inline-flex items-center gap-2 transition-colors cursor-pointer shadow-xs"
             >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Tạo cộng đồng bằng AI</span>
+              <Plus className="w-4 h-4" />
+              <span>Tạo cộng đồng</span>
+            </button>
+          )}
+
+          {subMode === 'roleplay' && (
+            <button
+              type="button"
+              onClick={() => setCreateCharModalOpen(true)}
+              className="min-h-[40px] px-4 py-2 rounded-full bg-[#FACC15] hover:bg-[#EAB308] text-[#111111] text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer shadow-xs"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Tạo nhân vật mới</span>
             </button>
           )}
         </div>
       </div>
 
+      {/* Switch Feedback Toast Banner */}
+      {switchFeedbackNote && (
+        <div className="rounded-2xl bg-[#FEF9C3] dark:bg-[#2A2410] border border-[#FACC15]/80 p-4 flex items-center justify-between gap-3 text-xs text-[#111111] dark:text-[#FDE68A] shadow-sm animate-in fade-in">
+          <div className="flex items-center gap-2.5">
+            <Check className="w-4 h-4 text-[#CA8A04] dark:text-[#FACC15] shrink-0" />
+            <span>{switchFeedbackNote}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSwitchFeedbackNote(null)}
+            className="w-6 h-6 rounded-full hover:bg-black/10 dark:hover:bg-white/10 flex items-center justify-center shrink-0 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* SUBMODE 1: COMMUNITY CIRCLES VIEW */}
       {subMode === 'community' ? (
         <div className="space-y-8">
           {/* Category Filter Strip */}
@@ -571,29 +503,38 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
                 </button>
               );
             })}
+            {customCategoryOptions.map((ccat) => {
+              const active = selectedCategoryFilter === ccat.id;
+              return (
+                <button
+                  key={ccat.id}
+                  type="button"
+                  onClick={() =>
+                    setSelectedCategoryFilter(active ? 'all' : ccat.id)
+                  }
+                  className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111]'
+                      : 'bg-[#FEF9C3]/80 hover:bg-[#FEF9C3] dark:bg-[#2A2410]/80 dark:hover:bg-[#2A2410] text-[#111111] dark:text-[#FDE68A] border border-[#FACC15]/60'
+                  }`}
+                >
+                  ✦ {ccat.label}
+                </button>
+              );
+            })}
           </div>
 
           {/* Active User-Created Community Circle Detail Panel */}
           {activeCustomCommunity && (
-            <div className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-6 sm:p-7 space-y-5">
-              <div className="flex items-start justify-between gap-4 flex-wrap">
-                <div className="space-y-1.5 max-w-2xl">
-                  <div className="flex items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
-                    <span>{activeCustomCommunity.category_label}</span>
-                    <span>·</span>
-                    <span>{activeCustomCommunity.tag}</span>
-                    <span>·</span>
-                    <span>Tạo bởi @{activeCustomCommunity.creator_handle}</span>
-                  </div>
-                  <h2 className="font-display text-xl font-semibold text-[#111111] dark:text-[#F5F5F5]">
-                    {activeCustomCommunity.title}
-                  </h2>
-                  <p className="text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
-                    {activeCustomCommunity.note}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2">
+            <div className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] overflow-hidden border border-black/5 dark:border-white/5 space-y-0">
+              <div
+                className="h-32 sm:h-36 w-full relative transition-all"
+                style={resolveCoverBackground(activeCustomCommunity.cover_url)}
+              >
+                <div className="absolute top-4 right-4 flex items-center gap-2">
+                  <span className="px-3 py-1 rounded-full bg-black/60 backdrop-blur-xs text-xs font-medium text-white">
+                    {activeCustomCommunity.category_label}
+                  </span>
                   {activeCustomCommunity.created_by === currentUser.id && (
                     <button
                       type="button"
@@ -601,107 +542,208 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
                         handleDeleteCustomCommunity(activeCustomCommunity.id)
                       }
                       aria-label="Xóa cộng đồng này"
-                      className="w-9 h-9 rounded-full bg-white dark:bg-[#222222] text-neutral-500 hover:text-red-600 dark:hover:text-red-400 flex items-center justify-center transition-colors cursor-pointer"
+                      className="w-8 h-8 rounded-full bg-black/50 hover:bg-red-600 text-white flex items-center justify-center transition-colors cursor-pointer"
                     >
-                      <Trash2 className="w-4 h-4" />
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => setActiveCustomCommunityId(null)}
                     aria-label="Đóng chi tiết cộng đồng"
-                    className="w-9 h-9 rounded-full bg-white dark:bg-[#222222] text-neutral-500 hover:text-[#111111] dark:hover:text-[#F5F5F5] flex items-center justify-center transition-colors cursor-pointer"
+                    className="w-8 h-8 rounded-full bg-black/50 hover:bg-black/70 text-white flex items-center justify-center transition-colors cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
               </div>
 
-              {/* Community Safe Rules */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {activeCustomCommunity.rules.map((rule, idx) => (
-                  <div
-                    key={idx}
-                    className="rounded-2xl bg-white dark:bg-[#202020] px-4 py-3 text-xs text-neutral-600 dark:text-neutral-300 leading-relaxed"
-                  >
-                    <span className="font-medium text-[#111111] dark:text-[#F5F5F5] mr-1.5">
-                      0{idx + 1}.
-                    </span>
-                    {rule}
+              <div className="p-6 sm:p-7 space-y-5 -mt-10">
+                <div className="flex items-end justify-between gap-4 flex-wrap">
+                  <div className="flex items-end gap-3.5 min-w-0">
+                    <div className="p-1 rounded-2xl bg-white dark:bg-[#161616] shadow-sm">
+                      <CommunityAvatarBadge
+                        avatarUrl={activeCustomCommunity.avatar_url}
+                        title={activeCustomCommunity.title}
+                        sizeClass="w-16 h-16 sm:w-18 sm:h-18"
+                      />
+                    </div>
+                    <div className="space-y-0.5 pb-1 min-w-0">
+                      <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#111111] dark:text-[#F5F5F5] truncate">
+                        {activeCustomCommunity.title}
+                      </h2>
+                      <div className="flex items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
+                        <span>{activeCustomCommunity.tag}</span>
+                        <span>·</span>
+                        <span>Tạo bởi @{activeCustomCommunity.creator_handle}</span>
+                        <span>·</span>
+                        <span className="font-medium text-[#111111] dark:text-[#F5F5F5]">
+                          {activeCustomCommunity.member_count || 1} thành viên
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                ))}
-              </div>
-
-              {/* Slow Circle Thread */}
-              <div className="rounded-2xl bg-white dark:bg-[#202020] p-4 sm:p-5 space-y-4">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-xs font-medium text-[#111111] dark:text-[#F5F5F5]">
-                    <MessageSquare className="w-3.5 h-3.5" />
-                    <span>Góc nhắn tin chậm của cộng đồng</span>
-                  </div>
-                  <span className="text-[11px] text-neutral-400 dark:text-neutral-500">
-                    {activeCustomCommunity.ai_model_used}
-                  </span>
                 </div>
 
-                <div className="rounded-2xl bg-[#F7F7F7] dark:bg-[#161616] px-4 py-3 text-xs text-neutral-600 dark:text-neutral-300">
-                  <span className="font-medium text-[#111111] dark:text-[#F5F5F5]">
-                    Gợi ý mở lời:{' '}
-                  </span>
-                  {activeCustomCommunity.starter_prompt}
-                </div>
+                <p className="text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
+                  {activeCustomCommunity.note}
+                </p>
 
-                {circleMessages.length > 0 && (
-                  <div className="space-y-2.5 max-h-56 overflow-y-auto calm-scroll pr-1">
-                    {circleMessages.map((msg) => (
+                <div className="space-y-2 pt-1">
+                  <div className="text-xs font-semibold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">
+                    Quy tắc cộng đồng
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    {activeCustomCommunity.rules.map((rule, idx) => (
                       <div
-                        key={msg.id}
-                        className="rounded-2xl bg-[#F7F7F7] dark:bg-[#161616] px-4 py-2.5 space-y-1"
+                        key={idx}
+                        className="rounded-2xl bg-white dark:bg-[#202020] px-4 py-3 text-xs text-neutral-600 dark:text-neutral-300 leading-relaxed"
                       >
-                        <div className="flex items-center justify-between text-[11px] text-neutral-400 dark:text-neutral-500">
-                          <span className="font-medium text-[#111111] dark:text-[#F5F5F5]">
-                            {msg.sender_name} (@{msg.sender_handle})
-                          </span>
-                          <span>
-                            {new Date(msg.created_at).toLocaleTimeString('vi-VN', {
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })}
-                          </span>
-                        </div>
-                        <p className="text-sm text-neutral-700 dark:text-neutral-200 leading-relaxed">
-                          {msg.content}
-                        </p>
+                        <span className="font-medium text-[#111111] dark:text-[#F5F5F5] mr-1.5">
+                          0{idx + 1}.
+                        </span>
+                        {rule}
                       </div>
                     ))}
                   </div>
-                )}
+                </div>
 
-                <form onSubmit={handleSendCircleMessage} className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    value={circleDraftMsg}
-                    onChange={(e) => setCircleDraftMsg(e.target.value)}
-                    placeholder="Gửi vài dòng chào cộng đồng này..."
-                    className="flex-1 min-h-[42px] rounded-full bg-[#F4F4F4] dark:bg-[#161616] px-4 py-2 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none"
-                  />
-                  <button
-                    type="submit"
-                    disabled={!circleDraftMsg.trim()}
-                    aria-label="Gửi tin nhắn vào cộng đồng"
-                    className="w-10 h-10 rounded-full bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] flex items-center justify-center disabled:opacity-30 shrink-0 cursor-pointer"
-                  >
-                    <Send className="w-4 h-4" />
-                  </button>
-                </form>
+                <div className="rounded-2xl bg-white dark:bg-[#202020] p-4 sm:p-5 space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs font-medium text-[#111111] dark:text-[#F5F5F5]">
+                      <MessageSquare className="w-3.5 h-3.5" />
+                      <span>Góc nhắn tin chậm của cộng đồng</span>
+                    </div>
+                    <span className="text-[11px] text-neutral-400 dark:text-neutral-500">
+                      Không gian an toàn · Phản hồi tự nhiên
+                    </span>
+                  </div>
+
+                  <div className="rounded-2xl bg-[#F7F7F7] dark:bg-[#161616] px-4 py-3 text-xs text-neutral-600 dark:text-neutral-300">
+                    <span className="font-medium text-[#111111] dark:text-[#F5F5F5]">
+                      Gợi ý mở lời:{' '}
+                    </span>
+                    {activeCustomCommunity.starter_prompt}
+                  </div>
+
+                  {circleMessages.length > 0 && (
+                    <div className="space-y-2.5 max-h-56 overflow-y-auto calm-scroll pr-1">
+                      {circleMessages.map((msg) => (
+                        <div
+                          key={msg.id}
+                          className="rounded-2xl bg-[#F7F7F7] dark:bg-[#161616] px-4 py-2.5 space-y-1"
+                        >
+                          <div className="flex items-center justify-between text-[11px] text-neutral-400 dark:text-neutral-500">
+                            <span className="font-medium text-[#111111] dark:text-[#F5F5F5]">
+                              {msg.sender_name} (@{msg.sender_handle})
+                            </span>
+                            <span>
+                              {new Date(msg.created_at).toLocaleTimeString('vi-VN', {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </span>
+                          </div>
+                          <p className="text-sm text-neutral-700 dark:text-neutral-200 leading-relaxed">
+                            {msg.content}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <form onSubmit={handleSendCircleMessage} className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={circleDraftMsg}
+                      onChange={(e) => setCircleDraftMsg(e.target.value)}
+                      placeholder="Gửi vài dòng chào cộng đồng này..."
+                      className="flex-1 min-h-[42px] rounded-full bg-[#F4F4F4] dark:bg-[#161616] px-4 py-2 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!circleDraftMsg.trim()}
+                      aria-label="Gửi tin nhắn vào cộng đồng"
+                      className="w-10 h-10 rounded-full bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] flex items-center justify-center disabled:opacity-30 shrink-0 cursor-pointer"
+                    >
+                      <Send className="w-4 h-4" />
+                    </button>
+                  </form>
+                </div>
               </div>
             </div>
           )}
 
-          {/* Circles Grid (AI-Created Communities + Preset Quiet Circles) */}
+          {/* Circles Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {visibleCustomCommunities.map((comm) => {
               const active = activeCustomCommunityId === comm.id;
+              const hasCustomCoverOrAvatar = Boolean(comm.cover_url || comm.avatar_url);
+
+              if (hasCustomCoverOrAvatar) {
+                return (
+                  <div
+                    key={comm.id}
+                    onClick={() => {
+                      const nextActive = active ? null : comm.id;
+                      setActiveCustomCommunityId(nextActive);
+                      setSelectedCircleTag(nextActive ? comm.tag : null);
+                    }}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        const nextActive = active ? null : comm.id;
+                        setActiveCustomCommunityId(nextActive);
+                        setSelectedCircleTag(nextActive ? comm.tag : null);
+                      }
+                    }}
+                    className={`text-left rounded-3xl overflow-hidden transition-all cursor-pointer flex flex-col justify-between border ${
+                      active
+                        ? 'border-[#111111] dark:border-[#F5F5F5] ring-2 ring-[#111111] dark:ring-[#F5F5F5] shadow-md'
+                        : 'border-black/5 dark:border-white/5 hover:border-black/15 dark:hover:border-white/20'
+                    } bg-[#F7F7F7] dark:bg-[#161616]`}
+                  >
+                    <div
+                      className="h-28 w-full relative transition-all"
+                      style={resolveCoverBackground(comm.cover_url)}
+                    >
+                      <div className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-xs text-[10px] font-medium text-white truncate max-w-[140px]">
+                        {comm.category_label}
+                      </div>
+                    </div>
+
+                    <div className="p-4 pt-0 -mt-6 space-y-2 flex-1 flex flex-col justify-between">
+                      <div className="space-y-2">
+                        <div className="p-1 rounded-2xl bg-white dark:bg-[#161616] w-fit shadow-xs">
+                          <CommunityAvatarBadge
+                            avatarUrl={comm.avatar_url}
+                            title={comm.title}
+                            sizeClass="w-12 h-12"
+                          />
+                        </div>
+
+                        <div className="space-y-1">
+                          <div className="font-display text-base font-semibold text-[#111111] dark:text-[#F5F5F5] line-clamp-1">
+                            {comm.title}
+                          </div>
+                          <p className="text-xs text-neutral-500 dark:text-neutral-400 line-clamp-2 leading-relaxed">
+                            {comm.note}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="pt-2 flex items-center justify-between text-[11px] text-neutral-400 border-t border-black/5 dark:border-white/5">
+                        <span className="truncate">{comm.tag}</span>
+                        <span className="font-medium text-[#111111] dark:text-[#F5F5F5] shrink-0">
+                          {comm.member_count || 1} thành viên
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              }
+
               return (
                 <div
                   key={comm.id}
@@ -735,7 +777,7 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
                         : 'text-neutral-400 dark:text-neutral-500'
                     }`}
                   >
-                    {comm.category_label} · {comm.ai_model_used}
+                    {comm.category_label} · {comm.member_count || 1} thành viên
                   </div>
                   <div className="font-display text-base font-semibold">
                     {comm.title}
@@ -790,21 +832,20 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
               );
             })}
 
-            {/* Subtle Create Card at the end of grid */}
             <button
               type="button"
-              onClick={handleOpenCreator}
-              className="text-left rounded-3xl border border-dashed border-black/15 dark:border-white/15 hover:border-black/35 dark:hover:border-white/35 bg-transparent p-5 flex flex-col justify-between gap-4 transition-colors cursor-pointer min-h-[220px]"
+              onClick={() => setCreateCommModalOpen(true)}
+              className="text-left rounded-3xl border border-dashed border-black/15 dark:border-white/15 hover:border-black/40 dark:hover:border-white/40 bg-transparent hover:bg-neutral-50/50 dark:hover:bg-neutral-900/50 p-5 flex flex-col justify-between gap-4 transition-all cursor-pointer min-h-[220px]"
             >
-              <div className="w-10 h-10 rounded-full bg-[#F4F4F4] dark:bg-[#1C1C1C] flex items-center justify-center text-[#111111] dark:text-[#F5F5F5]">
+              <div className="w-10 h-10 rounded-full bg-[#111111] dark:bg-[#F5F5F5] flex items-center justify-center text-white dark:text-[#111111] shadow-xs">
                 <Plus className="w-5 h-5" />
               </div>
               <div className="space-y-1.5">
                 <div className="font-display text-base font-semibold text-[#111111] dark:text-[#F5F5F5]">
-                  Tạo cộng đồng mới với AI
+                  Tạo cộng đồng mới
                 </div>
                 <p className="text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">
-                  Nhắn với AI qua Groq.com để dựng góc cộng đồng theo danh mục riêng.
+                  Thiết lập 4 bước: Tên & danh mục riêng, avatar & ảnh bìa, đặt quy tắc và mời thành viên.
                 </p>
               </div>
             </button>
@@ -878,402 +919,397 @@ export const CommunityRoleplayView: React.FC<CommunityRoleplayViewProps> = ({
             </div>
           )}
         </div>
-      ) : activeScenario ? (
-        /* Active Gentle Role-play Practice Canvas */
-        <div className="max-w-2xl mx-auto space-y-6">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setActiveScenarioId(null)}
-              aria-label={cm.backToScenariosAria}
-              className="w-10 h-10 rounded-full bg-[#F4F4F4] dark:bg-[#1C1C1C] flex items-center justify-center text-[#111111] dark:text-[#F5F5F5] cursor-pointer"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <div>
-              <div className="text-xs text-neutral-400 dark:text-neutral-500">
-                {cm.gentleRoleplayLabel}
-              </div>
-              <h2 className="font-display text-xl font-semibold text-[#111111] dark:text-[#F5F5F5]">
-                {activeScenario.title}
-              </h2>
-            </div>
-          </div>
-
-          <div className="space-y-4">
-            {rpMessages.map((m) => (
-              <div
-                key={m.id}
-                className={`flex ${
-                  m.role === 'user' ? 'justify-end' : 'justify-start'
-                }`}
-              >
-                <div
-                  className={`max-w-[85%] rounded-3xl px-5 py-3.5 text-sm leading-relaxed ${
-                    m.role === 'user'
-                      ? 'bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111]'
-                      : 'bg-[#F6F6F6] text-[#111111] dark:bg-[#161616] dark:text-[#F5F5F5]'
-                  }`}
-                >
-                  {m.content}
-                </div>
-              </div>
-            ))}
-            {rpLoading && (
-              <div className="flex justify-start">
-                <div className="rounded-3xl bg-[#F6F6F6] dark:bg-[#161616] px-5 py-3.5 text-sm text-neutral-400 dark:text-neutral-500">
-                  {cm.respondingStatus}
-                </div>
-              </div>
-            )}
-            {rpError && (
-              <div className="rounded-2xl bg-[#FEF9C3]/90 dark:bg-[#2A2410] border border-[#FACC15]/50 px-4 py-3 flex items-start gap-2.5 text-xs text-[#111111] dark:text-[#FDE68A]">
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#CA8A04] dark:text-[#FACC15]" />
-                <span>{rpError}</span>
-              </div>
-            )}
-          </div>
-
-          <form onSubmit={handleSendRoleplay} className="flex items-center gap-2 pt-2">
-            <input
-              type="text"
-              value={rpDraft}
-              onChange={(e) => setRpDraft(e.target.value)}
-              placeholder={cm.draftPlaceholder}
-              className="flex-1 min-h-[48px] rounded-full bg-[#F4F4F4] dark:bg-[#1C1C1C] px-5 py-3 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:bg-[#ECECEC] dark:focus:bg-[#242424]"
-            />
-            <button
-              type="submit"
-              disabled={rpLoading || !rpDraft.trim()}
-              aria-label={cm.sendAria}
-              className="w-12 h-12 rounded-full bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] flex items-center justify-center disabled:opacity-30 shrink-0 cursor-pointer"
-            >
-              <Send className="w-4 h-4" />
-            </button>
-          </form>
-        </div>
       ) : (
-        /* Role-play Scenarios Masonry Grid */
+        /* SUBMODE 2: REDESIGNED ROLE-PLAY HUB */
         <div className="space-y-6">
-          <p className="text-sm text-neutral-500 dark:text-neutral-400 max-w-xl">
-            {cm.roleplayIntro}
-          </p>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-            {cm.scenarios.map((sc, idx) => (
-              <div
-                key={sc.id}
-                onClick={() => handleOpenScenario(sc)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => e.key === 'Enter' && handleOpenScenario(sc)}
-                className="rounded-3xl bg-[#F7F7F7] hover:bg-[#EFEFEF] dark:bg-[#161616] dark:hover:bg-[#1F1F1F] p-6 space-y-4 transition-colors cursor-pointer flex flex-col justify-between"
-              >
-                <div className="space-y-3">
-                  <div className="overflow-hidden rounded-2xl">
-                    <MinimalArt variant={((idx + 1) % 4) as 0 | 1 | 2 | 3} />
-                  </div>
-                  <h3 className="font-display text-lg font-semibold text-[#111111] dark:text-[#F5F5F5]">
-                    {sc.title}
-                  </h3>
-                  <p className="text-sm text-neutral-500 dark:text-neutral-400 leading-relaxed">
-                    {sc.subtitle}
-                  </p>
-                </div>
-                <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[#111111] dark:text-[#F5F5F5] pt-2">
-                  <span>{cm.startPracticeBtn}</span>
-                  <ArrowUpRight className="w-3.5 h-3.5" />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* AI COMMUNITY CREATOR MODAL */}
-      {creatorOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-black/45 dark:bg-black/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Chat với AI để tạo cộng đồng theo danh mục"
-        >
-          <div className="w-full sm:max-w-3xl h-[92dvh] sm:h-[85vh] bg-white dark:bg-[#0B0B0B] sm:rounded-3xl rounded-t-3xl border border-black/10 dark:border-white/10 shadow-2xl flex flex-col overflow-hidden">
-            {/* Modal Header */}
-            <div className="px-5 py-4 border-b border-black/5 dark:border-white/10 flex items-center justify-between gap-3 shrink-0">
-              <div className="space-y-0.5">
-                <div className="flex items-center gap-2 font-display text-base font-semibold text-[#111111] dark:text-[#F5F5F5]">
-                  <Sparkles className="w-4 h-4" />
-                  <span>Tạo cộng đồng theo danh mục với AI</span>
-                </div>
-                <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                  Chat tự nhiên để AI phác thảo tên, mô tả và nguyên tắc cho cộng đồng mới
-                </p>
-              </div>
+          {/* Role-play Sub-tabs & Summary Bar */}
+          <div className="flex items-center justify-between gap-4 flex-wrap pb-1 border-b border-black/5 dark:border-white/5">
+            <div className="flex items-center gap-3">
               <button
                 type="button"
-                onClick={() => setCreatorOpen(false)}
-                aria-label="Đóng cửa sổ tạo cộng đồng"
-                className="w-9 h-9 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1C1C1C] dark:hover:bg-[#262626] flex items-center justify-center text-[#111111] dark:text-[#F5F5F5] cursor-pointer"
+                onClick={() => setRpSubTab('my_characters')}
+                className={`px-4 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                  rpSubTab === 'my_characters'
+                    ? 'bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111]'
+                    : 'bg-[#F4F4F4] text-neutral-600 hover:text-[#111111] dark:bg-[#1C1C1C] dark:text-neutral-300'
+                }`}
               >
-                <X className="w-4 h-4" />
+                Nhân vật của tôi ({myCharacters.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setRpSubTab('find_partners')}
+                className={`px-4 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                  rpSubTab === 'find_partners'
+                    ? 'bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111]'
+                    : 'bg-[#F4F4F4] text-neutral-600 hover:text-[#111111] dark:bg-[#1C1C1C] dark:text-neutral-300'
+                }`}
+              >
+                Tìm bạn Role-play ({seekingCharacters.length})
               </button>
             </div>
 
-            {/* Category & Groq.com Model Selector Bar */}
-            <div className="px-5 py-3 border-b border-black/5 dark:border-white/10 bg-[#FAFAFA] dark:bg-[#111111] space-y-2.5 shrink-0">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <label className="block space-y-1">
-                  <span className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
-                    Danh mục cộng đồng
-                  </span>
-                  <select
-                    value={creatorCategory}
-                    onChange={(e) =>
-                      setCreatorCategory(e.target.value as CommunityCategoryId | 'auto')
-                    }
-                    className="w-full h-9 rounded-xl bg-white dark:bg-[#1C1C1C] border border-black/10 dark:border-white/10 px-3 text-xs text-[#111111] dark:text-[#F5F5F5] focus:outline-none"
-                  >
-                    <option value="auto">Tự động nhận diện theo ý bạn</option>
-                    {COMMUNITY_CATEGORIES.map((cat) => (
-                      <option key={cat.id} value={cat.id}>
-                        {cat.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label className="block space-y-1">
-                  <span className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
-                    Model AI tạo phản hồi (Groq.com)
-                  </span>
-                  <select
-                    value={creatorModel}
-                    onChange={(e) => setCreatorModel(e.target.value)}
-                    className="w-full h-9 rounded-xl bg-white dark:bg-[#1C1C1C] border border-black/10 dark:border-white/10 px-3 text-xs text-[#111111] dark:text-[#F5F5F5] focus:outline-none"
-                  >
-                    {groqModels.map((gm) => (
-                      <option key={gm.id} value={gm.id}>
-                        {gm.label} — {gm.description}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-
-              <div className="pt-2 border-t border-black/5 dark:border-white/10 flex items-center justify-between gap-2 flex-wrap">
-                <span className="text-[11px] text-neutral-500 dark:text-neutral-400">
-                  Model AI Groq ({creatorModel}) tự động phác thảo cộng đồng
-                </span>
-                <button
-                  type="button"
-                  disabled={creatorLoading}
-                  onClick={() => {
-                    const catLabel =
-                      creatorCategory !== 'auto'
-                        ? COMMUNITY_CATEGORIES.find((c) => c.id === creatorCategory)?.label || creatorCategory
-                        : 'hướng nội, tĩnh lặng và an toàn';
-                    handleSendCreatorMessage(
-                      `Hãy phác thảo cho mình một cộng đồng lý tưởng thuộc nhóm "${catLabel}". Gợi ý tên, mô tả và nguyên tắc nhẹ nhàng nhé.`
-                    );
-                  }}
-                  className="px-3.5 py-1.5 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>Gọi AI phác thảo ngay</span>
-                </button>
-              </div>
+            <div className="text-xs text-neutral-500 dark:text-neutral-400">
+              Đang hoạt động: <span className="font-semibold text-[#111111] dark:text-[#F5F5F5]">@{currentUser.handle}</span>
             </div>
+          </div>
 
-            {/* Chat & Draft Preview Area */}
-            <div className="flex-1 overflow-y-auto calm-scroll px-5 py-5 space-y-4">
-              {creatorMessages.map((msg) => (
-                <div key={msg.id} className="space-y-2">
-                  <div
-                    className={`flex ${
-                      msg.role === 'user' ? 'justify-end' : 'justify-start'
+          {/* TAB 1: MY ROLEPLAY CHARACTERS */}
+          {rpSubTab === 'my_characters' && (
+            <div className="space-y-6">
+              {myCharacters.length === 0 ? (
+                <div className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-8 sm:p-10 text-center max-w-xl mx-auto space-y-4">
+                  <div className="w-14 h-14 mx-auto rounded-full bg-[#FEF9C3] dark:bg-[#2A2410] flex items-center justify-center text-[#CA8A04] dark:text-[#FACC15]">
+                    <Sparkles className="w-6 h-6" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <h3 className="font-display text-lg font-semibold text-[#111111] dark:text-[#F5F5F5]">
+                      Bạn chưa tạo nhân vật nhập vai nào
+                    </h3>
+                    <p className="text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">
+                      Thiết lập nhân vật qua 4 bước: đặt tên, biệt danh, chọn vũ trụ, trang bị ngoại hình và chuyển đăng nhập sang hồ sơ nhân vật để khám phá toàn bộ ứng dụng.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setCreateCharModalOpen(true)}
+                    className="min-h-[44px] px-6 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer shadow-xs"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Tạo nhân vật đầu tiên</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                  {myCharacters.map((char) => {
+                    const isCurrentActive = currentUser.id === char.id;
+                    return (
+                      <div
+                        key={char.id}
+                        className={`rounded-3xl overflow-hidden border bg-[#F8F8F8] dark:bg-[#151515] transition-all flex flex-col justify-between ${
+                          isCurrentActive
+                            ? 'border-[#FACC15] ring-2 ring-[#FACC15]/60 shadow-md'
+                            : 'border-black/5 dark:border-white/5 hover:border-black/15'
+                        }`}
+                      >
+                        {/* Cover Banner */}
+                        <div
+                          className="h-28 w-full relative transition-all"
+                          style={resolveCoverBackground(char.cover_url)}
+                        >
+                          <div className="absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-full bg-black/60 backdrop-blur-xs text-[10px] font-semibold text-white">
+                            {char.universe}
+                          </div>
+                          {isCurrentActive && (
+                            <div className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-[#FACC15] text-[#111111] text-[10px] font-bold inline-flex items-center gap-1 shadow-xs">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#111111]" />
+                              <span>Đang đăng nhập</span>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Card Body */}
+                        <div className="p-5 pt-0 -mt-6 space-y-3.5 flex-1 flex flex-col justify-between">
+                          <div className="space-y-3">
+                            <div className="p-1 rounded-2xl bg-white dark:bg-[#151515] w-fit shadow-xs">
+                              <CommunityAvatarBadge
+                                avatarUrl={char.avatar_url}
+                                title={char.display_name}
+                                sizeClass="w-13 h-13"
+                              />
+                            </div>
+
+                            <div className="space-y-1">
+                              <div className="flex items-baseline justify-between gap-2">
+                                <h4 className="font-display text-base font-semibold text-[#111111] dark:text-[#F5F5F5] truncate">
+                                  {char.display_name}
+                                </h4>
+                                <span className="text-[11px] text-neutral-400 font-mono">
+                                  @{char.handle}
+                                </span>
+                              </div>
+                              {char.nickname && (
+                                <div className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
+                                  {char.nickname} · {char.gender}
+                                </div>
+                              )}
+                              <p className="text-xs text-neutral-600 dark:text-neutral-300 line-clamp-2 leading-relaxed pt-0.5">
+                                {char.bio}
+                              </p>
+                            </div>
+
+                            {/* Traits */}
+                            {char.traits && char.traits.length > 0 && (
+                              <div className="flex flex-wrap gap-1">
+                                {char.traits.slice(0, 3).map((t, idx) => (
+                                  <span
+                                    key={idx}
+                                    className="px-2 py-0.5 rounded-md bg-black/5 dark:bg-white/5 text-[10px] text-neutral-600 dark:text-neutral-400"
+                                  >
+                                    {t}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+
+                            {/* Catchphrase */}
+                            {char.catchphrase && (
+                              <div className="p-2.5 rounded-xl bg-white/70 dark:bg-black/20 text-[11px] text-neutral-600 dark:text-neutral-400 italic line-clamp-2">
+                                “{char.catchphrase}”
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Action Buttons */}
+                          <div className="pt-3 border-t border-black/5 dark:border-white/5 flex items-center justify-between gap-2">
+                            {isCurrentActive ? (
+                              <div className="text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5">
+                                <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                                <span>Hồ sơ hiện tại của bạn</span>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={switchingCharId === char.id}
+                                onClick={() => handleSwitchToCharacter(char)}
+                                className="flex-1 min-h-[38px] px-3.5 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                <ArrowLeftRight className="w-3.5 h-3.5" />
+                                <span>
+                                  {switchingCharId === char.id
+                                    ? 'Đang chuyển...'
+                                    : 'Chuyển sang nhân vật này'}
+                                </span>
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteCharacter(char.id)}
+                              aria-label="Xóa nhân vật này"
+                              className="w-9 h-9 rounded-full hover:bg-red-50 dark:hover:bg-red-950/40 text-neutral-400 hover:text-red-600 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  {/* Card "+ Tạo nhân vật mới" */}
+                  <button
+                    type="button"
+                    onClick={() => setCreateCharModalOpen(true)}
+                    className="text-left rounded-3xl border border-dashed border-black/15 dark:border-white/15 hover:border-black/40 dark:hover:border-white/40 bg-transparent hover:bg-neutral-50/50 dark:hover:bg-neutral-900/50 p-6 flex flex-col justify-between gap-4 transition-all cursor-pointer min-h-[260px]"
+                  >
+                    <div className="w-10 h-10 rounded-full bg-[#FACC15] text-[#111111] flex items-center justify-center shadow-xs">
+                      <Plus className="w-5 h-5" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <div className="font-display text-base font-semibold text-[#111111] dark:text-[#F5F5F5]">
+                        Tạo thêm nhân vật nhập vai
+                      </div>
+                      <p className="text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">
+                        Thiết lập một persona mới với vũ trụ riêng biệt và đổi vai bất cứ lúc nào.
+                      </p>
+                    </div>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 2: FIND ROLEPLAY PARTNERS */}
+          {rpSubTab === 'find_partners' && (
+            <div className="space-y-6">
+              {/* Universe Filter & Search Bar */}
+              <div className="space-y-3">
+                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedRpUniverse('all')}
+                    className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                      selectedRpUniverse === 'all'
+                        ? 'bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111]'
+                        : 'bg-[#F4F4F4] text-neutral-600 hover:text-[#111111] dark:bg-[#1C1C1C] dark:text-neutral-300'
                     }`}
                   >
-                    <div
-                      className={`max-w-[88%] rounded-3xl px-4 py-3 text-sm leading-relaxed space-y-1.5 ${
-                        msg.role === 'user'
-                          ? 'bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111]'
-                          : 'bg-[#F4F4F4] text-[#111111] dark:bg-[#181818] dark:text-[#F5F5F5]'
-                      }`}
-                    >
-                      {msg.role === 'assistant' && msg.modelLabel && (
-                        <div className="text-[11px] text-neutral-400 dark:text-neutral-500 font-medium">
-                          {msg.modelLabel}
-                        </div>
-                      )}
-                      {msg.role === 'assistant' && msg.thinking && (
-                        <details className="rounded-2xl bg-black/[0.04] dark:bg-white/[0.05] px-3 py-2 text-xs text-neutral-500 dark:text-neutral-400">
-                          <summary className="cursor-pointer select-none font-medium">
-                            Quá trình suy luận của AI
-                          </summary>
-                          <p className="mt-1.5 whitespace-pre-line leading-relaxed">
-                            {msg.thinking}
-                          </p>
-                        </details>
-                      )}
-                      <p className="whitespace-pre-line">{msg.content}</p>
-                    </div>
-                  </div>
-
-                  {msg.role === 'assistant' &&
-                    msg.followUps &&
-                    msg.followUps.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5 pl-1">
-                        {msg.followUps.map((fup, idx) => (
-                          <button
-                            key={idx}
-                            type="button"
-                            disabled={creatorLoading}
-                            onClick={() => handleSendCreatorMessage(fup)}
-                            className="px-3 py-1.5 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1B1B1B] dark:hover:bg-[#252525] text-xs text-neutral-700 dark:text-neutral-300 transition-colors cursor-pointer disabled:opacity-40"
-                          >
-                            {fup}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                </div>
-              ))}
-
-              {/* Quick Starter Prompts on first open */}
-              {creatorMessages.length <= 1 && !creatorLoading && (
-                <div className="space-y-2 pt-1">
-                  <div className="text-xs text-neutral-400 dark:text-neutral-500">
-                    Gợi ý bắt đầu nhanh:
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {CREATOR_STARTER_PROMPTS.map((prompt) => (
+                    Tất cả vũ trụ
+                  </button>
+                  {ROLEPLAY_UNIVERSES.map((uni) => {
+                    const active = selectedRpUniverse === uni;
+                    return (
                       <button
-                        key={prompt}
+                        key={uni}
                         type="button"
-                        onClick={() => handleSendCreatorMessage(prompt)}
-                        className="text-left px-3.5 py-2 rounded-2xl bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#181818] dark:hover:bg-[#242424] text-xs text-[#111111] dark:text-[#F5F5F5] transition-colors cursor-pointer"
+                        onClick={() => setSelectedRpUniverse(active ? 'all' : uni)}
+                        className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111]'
+                            : 'bg-[#F4F4F4] text-neutral-600 hover:text-[#111111] dark:bg-[#1C1C1C] dark:text-neutral-300'
+                        }`}
                       >
-                        {prompt}
+                        {uni}
                       </button>
-                    ))}
-                  </div>
+                    );
+                  })}
                 </div>
-              )}
 
-              {/* Live Community Draft Card Preview */}
-              {activeDraft && (
-                <div className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] border border-black/10 dark:border-white/10 p-5 space-y-4">
-                  <div className="flex items-center justify-between gap-3 flex-wrap">
-                    <div className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
-                      Bản phác thảo cộng đồng · {activeDraft.category_label} · {activeDraft.tag}
-                    </div>
-                    <span className="text-[11px] text-neutral-400 dark:text-neutral-500">
-                      {lastModelUsedLabel}
-                    </span>
+                <div className="relative flex items-center">
+                  <Search className="w-3.5 h-3.5 absolute left-4 text-neutral-400" />
+                  <input
+                    type="text"
+                    value={rpSearchQuery}
+                    onChange={(e) => setRpSearchQuery(e.target.value)}
+                    placeholder="Tìm theo tên nhân vật, handle, bối cảnh vũ trụ, kỹ năng..."
+                    className="w-full min-h-[44px] rounded-2xl bg-[#F5F5F5] dark:bg-[#1A1A1A] pl-10 pr-4 py-2 text-xs text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              {/* Characters Grid */}
+              {visibleSeekingCharacters.length === 0 ? (
+                <div className="rounded-3xl bg-[#F7F7F7] dark:bg-[#161616] p-8 text-center max-w-md mx-auto space-y-2">
+                  <div className="text-sm font-semibold text-[#111111] dark:text-[#F5F5F5]">
+                    Không tìm thấy bạn Role-play nào
                   </div>
+                  <p className="text-xs text-neutral-500">
+                    Hãy thử chọn danh mục vũ trụ khác hoặc tạo nhân vật riêng để bắt đầu.
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                  {visibleSeekingCharacters.map((char) => (
+                    <div
+                      key={char.id}
+                      className="rounded-3xl overflow-hidden border border-black/5 dark:border-white/5 bg-[#F8F8F8] dark:bg-[#151515] transition-all flex flex-col justify-between hover:border-black/20"
+                    >
+                      <div
+                        className="h-28 w-full relative transition-all"
+                        style={resolveCoverBackground(char.cover_url)}
+                      >
+                        <div className="absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-full bg-black/60 backdrop-blur-xs text-[10px] font-semibold text-white">
+                          {char.universe}
+                        </div>
+                      </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-[150px_1fr] gap-4 items-center">
-                    <div className="overflow-hidden rounded-2xl">
-                      <MinimalArt variant={activeDraft.art_variant} />
-                    </div>
-                    <div className="space-y-2">
-                      <h3 className="font-display text-lg font-semibold text-[#111111] dark:text-[#F5F5F5]">
-                        {activeDraft.title}
-                      </h3>
-                      <p className="text-xs sm:text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
-                        {activeDraft.note}
-                      </p>
-                      <div className="space-y-1 pt-1">
-                        {activeDraft.rules.map((r, i) => (
-                          <div
-                            key={i}
-                            className="text-xs text-neutral-500 dark:text-neutral-400"
-                          >
-                            • {r}
+                      <div className="p-5 pt-0 -mt-6 space-y-3.5 flex-1 flex flex-col justify-between">
+                        <div className="space-y-3">
+                          <div className="p-1 rounded-2xl bg-white dark:bg-[#151515] w-fit shadow-xs">
+                            <CommunityAvatarBadge
+                              avatarUrl={char.avatar_url}
+                              title={char.display_name}
+                              sizeClass="w-13 h-13"
+                            />
                           </div>
-                        ))}
+
+                          <div className="space-y-1">
+                            <div className="flex items-baseline justify-between gap-2">
+                              <h4 className="font-display text-base font-semibold text-[#111111] dark:text-[#F5F5F5] truncate">
+                                {char.display_name}
+                              </h4>
+                              <span className="text-[11px] text-neutral-400 font-mono">
+                                @{char.handle}
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
+                              {char.nickname ? `${char.nickname} · ` : ''}{char.gender} · {char.age}
+                            </div>
+                            <p className="text-xs text-neutral-600 dark:text-neutral-300 line-clamp-2 leading-relaxed pt-0.5">
+                              {char.bio}
+                            </p>
+                          </div>
+
+                          {/* Traits */}
+                          {char.traits && char.traits.length > 0 && (
+                            <div className="flex flex-wrap gap-1">
+                              {char.traits.slice(0, 3).map((t, idx) => (
+                                <span
+                                  key={idx}
+                                  className="px-2 py-0.5 rounded-md bg-black/5 dark:bg-white/5 text-[10px] text-neutral-600 dark:text-neutral-400"
+                                >
+                                  {t}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+
+                          {/* Catchphrase */}
+                          {char.catchphrase && (
+                            <div className="p-2.5 rounded-xl bg-white/70 dark:bg-black/20 text-[11px] text-neutral-600 dark:text-neutral-400 italic line-clamp-2">
+                              “{char.catchphrase}”
+                            </div>
+                          )}
+
+                          {/* Boundaries */}
+                          {char.boundaries && (
+                            <div className="text-[10px] text-neutral-400 dark:text-neutral-500 line-clamp-1">
+                              Lưu ý OOC: {char.boundaries}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Action CTA: 1-on-1 Roleplay Chat */}
+                        <div className="pt-3 border-t border-black/5 dark:border-white/5 flex items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            disabled={startingId === char.id}
+                            onClick={async () => {
+                              setStartingId(char.id);
+                              try {
+                                await onStartChatWithMember(
+                                  char.id,
+                                  `Kết nối nhập vai trong vũ trụ ${char.universe}`
+                                );
+                              } finally {
+                                setStartingId(null);
+                              }
+                            }}
+                            className="w-full min-h-[38px] px-4 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            <MessageSquare className="w-3.5 h-3.5" />
+                            <span>
+                              {startingId === char.id ? 'Đang kết nối...' : 'Nhắn tin nhập vai 1-1'}
+                            </span>
+                            <ArrowUpRight className="w-3 h-3" />
+                          </button>
+                        </div>
                       </div>
                     </div>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-3 flex-wrap pt-1">
-                    <div className="text-xs text-neutral-500 dark:text-neutral-400 truncate max-w-md">
-                      Lời mở đầu: “{activeDraft.starter_prompt}”
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleConfirmCreateCommunity}
-                      className="min-h-[40px] px-5 py-2 rounded-full bg-[#111111] hover:bg-neutral-800 dark:bg-[#F5F5F5] dark:hover:bg-neutral-200 text-white dark:text-[#111111] text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
-                    >
-                      <Check className="w-3.5 h-3.5" />
-                      <span>Tạo cộng đồng này</span>
-                    </button>
-                  </div>
+                  ))}
                 </div>
               )}
-
-              {creatorLoading && (
-                <div className="flex justify-start">
-                  <div className="rounded-3xl bg-[#F4F4F4] dark:bg-[#181818] px-4 py-3 text-xs text-neutral-500 dark:text-neutral-400">
-                    Đang tạo phản hồi và bản phác thảo cộng đồng...
-                  </div>
-                </div>
-              )}
-
-              {creatorError && (
-                <div className="rounded-2xl bg-[#FEF9C3]/90 dark:bg-[#2A2410] border border-[#FACC15]/50 px-4 py-3 space-y-2.5 text-xs text-[#111111] dark:text-[#FDE68A]">
-                  <div className="flex items-start gap-2.5">
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#CA8A04] dark:text-[#FACC15]" />
-                    <div className="space-y-1">
-                      <div>{creatorError}</div>
-                      {groqStatusNote && (
-                        <div className="text-[11px] opacity-90">{groqStatusNote}</div>
-                      )}
-                    </div>
-                  </div>
-                  <div className="pl-6">
-                    <button
-                      type="button"
-                      disabled={checkingGroqStatus}
-                      onClick={handleVerifyGroqConnection}
-                      className="px-3 py-1 rounded-full bg-white/90 hover:bg-white dark:bg-[#1A1A1A] dark:hover:bg-[#242424] text-[#111111] dark:text-[#F5F5F5] text-[11px] font-medium border border-black/10 dark:border-white/10 transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                      {checkingGroqStatus ? 'Đang kiểm tra Groq...' : 'Kiểm tra kết nối Groq'}
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              <div ref={creatorEndRef} />
             </div>
-
-            {/* Composer */}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                handleSendCreatorMessage(creatorDraftInput);
-              }}
-              className="px-5 py-4 border-t border-black/5 dark:border-white/10 flex items-center gap-2.5 shrink-0 bg-white dark:bg-[#0B0B0B]"
-            >
-              <input
-                type="text"
-                value={creatorDraftInput}
-                onChange={(e) => setCreatorDraftInput(e.target.value)}
-                placeholder="Mô tả cộng đồng bạn muốn tạo hoặc yêu cầu chỉnh sửa..."
-                className="flex-1 min-h-[46px] rounded-full bg-[#F4F4F4] dark:bg-[#1C1C1C] px-5 py-2.5 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:bg-[#ECECEC] dark:focus:bg-[#242424]"
-              />
-              <button
-                type="submit"
-                disabled={creatorLoading || !creatorDraftInput.trim()}
-                aria-label="Gửi yêu cầu tạo cộng đồng tới AI"
-                className="w-11 h-11 rounded-full bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] flex items-center justify-center disabled:opacity-30 shrink-0 cursor-pointer"
-              >
-                <Send className="w-4 h-4" />
-              </button>
-            </form>
-          </div>
+          )}
         </div>
       )}
+
+      {/* 4-STEP COMMUNITY CREATOR MODAL */}
+      <CreateCommunityModal
+        open={createCommModalOpen}
+        currentUser={currentUser}
+        communityProfiles={communityProfiles}
+        onClose={() => setCreateCommModalOpen(false)}
+        onCreated={handleCreatedCommunity}
+      />
+
+      {/* 4-STEP ROLEPLAY CHARACTER CREATOR MODAL */}
+      <CreateCharacterModal
+        open={createCharModalOpen}
+        currentUser={currentUser}
+        onClose={() => setCreateCharModalOpen(false)}
+        onCharacterCreated={(char, switched) => {
+          refreshCharacters();
+          if (switched && onSwitchToCharacterProfile) {
+            onSwitchToCharacterProfile(switched);
+          }
+          setSwitchFeedbackNote(
+            `Đã tạo nhân vật "${char.display_name}". Bạn đang sử dụng toàn bộ tính năng của app dưới danh nghĩa nhân vật này.`
+          );
+          setTimeout(() => setSwitchFeedbackNote(null), 5000);
+        }}
+      />
     </div>
   );
 };

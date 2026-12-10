@@ -492,14 +492,14 @@ const VI_PAGES: PageTranslations = {
     sectionLabel: 'Kết nối Intent',
     defaultHeading: 'Những người đang cùng tần số với bạn',
     noIntentDesc:
-      'Nói chuyện với AI Assistant để hệ thống hiểu tâm trạng hiện tại và tìm người bổ trợ cho bạn.',
+      'Khám phá Journals & Frames theo ý định bạn quan tâm để tìm người đồng điệu.',
     paceLabel: 'Nhịp độ',
     seekingLabel: 'Đang tìm',
-    updateIntentBtn: 'Cập nhật Intent cùng AI',
-    createIntentBtn: 'Tạo Intent với AI Assistant',
+    updateIntentBtn: 'Khám phá Journals & Frames',
+    createIntentBtn: 'Xem video theo ý định',
     loadingMatches: 'Đang tìm kiếm những kết nối đồng điệu...',
     emptyTitle: 'Chưa có kết nối Intent nào',
-    emptyDesc: 'Hãy trò chuyện với AI Assistant để thiết lập Intent và tìm những người cùng tần số nhé.',
+    emptyDesc: 'Hãy xem Journals & Frames hoặc chọn thẻ ý định để tìm những người cùng tần số nhé.',
     matchScoreSuffix: '% phù hợp',
     openingRoom: 'Đang mở phòng...',
     startChatBtn: 'Bắt đầu nhắn 1-1',
@@ -576,7 +576,7 @@ const VI_PAGES: PageTranslations = {
   messages: {
     emptyTitle: 'Chưa có cuộc trò chuyện 1-1 nào',
     emptyDesc:
-      'Chạm vào một Signal hoặc thẻ Intent, hoặc hỏi AI Assistant để kết nối cùng người hợp tần số.',
+      'Chạm vào một Signal hoặc thẻ Intent để kết nối cùng người hợp tần số.',
     listHeader: 'Phiên trò chuyện 1-1',
     backToListAria: 'Quay lại danh sách chat',
     closing: 'Đang đóng...',
@@ -619,9 +619,9 @@ const VI_PAGES: PageTranslations = {
     save: 'Lưu',
     emptyBio: 'Chưa có giới thiệu — bạn có thể thêm vài dòng nhẹ nhàng bất cứ lúc nào.',
     comfortTagsTitle: 'Nhãn thoải mái',
-    comfortTagsDesc: 'Giúp AI Assistant và người cùng tần số hiểu ranh giới giao tiếp của bạn',
+    comfortTagsDesc: 'Giúp người cùng tần số hiểu ranh giới và nhịp giao tiếp của bạn',
     activeIntentTitle: 'Intent đang hoạt động',
-    noIntentMsg: 'Chưa có Intent nào. Hãy trò chuyện với AI Assistant khi bạn muốn tìm người cùng tần số.',
+    noIntentMsg: 'Chưa có Intent nào. Bạn có thể lọc Journals & Frames theo ý định bất cứ lúc nào.',
     defaultIntentTopic: 'Kết nối nhẹ nhàng',
     mySignalsTitle: 'Signals 12h của bạn',
     viewList: 'Xem danh sách',
@@ -860,27 +860,27 @@ const VI_PAGES: PageTranslations = {
     steps: [
       {
         step: '01',
-        title: 'Chào mừng đến với ANDRENNA',
+        title: 'Chào mừng đến với Journals & Frames',
         description:
-          'Một mạng xã hội tối giản, riêng tư, không lượt thích hay số người theo dõi. Mọi kết nối ở đây đều diễn ra nhẹ nhàng bằng chữ và theo nhịp độ của riêng bạn.',
+          'Không gian đề xuất video tối giản theo nhịp sống tĩnh lặng. Lọc nhanh nội dung theo đúng ý định thật của bạn.',
       },
       {
         step: '02',
-        title: 'Signals 12h & Cộng đồng',
+        title: 'Đăng video nhanh với nút +',
         description:
-          'Chia sẻ một Signal ngắn kèm ảnh, chữ, nhạc hoặc nhãn dán tồn tại trong 12 giờ rồi biến mất dịu dàng, và tham gia các vòng tròn Cộng đồng an toàn.',
+          'Bấm nút + ở thanh menu dưới cùng để tải video từ thiết bị hoặc dán liên kết, gắn thẻ ý định và chia sẻ ngay.',
       },
       {
         step: '03',
-        title: 'Intent & Kết nối cùng tần số',
+        title: 'Signals 12h & Kết nối Intent',
         description:
-          'Không cần giới thiệu bản thân rườm rà. Hãy nói với ANDRENNA điều bạn đang tìm kiếm hoặc cảm thấy—Intent Graph sẽ gợi ý những người phù hợp để nhắn tin 1-1.',
+          'Chia sẻ Signal ngắn tồn tại trong 12 giờ và gặp gỡ những người cùng tần số qua nhịp độ nhẹ nhàng.',
       },
       {
         step: '04',
-        title: 'Role-play & AI Assistant',
+        title: 'Cộng đồng an toàn',
         description:
-          'Tâm sự bất cứ lúc nào cùng AI Assistant bằng ngôn ngữ bạn chọn, hoặc luyện tập giao tiếp qua các kịch bản Role-play nhẹ nhàng trước khi trò chuyện thật.',
+          'Tham gia các vòng tròn cộng đồng tôn trọng sự yên tĩnh và giao tiếp tự nhiên theo nhịp của riêng bạn.',
       },
     ],
   },

@@ -3,16 +3,17 @@ import {
   ArrowLeftRight,
   Bell,
   Compass,
-  Feather,
-  Headphones,
+  Film,
   LayoutGrid,
   LogOut,
   MessageCircle,
+  Plus,
   Search,
   Settings,
   ShieldCheck,
   User,
   Users,
+  Video,
   Waypoints,
   X,
 } from 'lucide-react';
@@ -27,8 +28,9 @@ import type { InfoRoute } from './MinimalFooter';
 import { ThemeSwitcher } from './ThemeSwitcher';
 
 export type NavSection =
+  | 'journals'
+  | 'frames'
   | 'discover'
-  | 'assistant'
   | 'intents'
   | 'community'
   | 'messages'
@@ -37,8 +39,8 @@ export type NavSection =
 
 interface FloatingChromeProps {
   activeSection: NavSection;
-  assistantChatActive?: boolean;
   onNavigate: (section: NavSection) => void;
+  onOpenCreateVideo: () => void;
   searchQuery: string;
   onSearchChange: (q: string) => void;
   profile: Profile;
@@ -239,29 +241,10 @@ const UserMenuPanel: React.FC<UserMenuPanelProps> = ({
   );
 };
 
-const BrandWordmark: React.FC<{ isAiMode: boolean }> = ({ isAiMode }) => {
-  return (
-    <span
-      className={`inline-flex items-baseline ${
-        isAiMode ? 'andrenna-wordmark-flow' : ''
-      }`}
-    >
-      <span>ANDRENNA</span>
-      <span
-        data-active={isAiMode ? 'true' : 'false'}
-        aria-hidden={!isAiMode}
-        className="andrenna-ai-suffix font-semibold"
-      >
-        AI
-      </span>
-    </span>
-  );
-};
-
 export const FloatingChrome: React.FC<FloatingChromeProps> = ({
   activeSection,
-  assistantChatActive = false,
   onNavigate,
+  onOpenCreateVideo,
   searchQuery,
   onSearchChange,
   profile,
@@ -278,17 +261,27 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
 
-  const navItems: Array<{
+  const leftNavItems: Array<{
     id: Exclude<NavSection, 'profile' | 'settings'>;
     label: string;
     icon: React.ComponentType<{ className?: string }>;
   }> = [
+    { id: 'journals', label: t.nav.journals, icon: Video },
+    { id: 'frames', label: t.nav.frames, icon: Film },
     { id: 'discover', label: t.nav.discover, icon: LayoutGrid },
-    { id: 'assistant', label: t.nav.assistant, icon: Feather },
+  ];
+
+  const rightNavItems: Array<{
+    id: Exclude<NavSection, 'profile' | 'settings'>;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }> = [
     { id: 'intents', label: t.nav.intents, icon: Waypoints },
     { id: 'community', label: t.nav.community, icon: Users },
     { id: 'messages', label: t.nav.messages, icon: MessageCircle },
   ];
+
+  const allNavItems = [...leftNavItems, ...rightNavItems];
 
   const notifRef = useRef<HTMLDivElement>(null);
   const desktopProfileRef = useRef<HTMLDivElement>(null);
@@ -326,7 +319,19 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
 
   const recentSignals = signals.slice(0, 3);
   const isAccountSection = activeSection === 'profile' || activeSection === 'settings';
-  const showAiWordmark = activeSection === 'assistant' && assistantChatActive;
+
+  const handleGlobalSearchInput = (value: string) => {
+    onSearchChange(value);
+    if (
+      activeSection !== 'journals' &&
+      activeSection !== 'frames' &&
+      activeSection !== 'discover' &&
+      activeSection !== 'community' &&
+      activeSection !== 'intents'
+    ) {
+      onNavigate('journals');
+    }
+  };
 
   return (
     <>
@@ -335,10 +340,10 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
         <div className="flex items-center gap-6 pointer-events-auto">
           <button
             type="button"
-            onClick={() => onNavigate('discover')}
+            onClick={() => onNavigate('journals')}
             className="font-display text-base font-bold tracking-[0.14em] uppercase text-[#111111] dark:text-[#F5F5F5] whitespace-nowrap cursor-pointer"
           >
-            <BrandWordmark isAiMode={showAiWordmark} />
+            ANDRENNA
           </button>
 
           <div className="w-72 lg:w-96 h-10 rounded-full bg-[#F4F4F4] focus-within:bg-[#ECECEC] dark:bg-[#1C1C1C] dark:focus-within:bg-[#242424] px-4 flex items-center gap-2.5 transition-colors">
@@ -346,16 +351,7 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
             <input
               type="search"
               value={searchQuery}
-              onChange={(e) => {
-                onSearchChange(e.target.value);
-                if (
-                  activeSection !== 'discover' &&
-                  activeSection !== 'community' &&
-                  activeSection !== 'intents'
-                ) {
-                  onNavigate('discover');
-                }
-              }}
+              onChange={(e) => handleGlobalSearchInput(e.target.value)}
               placeholder={t.nav.searchPlaceholder}
               aria-label={t.nav.searchPlaceholder}
               className="w-full bg-transparent text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none"
@@ -488,12 +484,25 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
         </div>
       </div>
 
-      {/* DESKTOP LEFT FLOATING VERTICAL ICON MENU */}
-      <nav
-        aria-label="Navigation"
-        className="hidden md:flex fixed left-5 top-1/2 -translate-y-1/2 z-40 flex-col items-center gap-1.5 rounded-full bg-[#111111] dark:bg-[#1C1C1C] p-1.5"
-      >
-        {navItems.map((item) => {
+      {/* DESKTOP LEFT FLOATING VERTICAL ICON MENU WITH + BUTTON */}
+      {activeSection !== 'frames' && (
+        <nav
+          aria-label="Navigation"
+          className="hidden md:flex fixed left-5 top-1/2 -translate-y-1/2 z-40 flex-col items-center gap-1.5 rounded-full bg-[#111111] dark:bg-[#1C1C1C] p-1.5"
+        >
+        <button
+          type="button"
+          onClick={onOpenCreateVideo}
+          aria-label="Đăng video mới"
+          className="relative group w-10 h-10 rounded-full bg-[#FACC15] hover:bg-[#EAB308] text-[#111111] flex items-center justify-center transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-white mb-0.5"
+        >
+          <Plus className="w-5 h-5 stroke-[2.5]" />
+          <span className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity absolute left-14 whitespace-nowrap rounded-full bg-[#111111] dark:bg-[#242424] text-white text-xs font-medium px-3 py-1.5">
+            Đăng video (+)
+          </span>
+        </button>
+
+        {allNavItems.map((item) => {
           const Icon = item.icon;
           const active = activeSection === item.id;
           return (
@@ -520,16 +529,17 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
           );
         })}
       </nav>
+      )}
 
       {/* MOBILE TOP FLOATING CORNER CONTROLS */}
       <div className="md:hidden fixed top-4 left-4 right-4 z-30 pointer-events-none flex flex-col gap-2.5">
         <div className="flex items-center justify-between">
           <button
             type="button"
-            onClick={() => onNavigate('discover')}
+            onClick={() => onNavigate('journals')}
             className="pointer-events-auto font-display text-sm font-bold tracking-[0.14em] uppercase text-[#111111] dark:text-[#F5F5F5] bg-white/90 dark:bg-[#0B0B0B]/90 backdrop-blur-sm px-3.5 py-2 rounded-full cursor-pointer whitespace-nowrap"
           >
-            <BrandWordmark isAiMode={showAiWordmark} />
+            ANDRENNA
           </button>
 
           <div className="flex items-center gap-2 pointer-events-auto">
@@ -591,16 +601,7 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
               type="search"
               autoFocus
               value={searchQuery}
-              onChange={(e) => {
-                onSearchChange(e.target.value);
-                if (
-                  activeSection !== 'discover' &&
-                  activeSection !== 'community' &&
-                  activeSection !== 'intents'
-                ) {
-                  onNavigate('discover');
-                }
-              }}
+              onChange={(e) => handleGlobalSearchInput(e.target.value)}
               placeholder={t.nav.searchPlaceholder}
               className="w-full bg-transparent text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none"
             />
@@ -619,35 +620,68 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
         )}
       </div>
 
-      {/* MOBILE BOTTOM FLOATING PILL MENU */}
-      <nav
-        aria-label="Mobile Navigation"
-        className="md:hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-40 rounded-full bg-[#111111] dark:bg-[#1C1C1C] px-2 py-1.5 flex items-center gap-1"
-      >
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const active = activeSection === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => onNavigate(item.id)}
-              aria-label={item.label}
-              aria-current={active ? 'page' : undefined}
-              className={`relative w-11 h-11 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-                active
-                  ? 'bg-white text-[#111111] dark:bg-[#F5F5F5] dark:text-[#111111]'
-                  : 'text-neutral-400'
-              }`}
-            >
-              <Icon className="w-[18px] h-[18px]" />
-              {item.id === 'messages' && sessions.length > 0 && !active && (
-                <span className="absolute top-2.5 right-2.5 w-1.5 h-1.5 rounded-full bg-white" />
-              )}
-            </button>
-          );
-        })}
-      </nav>
+      {/* MOBILE BOTTOM FLOATING PILL MENU WITH CENTERED + VIDEO UPLOAD BUTTON */}
+      {activeSection !== 'frames' && (
+        <nav
+          aria-label="Mobile Navigation"
+          className="md:hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-40 rounded-full bg-[#111111] dark:bg-[#1C1C1C] px-2 py-1.5 flex items-center gap-1 shadow-lg max-w-[calc(100vw-20px)]"
+        >
+          {leftNavItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeSection === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onNavigate(item.id)}
+                aria-label={item.label}
+                aria-current={active ? 'page' : undefined}
+                className={`relative w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+                  active
+                    ? 'bg-white text-[#111111] dark:bg-[#F5F5F5] dark:text-[#111111]'
+                    : 'text-neutral-400'
+                }`}
+              >
+                <Icon className="w-[17px] h-[17px]" />
+              </button>
+            );
+          })}
+
+          {/* Prominent Centered + Upload Video Button */}
+          <button
+            type="button"
+            onClick={onOpenCreateVideo}
+            aria-label="Đăng video mới"
+            className="mx-0.5 w-11 h-11 rounded-full bg-[#FACC15] hover:bg-[#EAB308] active:scale-95 text-[#111111] flex items-center justify-center transition-all cursor-pointer shrink-0 shadow-sm"
+          >
+            <Plus className="w-5 h-5 stroke-[2.5]" />
+          </button>
+
+          {rightNavItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeSection === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onNavigate(item.id)}
+                aria-label={item.label}
+                aria-current={active ? 'page' : undefined}
+                className={`relative w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+                  active
+                    ? 'bg-white text-[#111111] dark:bg-[#F5F5F5] dark:text-[#111111]'
+                    : 'text-neutral-400'
+                }`}
+              >
+                <Icon className="w-[17px] h-[17px]" />
+                {item.id === 'messages' && sessions.length > 0 && !active && (
+                  <span className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-white" />
+                )}
+              </button>
+            );
+          })}
+        </nav>
+      )}
     </>
   );
 };

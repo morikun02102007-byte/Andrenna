@@ -446,7 +446,8 @@ export type CommunityCategoryId =
   | 'study_work'
   | 'life_support'
   | 'identity'
-  | 'night_chill';
+  | 'night_chill'
+  | 'custom';
 
 export interface CommunityCategoryOption {
   id: CommunityCategoryId;
@@ -510,6 +511,12 @@ export interface CommunityDraft {
   rules: string[];
   starter_prompt: string;
   art_variant: 0 | 1 | 2 | 3;
+  avatar_url?: string;
+  cover_url?: string;
+  custom_category_name?: string;
+  invited_members?: string[];
+  invite_code?: string;
+  member_count?: number;
 }
 
 export interface CustomCommunity extends CommunityDraft {
@@ -517,7 +524,7 @@ export interface CustomCommunity extends CommunityDraft {
   created_by: string;
   creator_name: string;
   creator_handle: string;
-  ai_model_used: string;
+  ai_model_used?: string;
   created_at: string;
 }
 
@@ -528,5 +535,28 @@ export interface CommunityCircleMessage {
   sender_name: string;
   sender_handle: string;
   content: string;
+  created_at: string;
+}
+
+export interface RoleplayCharacter {
+  id: string;
+  creator_id: string;
+  creator_name?: string;
+  creator_handle?: string;
+  display_name: string;
+  handle: string;
+  nickname?: string;
+  universe: string;
+  bio: string;
+  avatar_url?: string;
+  cover_url?: string;
+  gender?: string;
+  age?: string;
+  traits: string[];
+  habits?: string;
+  catchphrase?: string;
+  comfort_tags: string[];
+  boundaries?: string;
+  public_seeking?: boolean;
   created_at: string;
 }

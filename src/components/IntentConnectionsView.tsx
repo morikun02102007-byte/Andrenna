@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowUpRight, Compass } from 'lucide-react';
+import { ArrowUpRight, Video } from 'lucide-react';
 import type { Intent, MatchCandidate, Profile } from '../types/andrenna';
 import { findKindredMatches } from '../lib/andrennaService';
 import { useLanguage } from '../lib/i18n';
@@ -10,7 +10,7 @@ interface IntentConnectionsViewProps {
   activeIntent: Intent | null;
   searchQuery: string;
   onStartChat: (candidate: MatchCandidate) => Promise<void>;
-  onOpenAssistant: () => void;
+  onOpenJournals: () => void;
 }
 
 export const IntentConnectionsView: React.FC<IntentConnectionsViewProps> = ({
@@ -18,7 +18,7 @@ export const IntentConnectionsView: React.FC<IntentConnectionsViewProps> = ({
   activeIntent,
   searchQuery,
   onStartChat,
-  onOpenAssistant,
+  onOpenJournals,
 }) => {
   const { language, pages } = useLanguage();
   const ic = pages.intents;
@@ -85,10 +85,10 @@ export const IntentConnectionsView: React.FC<IntentConnectionsViewProps> = ({
         <div className="pt-1">
           <button
             type="button"
-            onClick={onOpenAssistant}
+            onClick={onOpenJournals}
             className="min-h-[40px] px-4 py-2 rounded-full bg-[#F4F4F4] hover:bg-[#111111] hover:text-white dark:bg-[#1C1C1C] dark:hover:bg-[#F5F5F5] dark:hover:text-[#111111] text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
           >
-            <Compass className="w-3.5 h-3.5" />
+            <Video className="w-3.5 h-3.5" />
             <span>
               {activeIntent ? ic.updateIntentBtn : ic.createIntentBtn}
             </span>

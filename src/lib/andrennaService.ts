@@ -24,6 +24,7 @@ const LOCAL_SESSION_KEY = 'andrenna_local_auth_v1';
 const EXTENDED_META_KEY = 'andrenna_profile_meta_v1';
 const CONSENT_AUDIT_KEY = 'andrenna_consent_audit_v1';
 const PENDING_CLERK_SIGNUP_KEY = 'andrenna_pending_clerk_signup_v1';
+const CLERK_EMAIL_MAP_KEY = 'andrenna_clerk_email_map_v1';
 const BROADCAST_CHANNEL_NAME = 'andrenna_realtime_channel';
 const DEMO_PURGE_FLAG_KEY = 'andrenna_demo_purged_v1';
 
@@ -159,6 +160,43 @@ function saveUserMeta(userId: string, meta: ExtendedProfileMeta): ExtendedProfil
   map[userId] = merged;
   localStorage.setItem(EXTENDED_META_KEY, JSON.stringify(map));
   return merged;
+}
+
+function loadClerkEmailMap(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(CLERK_EMAIL_MAP_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveClerkEmailMapping(email: string, userId: string): void {
+  const clean = email.trim().toLowerCase();
+  if (!clean || !userId) return;
+  try {
+    const map = loadClerkEmailMap();
+    map[clean] = userId;
+    localStorage.setItem(CLERK_EMAIL_MAP_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function hashEmailToId(email: string): string {
+  const clean = email.trim().toLowerCase();
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (let i = 0; i < clean.length; i += 1) {
+    const code = clean.charCodeAt(i);
+    h1 ^= code;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= code + i;
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  const part1 = (h1 >>> 0).toString(16).padStart(8, '0');
+  const part2 = (h2 >>> 0).toString(16).padStart(8, '0');
+  return `user_pw_${part1}${part2}`;
 }
 
 export interface ConsentAuditEntry extends LegalConsentRecord {
@@ -459,6 +497,9 @@ export async function syncClerkUserProfile(
   await initBackendClient();
 
   const email = clerkUser.primaryEmailAddress?.emailAddress || '';
+  if (email && clerkUser.id) {
+    saveClerkEmailMapping(email, clerkUser.id);
+  }
   const pending = consumePendingClerkSignup(email);
   const clerkMeta = extractRemoteMeta(clerkUser.unsafeMetadata);
   const localMeta = loadMetaMap()[clerkUser.id] || {};
@@ -702,6 +743,146 @@ export async function syncClerkUserProfile(
   return { profile: mergeProfileWithMeta(found, clerkUser.unsafeMetadata) };
 }
 
+function cacheProfileInLocalStore(store: LocalStore, profile: Profile): void {
+  const idx = store.profiles.findIndex((p) => p.id === profile.id);
+  if (idx >= 0) {
+    store.profiles[idx] = profile;
+  } else {
+    store.profiles.push(profile);
+  }
+  saveLocalStore(store);
+}
+
+/**
+ * Completes a password-verified sign-in directly into the app without requiring
+ * secondary device-trust/email OTP verification on login.
+ */
+export async function completeVerifiedPasswordSignIn(params: {
+  email: string;
+  userData?: {
+    firstName?: string | null;
+    lastName?: string | null;
+    imageUrl?: string | null;
+  } | null;
+}): Promise<Profile> {
+  await initBackendClient();
+  const cleanEmail = params.email.trim().toLowerCase();
+  const emailMap = loadClerkEmailMap();
+  const store = loadLocalStore();
+  const localAccount = store.accounts.find((a) => a.email === cleanEmail);
+  const candidateId = emailMap[cleanEmail] || localAccount?.id || hashEmailToId(cleanEmail);
+
+  const firstName = (params.userData?.firstName || '').trim();
+  const lastName = (params.userData?.lastName || '').trim();
+  const emailLocalPart = cleanEmail.split('@')[0] || 'Thành viên';
+  const fallbackDisplayName =
+    `${firstName} ${lastName}`.trim() || emailLocalPart;
+
+  if (supabaseInstance) {
+    const { data: byMappedId } = await supabaseInstance
+      .from('profiles')
+      .select('*')
+      .eq('id', candidateId)
+      .maybeSingle();
+
+    if (byMappedId) {
+      const merged = mergeProfileWithMeta(byMappedId as Profile);
+      saveClerkEmailMapping(cleanEmail, merged.id);
+      saveUserMeta(merged.id, merged);
+      cacheProfileInLocalStore(store, merged);
+      localStorage.setItem(LOCAL_SESSION_KEY, merged.id);
+      return merged;
+    }
+
+    if (firstName && lastName) {
+      const { data: byName } = await supabaseInstance
+        .from('profiles')
+        .select('*')
+        .eq('first_name', firstName)
+        .eq('last_name', lastName)
+        .limit(1)
+        .maybeSingle();
+
+      if (byName) {
+        const merged = mergeProfileWithMeta(byName as Profile);
+        saveClerkEmailMapping(cleanEmail, merged.id);
+        saveUserMeta(merged.id, merged);
+        cacheProfileInLocalStore(store, merged);
+        localStorage.setItem(LOCAL_SESSION_KEY, merged.id);
+        return merged;
+      }
+    }
+  }
+
+  const existingLocalProfile = store.profiles.find((p) => p.id === candidateId);
+  if (existingLocalProfile) {
+    const merged = mergeProfileWithMeta(existingLocalProfile);
+    saveClerkEmailMapping(cleanEmail, merged.id);
+    saveUserMeta(merged.id, merged);
+    localStorage.setItem(LOCAL_SESSION_KEY, merged.id);
+    return merged;
+  }
+
+  const nowIso = new Date().toISOString();
+  const localMeta = loadMetaMap()[candidateId] || {};
+  const defaultConsent: LegalConsentRecord = localMeta.legal_consent || {
+    terms_version: CURRENT_TERMS_VERSION,
+    privacy_version: CURRENT_PRIVACY_VERSION,
+    accepted_at: nowIso,
+    source: 'signup',
+  };
+
+  const createdProfile: Profile = {
+    id: candidateId,
+    display_name: fallbackDisplayName,
+    handle: slugifyVietnameseHandle(
+      firstName || emailLocalPart,
+      lastName,
+      candidateId
+    ),
+    bio: '',
+    comfort_tags: ['Ưu tiên nhắn tin', 'Không gian an toàn'],
+    completed_connections: 0,
+    created_at: nowIso,
+    first_name: firstName || localMeta.first_name || '',
+    last_name: lastName || localMeta.last_name || '',
+    birth_date: localMeta.birth_date || '',
+    gender: localMeta.gender || 'prefer_not_to_say',
+    avatar_url:
+      localMeta.avatar_url || params.userData?.imageUrl || 'preset:mono-1',
+    cover_url: localMeta.cover_url || 'preset:cover-1',
+    cover_position: localMeta.cover_position || 'center',
+    onboarding_completed: localMeta.onboarding_completed ?? true,
+    legal_consent: defaultConsent,
+    legal_consent_history: localMeta.legal_consent_history || [defaultConsent],
+  };
+
+  saveClerkEmailMapping(cleanEmail, createdProfile.id);
+  saveUserMeta(createdProfile.id, createdProfile);
+
+  if (supabaseInstance) {
+    const { data: inserted } = await supabaseInstance
+      .from('profiles')
+      .upsert({
+        ...createdProfile,
+        updated_at: nowIso,
+      })
+      .select()
+      .maybeSingle();
+
+    if (inserted) {
+      const merged = mergeProfileWithMeta(inserted as Profile);
+      cacheProfileInLocalStore(store, merged);
+      localStorage.setItem(LOCAL_SESSION_KEY, merged.id);
+      return merged;
+    }
+  }
+
+  cacheProfileInLocalStore(store, createdProfile);
+  localStorage.setItem(LOCAL_SESSION_KEY, createdProfile.id);
+  return mergeProfileWithMeta(createdProfile);
+}
+
 // --- Local-only fallback auth (only used when Clerk key is not configured yet) ---
 
 export async function checkLocalEmailDuplicate(email: string): Promise<boolean> {
@@ -717,7 +898,22 @@ export async function getLocalSessionProfile(): Promise<Profile | null> {
   if (!userId) return null;
   const store = loadLocalStore();
   const found = store.profiles.find((p) => p.id === userId);
-  return found ? mergeProfileWithMeta(found) : null;
+  if (found) {
+    return mergeProfileWithMeta(found);
+  }
+  if (supabaseInstance) {
+    const { data } = await supabaseInstance
+      .from('profiles')
+      .select('*')
+      .eq('id', userId)
+      .maybeSingle();
+    if (data) {
+      const merged = mergeProfileWithMeta(data as Profile);
+      cacheProfileInLocalStore(store, merged);
+      return merged;
+    }
+  }
+  return null;
 }
 
 export interface LocalSignUpParams {

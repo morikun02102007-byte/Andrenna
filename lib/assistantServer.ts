@@ -475,10 +475,29 @@ QUAN TRỌNG — CHỈ TRẢ VỀ MỘT JSON OBJECT HỢP LỆ THEO CẤU TRÚC:
       "cta_label": "Nhãn nút hành động ngắn"
     }
   ],
-  "intent_sections": [],
+  "intent_sections": [
+    {
+      "id": "sec-1",
+      "section_title": "Kết quả từ Intent Search Engine hoặc Gợi ý tối ưu ISEO",
+      "section_type": "intent_search | iseo_optimization",
+      "cards": [
+        {
+          "id": "card-1",
+          "title": "Tên gợi ý ngắn gọn",
+          "subtitle": "Phụ đề ngắn",
+          "description": "Mô tả 1-2 câu rõ ý định hoặc tối ưu hồ sơ",
+          "reason": "Lý do phù hợp",
+          "tags": ["Nhãn 1", "Nhãn 2"],
+          "score": 92,
+          "connectable": true,
+          "action_label": "Kết nối 1-1"
+        }
+      ]
+    }
+  ],
   "follow_ups": ["Gợi ý tiếp nối ngắn 1", "Gợi ý tiếp nối ngắn 2", "Gợi ý tiếp nối ngắn 3"]
 }
-Lưu ý: Chỉ điền "life_suggestions" (2 thẻ) và "space_suggestions" (2-3 thẻ) khi hasIntent = true. Không bịa thông tin cá nhân ngoài ngữ cảnh.`;
+Lưu ý: Chỉ điền "life_suggestions" (2 thẻ), "space_suggestions" (2-3 thẻ) và "intent_sections" (1-2 nhóm thẻ khi liên quan đến tìm kiếm ý định hoặc tối ưu ISEO) khi hasIntent = true. Không bịa thông tin cá nhân ngoài ngữ cảnh.`;
 
   const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [
     { role: 'system', content: systemInstruction },

@@ -2,14 +2,14 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth, useClerk, useUser } from '@clerk/react';
 import { AccountSwitcherModal } from './components/AccountSwitcherModal';
 import { AuthGate } from './components/AuthGate';
-import { CallAiCenter } from './components/CallAiCenter';
 import { ChatRoomPanel } from './components/ChatRoomPanel';
 import { CommunityRoleplayView } from './components/CommunityRoleplayView';
-import { CompanionPanel, type CompleteConnectPayload } from './components/CompanionPanel';
+import { CreateVideoModal } from './components/CreateVideoModal';
 import { DiscoverView } from './components/DiscoverView';
 import { FloatingChrome, type NavSection } from './components/FloatingChrome';
-import { Headphones, MessageSquare } from 'lucide-react';
+import { FramesView } from './components/FramesView';
 import { IntentConnectionsView } from './components/IntentConnectionsView';
+import { JournalsView } from './components/JournalsView';
 import { LandingPage } from './components/LandingPage';
 import { LegalCenterView } from './components/LegalCenterView';
 import { MinimalFooter, type InfoRoute } from './components/MinimalFooter';
@@ -21,48 +21,61 @@ import {
 import { ReconsentModal } from './components/ReconsentModal';
 import { SettingsView } from './components/SettingsView';
 import {
-  createPrivateConversationId,
-  loadPrivateConversations,
-  savePrivateConversations,
-  upsertConversationInList,
-} from './lib/privateChatHistory';
-import {
   applyUserSettingsToDocument,
   loadUserSettings,
 } from './lib/userSettings';
 import { useLanguage } from './lib/i18n';
-import { getOrCreateAnonUserId } from './lib/anonUser';
+import {
+  deleteVideoBlob,
+  loadVideoFeedPosts,
+  saveVideoFeedPosts,
+  type VideoPost,
+  type VideoPostKind,
+} from './lib/videoFeedStore';
 import {
   closeChatSession,
   fetchActiveSignals,
   fetchCommunityProfiles,
   fetchMyActiveIntent,
   fetchUserSessions,
-  findKindredMatches,
   getLocalSessionProfile,
   needsLegalReconsent,
   recordLegalReconsent,
-  saveActiveIntent,
   signOutLocalFallback,
   startOrOpenChatSession,
   syncClerkUserProfile,
   updateProfile,
   type ClerkUserLike,
 } from './lib/andrennaService';
-import {
-  DEFAULT_GROQ_MODEL_ID,
-  type AndrennaModeId,
-  type AssistantResponsePayload,
-  type CompanionMessage,
-  type Intent,
-  type IntentMatch,
-  type MatchCandidate,
-  type PrivateConversationSession,
-  type Profile,
-  type Signal,
+import type {
+  Intent,
+  IntentMatch,
+  MatchCandidate,
+  Profile,
+  Signal,
 } from './types/andrenna';
 
 type PublicView = 'landing' | 'signin' | 'signup';
+
+const SECTION_TO_PATH: Record<NavSection, string> = {
+  journals: '/journals',
+  frames: '/frames',
+  discover: '/discover',
+  intents: '/intents',
+  community: '/community',
+  messages: '/messages',
+  profile: '/profile',
+  settings: '/settings',
+};
+
+function readInitialSectionFromPath(): NavSection {
+  if (typeof window === 'undefined') return 'journals';
+  const clean = window.location.pathname.replace(/\/+$/, '') || '/';
+  const match = (Object.entries(SECTION_TO_PATH) as Array<[NavSection, string]>).find(
+    ([, p]) => p === clean
+  );
+  return match ? match[0] : 'journals';
+}
 
 interface WorkspaceShellProps {
   clerkEnabled: boolean;
@@ -83,7 +96,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   onPerformSignOut,
   onResetSessionTracking,
 }) => {
-  const { language, t, pages } = useLanguage();
+  const { t, pages } = useLanguage();
   const [publicView, setPublicView] = useState<PublicView>('landing');
   const [infoRoute, setInfoRoute] = useState<InfoRoute | null>(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
@@ -98,23 +111,14 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   const [sessions, setSessions] = useState<IntentMatch[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
 
-  const [activeSection, setActiveSection] = useState<NavSection>('assistant');
+  const [activeSection, setActiveSection] = useState<NavSection>(readInitialSectionFromPath);
   const [searchQuery, setSearchQuery] = useState('');
 
-  const [companionMessages, setCompanionMessages] = useState<CompanionMessage[]>([]);
-  const [loadingReply, setLoadingReply] = useState(false);
-  const [assistantViewMode, setAssistantViewMode] = useState<'call_ai' | 'chat'>('call_ai');
-
-  const [selectedMode, setSelectedMode] = useState<AndrennaModeId>('companion');
-  const [selectedGroqModel, setSelectedGroqModel] = useState<string>(DEFAULT_GROQ_MODEL_ID);
-  const [reasoningEnabled, setReasoningEnabled] = useState(false);
-  const [incognitoMode, setIncognitoMode] = useState(false);
-  const [privateConversations, setPrivateConversations] = useState<
-    PrivateConversationSession[]
-  >([]);
-  const [activeConversationId, setActiveConversationId] = useState<string>(() =>
-    createPrivateConversationId()
-  );
+  // Video Discovery Feed (Journals + Frames)
+  const [videoPosts, setVideoPosts] = useState<VideoPost[]>(() => loadVideoFeedPosts());
+  const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [createDefaultKind, setCreateDefaultKind] = useState<VideoPostKind>('journal');
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const initializedForIdRef = useRef<string | null>(null);
 
@@ -144,47 +148,85 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     if (initializedForIdRef.current === profile.id) return;
     initializedForIdRef.current = profile.id;
     setShowOnboarding(profile.onboarding_completed === false);
-    setCompanionMessages([]);
-    setActiveConversationId(createPrivateConversationId());
-    setPrivateConversations(loadPrivateConversations(profile.id));
     loadWorkspaceData(profile);
   }, [profile, loadWorkspaceData]);
 
-  // Persist private chat history strictly in browser localStorage when not in incognito mode
   useEffect(() => {
-    if (!profile || incognitoMode || companionMessages.length === 0) return;
-    setPrivateConversations((prev) => {
-      const next = upsertConversationInList(prev, {
-        id: activeConversationId,
-        messages: companionMessages,
-        modelId: selectedMode,
-        groqModel: selectedGroqModel,
-        reasoningEnabled,
-      });
-      savePrivateConversations(profile.id, next);
-      return next;
-    });
-  }, [
-    profile,
-    incognitoMode,
-    companionMessages,
-    activeConversationId,
-    selectedMode,
-    selectedGroqModel,
-    reasoningEnabled,
-  ]);
+    saveVideoFeedPosts(videoPosts);
+  }, [videoPosts]);
 
-  // Ensure incognito session stays strictly in memory and wipes on close
+  // Synchronize internal SPA section route with browser URL
   useEffect(() => {
-    if (!incognitoMode) return;
-    const handleUnload = () => {
-      setCompanionMessages([]);
+    if (!profile || typeof window === 'undefined') return;
+    const targetPath = SECTION_TO_PATH[activeSection] || '/journals';
+    if (window.location.pathname !== targetPath) {
+      window.history.replaceState(null, '', targetPath);
+    }
+  }, [profile, activeSection]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handlePopState = () => {
+      setActiveSection(readInitialSectionFromPath());
     };
-    window.addEventListener('beforeunload', handleUnload);
-    return () => {
-      window.removeEventListener('beforeunload', handleUnload);
-    };
-  }, [incognitoMode]);
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  const handleOpenCreateVideo = useCallback(
+    (preferredKind?: VideoPostKind) => {
+      const resolved: VideoPostKind =
+        preferredKind || (activeSection === 'frames' ? 'frame' : 'journal');
+      setCreateDefaultKind(resolved);
+      setCreateModalOpen(true);
+    },
+    [activeSection]
+  );
+
+  const handlePublishVideoPost = useCallback((newPost: VideoPost) => {
+    setVideoPosts((prev) => [newPost, ...prev]);
+    setActiveSection(newPost.kind === 'frame' ? 'frames' : 'journals');
+    setToastMessage(
+      newPost.kind === 'frame'
+        ? 'Đã đăng Frame mới thành công!'
+        : 'Đã đăng Journal mới thành công!'
+    );
+    setTimeout(() => setToastMessage(null), 3500);
+  }, []);
+
+  const handleToggleLikeVideo = useCallback((postId: string) => {
+    setVideoPosts((prev) =>
+      prev.map((post) => {
+        if (post.id !== postId) return post;
+        const nextLiked = !post.likedByMe;
+        return {
+          ...post,
+          likedByMe: nextLiked,
+          likesCount: Math.max(0, post.likesCount + (nextLiked ? 1 : -1)),
+        };
+      })
+    );
+  }, []);
+
+  const handleToggleSaveVideo = useCallback((postId: string) => {
+    setVideoPosts((prev) =>
+      prev.map((post) =>
+        post.id === postId ? { ...post, savedByMe: !post.savedByMe } : post
+      )
+    );
+  }, []);
+
+  const handleDeleteVideoPost = useCallback((postId: string) => {
+    setVideoPosts((prev) => {
+      const target = prev.find((p) => p.id === postId);
+      if (target?.blobKey) {
+        deleteVideoBlob(target.blobKey);
+      }
+      return prev.filter((p) => p.id !== postId);
+    });
+    setToastMessage('Đã xóa chia sẻ video.');
+    setTimeout(() => setToastMessage(null), 3000);
+  }, []);
 
   const handleLocalAuthenticated = async (loggedInProfile: Profile) => {
     initializedForIdRef.current = loggedInProfile.id;
@@ -192,18 +234,13 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     setAccountSwitcherOpen(false);
     setProfile(loggedInProfile);
     setShowOnboarding(loggedInProfile.onboarding_completed === false);
-    setCompanionMessages([]);
-    setActiveConversationId(createPrivateConversationId());
-    setIncognitoMode(false);
     setActiveSessionId(null);
-    setPrivateConversations(loadPrivateConversations(loggedInProfile.id));
-    setActiveSection('assistant');
+    setActiveSection('journals');
     await loadWorkspaceData(loggedInProfile);
   };
 
   const handleUpdateProfile = async (updates: ProfileUpdateInput) => {
     if (!profile) return;
-    // Optimistically apply changes immediately, then persist to Supabase & Clerk
     setProfile((prev) => (prev ? { ...prev, ...updates } : prev));
     const updated = await updateProfile(profile.id, updates, clerkUser);
     if (updated) {
@@ -236,160 +273,8 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     setActiveIntent(null);
     setSessions([]);
     setActiveSessionId(null);
-    setCompanionMessages([]);
-    setPrivateConversations([]);
-    setIncognitoMode(false);
-    setActiveConversationId(createPrivateConversationId());
-  };
-
-
-
-  const handleSendCompanion = async (text: string, forceMatch = false) => {
-    if (!profile) return;
-
-    const userMsg: CompanionMessage = {
-      id: `user-${Date.now()}`,
-      role: 'user',
-      content: text,
-      created_at: new Date().toISOString(),
-    };
-
-    const nextHistory = [...companionMessages, userMsg].slice(-8).map((m) => ({
-      role: m.role,
-      content: m.content,
-    }));
-
-    const streamingAiId = `ai-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-
-    const upsertAssistantBubble = (patch: Partial<CompanionMessage>) => {
-      setCompanionMessages((prev) => {
-        const idx = prev.findIndex((m) => m.id === streamingAiId);
-        if (idx === -1) {
-          return [
-            ...prev,
-            {
-              id: streamingAiId,
-              role: 'assistant',
-              content: '',
-              created_at: new Date().toISOString(),
-              ...patch,
-            },
-          ];
-        }
-        const next = [...prev];
-        next[idx] = { ...next[idx], ...patch };
-        return next;
-      });
-    };
-
-    setCompanionMessages((prev) => [...prev, userMsg]);
-    setLoadingReply(true);
-
-    try {
-      let data: AssistantResponsePayload | null = null;
-      let groqErrorMessage: string | null = null;
-      const anonUser = getOrCreateAnonUserId(profile.id);
-
-      try {
-        const response = await fetch('/api/assistant', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-          },
-          body: JSON.stringify({
-            message: text,
-            history: nextHistory,
-            profile: {
-              display_name: profile.display_name,
-              comfort_tags: profile.comfort_tags,
-            },
-            forceMatch,
-            stream: false,
-            mode: selectedMode,
-            model: selectedGroqModel,
-            reasoningEnabled,
-            user: anonUser,
-          }),
-        });
-
-        const contentType = response.headers.get('content-type') || '';
-
-        if (response.ok && contentType.includes('application/json')) {
-          const parsed = (await response.json()) as Partial<AssistantResponsePayload>;
-          if (parsed && typeof parsed.reply === 'string' && parsed.reply.trim()) {
-            data = {
-              reply: parsed.reply,
-              thinking: parsed.thinking ?? null,
-              follow_ups: parsed.follow_ups || [],
-              model_used: parsed.model_used,
-              mode_used: parsed.mode_used,
-              error_notice: parsed.error_notice ?? null,
-              hasIntent: Boolean(parsed.hasIntent),
-              intent: parsed.intent ?? null,
-              life_suggestions: parsed.life_suggestions || [],
-              space_suggestions: parsed.space_suggestions || [],
-              card_sections: parsed.card_sections,
-            };
-          }
-        } else if (contentType.includes('application/json')) {
-          const errJson = (await response.json()) as { error?: string };
-          if (errJson?.error) groqErrorMessage = errJson.error;
-        }
-      } catch {
-        // Handled explicitly below via error notice
-      }
-
-      if (!data) {
-        upsertAssistantBubble({
-          content: '',
-          thinking: null,
-          follow_ups: [],
-          model_used: selectedGroqModel,
-          error_notice: groqErrorMessage || pages.app.groqErrorNotice,
-        });
-        return;
-      }
-
-      let savedIntent: Intent | null = activeIntent;
-      let matches: MatchCandidate[] | undefined;
-
-      if (data.hasIntent && data.intent) {
-        try {
-          savedIntent = await saveActiveIntent({
-            userId: profile.id,
-            rawInput: text,
-            inferredTopic: data.intent.inferred_topic,
-            pace: data.intent.pace,
-            seeking: data.intent.seeking,
-            offering: data.intent.offering,
-            comfortTags: data.intent.comfort_tags,
-            implicitNeed: data.intent.implicit_need,
-            icebreaker: data.intent.icebreaker,
-          });
-          if (savedIntent) setActiveIntent(savedIntent);
-          matches = await findKindredMatches(profile, savedIntent);
-        } catch {
-          matches = [];
-        }
-      }
-
-      upsertAssistantBubble({
-        content: data.reply,
-        thinking: data.thinking ?? null,
-        follow_ups: data.follow_ups || [],
-        model_used: data.model_used || selectedGroqModel,
-        error_notice: data.error_notice ?? null,
-        matches,
-        inferred_topic: data.intent?.inferred_topic ?? null,
-        intent_category: data.intent?.category,
-        is_collab_intent: data.intent?.is_collab,
-        life_suggestions: data.life_suggestions || [],
-        space_suggestions: data.space_suggestions || [],
-        card_sections: data.card_sections,
-      });
-    } finally {
-      setLoadingReply(false);
+    if (typeof window !== 'undefined' && window.location.pathname !== '/') {
+      window.history.replaceState(null, '', '/');
     }
   };
 
@@ -433,98 +318,6 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     }
   };
 
-  const handleCompleteConnect = async ({
-    target,
-    conditionsSummary,
-    greetingText,
-  }: CompleteConnectPayload) => {
-    if (!profile) return;
-
-    const fullReason = conditionsSummary
-      ? `${target.summaryReason} · Điều kiện & lưu ý: ${conditionsSummary}`
-      : target.summaryReason;
-
-    if (target.partnerId) {
-      const session = await startOrOpenChatSession({
-        currentUserId: profile.id,
-        partnerId: target.partnerId,
-        intentAId: activeIntent?.id || null,
-        intentBId: target.intentId || null,
-        matchScore: target.matchScore ?? 90,
-        matchReason: fullReason,
-        initialMessage: greetingText,
-      });
-      if (session) {
-        const updated = await fetchUserSessions(profile.id);
-        setSessions(updated);
-        setActiveSessionId(session.id);
-        setActiveSection('messages');
-      }
-      return;
-    }
-
-    // Open life-need invitation when no specific partnerId is attached yet:
-    // Save enriched intent with Step A requirements and chosen greeting as icebreaker
-    const saved = await saveActiveIntent({
-      userId: profile.id,
-      rawInput: `${target.topic}${conditionsSummary ? ` (${conditionsSummary})` : ''}`,
-      inferredTopic: target.topic,
-      pace: 'gentle',
-      seeking: conditionsSummary ? conditionsSummary.split(' · ') : [target.topic],
-      offering: ['sự tôn trọng', 'nhịp giao tiếp nhẹ nhàng'],
-      comfortTags:
-        target.comfortTags.length > 0 ? target.comfortTags : profile.comfort_tags,
-      implicitNeed: target.summaryReason,
-      icebreaker: greetingText,
-    });
-    if (saved) {
-      setActiveIntent(saved);
-    }
-
-    let dynamicAiNote = '';
-    try {
-      const anonUser = getOrCreateAnonUserId(profile.id);
-      const res = await fetch('/api/assistant', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: `[Hệ thống: Người dùng ${profile.display_name} vừa gửi lời chào kết nối 1-1 tới "${target.displayName}" về chủ đề "${target.topic}". Lời chào: "${greetingText}". Điều kiện: "${conditionsSummary || 'Nhẹ nhàng, tôn trọng'}"] Hãy gửi 1 phản hồi ngắn (2 câu) động viên người dùng, ghi nhận sự dũng cảm và chân thành của họ khi mở lòng kết nối qua ANDRENNA.`,
-          profile: {
-            display_name: profile.display_name,
-            comfort_tags: profile.comfort_tags,
-          },
-          forceMatch: false,
-          mode: 'companion',
-          model: selectedGroqModel,
-          user: anonUser,
-        }),
-      });
-      const resData = (await res.json()) as { reply?: string };
-      if (resData?.reply && resData.reply.trim()) {
-        dynamicAiNote = resData.reply.trim();
-      }
-    } catch {
-      // Fallback to structure below
-    }
-
-    const suffixParts = pages.app.savedIntentGreetingSuffix.split('\n\n');
-    const headerNote = suffixParts[0] || '';
-    const footerNote = suffixParts.slice(1).join('\n\n');
-    const confirmMsg: CompanionMessage = {
-      id: `ai-connect-${Date.now()}`,
-      role: 'assistant',
-      content: dynamicAiNote
-        ? `${dynamicAiNote}\n\n*Ý định:* "${target.topic}"${
-            conditionsSummary ? ` (${conditionsSummary})` : ''
-          }\n*Lời chào của bạn:* “${greetingText}”`
-        : `${pages.app.savedIntentReplyPrefix} "${target.topic}"${
-            conditionsSummary ? ` ${pages.app.savedIntentNotesLabel} (${conditionsSummary})` : ''
-          } ${headerNote}\n“${greetingText}”${footerNote ? `\n\n${footerNote}` : ''}`,
-      created_at: new Date().toISOString(),
-    };
-    setCompanionMessages((prev) => [...prev, confirmMsg]);
-  };
-
   const handleCloseSession = async (matchId: string) => {
     if (!profile) return;
     const nextCount = await closeChatSession(matchId, profile.id);
@@ -546,7 +339,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     );
   }
 
-  // Khách chưa đăng nhập -> Legal Center / Landing Page / Sign In / Sign Up
+  // Public views: Legal Center / Landing Page / Sign In / Sign Up
   if (!profile) {
     if (infoRoute && publicView === 'landing') {
       return (
@@ -596,16 +389,14 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   }
 
   const requiresReconsent = needsLegalReconsent(profile);
-
-  const isFullHeightView =
-    activeSection === 'assistant' || activeSection === 'messages';
+  const isFullHeightView = activeSection === 'messages';
 
   return (
     <div className="min-h-screen w-full bg-white dark:bg-[#0B0B0B] text-[#111111] dark:text-[#F5F5F5]">
       <FloatingChrome
         activeSection={activeSection}
-        assistantChatActive={companionMessages.length > 0 || loadingReply}
         onNavigate={setActiveSection}
+        onOpenCreateVideo={() => handleOpenCreateVideo()}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         profile={profile}
@@ -621,6 +412,23 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
         onOpenInfo={setInfoRoute}
       />
 
+      {toastMessage && (
+        <div className="fixed top-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none">
+          <div className="rounded-full bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] px-4 py-2 text-xs font-semibold shadow-xl border border-black/10 dark:border-white/20 flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-[#FACC15]" />
+            <span>{toastMessage}</span>
+          </div>
+        </div>
+      )}
+
+      <CreateVideoModal
+        open={createModalOpen}
+        defaultKind={createDefaultKind}
+        currentUser={profile}
+        onClose={() => setCreateModalOpen(false)}
+        onPublished={handlePublishVideoPost}
+      />
+
       <AccountSwitcherModal
         open={accountSwitcherOpen}
         clerkEnabled={clerkEnabled}
@@ -630,6 +438,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
         onOpenAuthForSwitch={(mode) => {
           setAccountSwitcherOpen(false);
           if (clerkEnabled) {
+            setProfile(null);
             setPublicView(mode);
           } else {
             setSwitchingAuthMode(mode);
@@ -664,11 +473,39 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
       {/* Full-Canvas Content Area */}
       <main
         className={
-          isFullHeightView
+          activeSection === 'frames'
+            ? 'w-full h-[100dvh] flex flex-col p-0 overflow-hidden bg-black'
+            : isFullHeightView
             ? 'w-full h-[100dvh] flex flex-col px-4 pt-20 pb-24 md:pl-24 md:pr-8 md:pt-22 md:pb-6 overflow-hidden'
             : 'w-full min-h-screen px-4 pt-20 pb-28 md:pl-24 md:pr-8 md:pt-24 md:pb-14'
         }
       >
+        {activeSection === 'journals' && (
+          <JournalsView
+            posts={videoPosts}
+            globalSearchQuery={searchQuery}
+            onToggleLike={handleToggleLikeVideo}
+            onToggleSave={handleToggleSaveVideo}
+            onDeletePost={handleDeleteVideoPost}
+            onOpenCreateVideo={(kind) => handleOpenCreateVideo(kind)}
+            onSwitchToFrames={() => setActiveSection('frames')}
+          />
+        )}
+
+        {activeSection === 'frames' && (
+          <FramesView
+            posts={videoPosts}
+            currentUser={profile}
+            globalSearchQuery={searchQuery}
+            onToggleLike={handleToggleLikeVideo}
+            onToggleSave={handleToggleSaveVideo}
+            onDeletePost={handleDeleteVideoPost}
+            onOpenCreateVideo={(kind) => handleOpenCreateVideo(kind)}
+            onSwitchToJournals={() => setActiveSection('journals')}
+            onConnectIntent={handleStartChatWithMember}
+          />
+        )}
+
         {activeSection === 'discover' && (
           <DiscoverView
             currentUser={profile}
@@ -684,131 +521,13 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
           />
         )}
 
-        {activeSection === 'assistant' && (
-          <div className="w-full flex-1 flex flex-col min-h-0 space-y-4">
-            {/* View Mode Toggle: Call AI (Primary Agora Engine) vs Chat Chữ */}
-            <div className="w-full max-w-4xl mx-auto flex items-center justify-between gap-3 border-b border-black/[0.05] dark:border-white/[0.07] pb-2 shrink-0">
-              <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[#F4F4F4] dark:bg-[#181818]">
-                <button
-                  type="button"
-                  onClick={() => setAssistantViewMode('call_ai')}
-                  className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer ${
-                    assistantViewMode === 'call_ai'
-                      ? 'bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111] shadow-xs'
-                      : 'text-neutral-500 hover:text-black dark:text-neutral-400 dark:hover:text-white'
-                  }`}
-                >
-                  <Headphones className="w-3.5 h-3.5 text-[#FACC15]" />
-                  <span>Call AI (Agora Voice Engine)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAssistantViewMode('chat')}
-                  className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer ${
-                    assistantViewMode === 'chat'
-                      ? 'bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111] shadow-xs'
-                      : 'text-neutral-500 hover:text-black dark:text-neutral-400 dark:hover:text-white'
-                  }`}
-                >
-                  <MessageSquare className="w-3.5 h-3.5" />
-                  <span>Chat chữ</span>
-                </button>
-              </div>
-
-              <span className="text-[11px] text-neutral-400 hidden sm:inline">
-                {assistantViewMode === 'call_ai'
-                  ? 'Trải nghiệm chính: Gọi thoại tương tác AI thời gian thực'
-                  : 'Trải nghiệm nhắn tin riêng tư'}
-              </span>
-            </div>
-
-            {assistantViewMode === 'call_ai' ? (
-              <CallAiCenter
-                currentUser={profile}
-                onCompleteConnect={handleCompleteConnect}
-                onNavigateSection={setActiveSection}
-                onSwitchToChat={() => setAssistantViewMode('chat')}
-              />
-            ) : (
-              <CompanionPanel
-                currentUser={profile}
-                messages={companionMessages}
-                loadingReply={loadingReply}
-                selectedModel={selectedMode}
-                onSelectModel={setSelectedMode}
-                selectedGroqModel={selectedGroqModel}
-                onSelectGroqModel={setSelectedGroqModel}
-                reasoningEnabled={reasoningEnabled}
-                onToggleReasoning={setReasoningEnabled}
-                incognitoMode={incognitoMode}
-                onToggleIncognito={(next) => {
-                  setIncognitoMode(next);
-                  setCompanionMessages([]);
-                  setActiveConversationId(createPrivateConversationId());
-                }}
-                conversations={privateConversations}
-                activeConversationId={activeConversationId}
-                onSelectConversation={(convId) => {
-                  const found = privateConversations.find((c) => c.id === convId);
-                  if (!found) return;
-                  setIncognitoMode(false);
-                  setActiveConversationId(found.id);
-                  setCompanionMessages(found.messages);
-                  const safeMode: AndrennaModeId =
-                    found.model_id === 'deep_reasoning' || found.model_id === 'intent_iseo'
-                      ? found.model_id
-                      : 'companion';
-                  setSelectedMode(safeMode);
-                  if (found.groq_model) {
-                    setSelectedGroqModel(found.groq_model);
-                  }
-                  setReasoningEnabled(found.reasoning_enabled);
-                }}
-                onRenameConversation={(convId, newTitle) => {
-                  const trimmed = newTitle.trim();
-                  if (!trimmed) return;
-                  setPrivateConversations((prev) => {
-                    const next = prev.map((c) =>
-                      c.id === convId ? { ...c, title: trimmed } : c
-                    );
-                    savePrivateConversations(profile.id, next);
-                    return next;
-                  });
-                }}
-                onDeleteConversation={(convId) => {
-                  setPrivateConversations((prev) => {
-                    const next = prev.filter((c) => c.id !== convId);
-                    savePrivateConversations(profile.id, next);
-                    return next;
-                  });
-                  if (activeConversationId === convId) {
-                    setCompanionMessages([]);
-                    setActiveConversationId(createPrivateConversationId());
-                  }
-                }}
-                onSendMessage={handleSendCompanion}
-                onCompleteConnect={handleCompleteConnect}
-                onSignalCreated={(sig) => {
-                  setSignals((prev) => [sig, ...prev.filter((s) => s.id !== sig.id)]);
-                  setActiveSection('discover');
-                }}
-                onNavigateSection={setActiveSection}
-                onResetChat={() => {
-                  setCompanionMessages([]);
-                  setActiveConversationId(createPrivateConversationId());
-                }}
-              />
-            )}
-          </div>
-        )}
-
         {activeSection === 'intents' && (
           <IntentConnectionsView
             currentUser={profile}
             activeIntent={activeIntent}
             searchQuery={searchQuery}
             onStartChat={handleStartChatFromCandidate}
-            onOpenAssistant={() => setActiveSection('assistant')}
+            onOpenJournals={() => setActiveSection('journals')}
           />
         )}
 
@@ -818,6 +537,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
             communityProfiles={communityProfiles}
             searchQuery={searchQuery}
             onStartChatWithMember={handleStartChatWithMember}
+            onSwitchToCharacterProfile={handleLocalAuthenticated}
           />
         )}
 
@@ -841,7 +561,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
               setSignals((prev) => prev.filter((s) => s.id !== signalId))
             }
             onOpenSettings={() => setActiveSection('settings')}
-            onOpenAssistant={() => setActiveSection('assistant')}
+            onOpenJournals={() => setActiveSection('journals')}
             onOpenSignals={() => setActiveSection('discover')}
           />
         )}
@@ -887,9 +607,17 @@ const ClerkAppShell: React.FC = () => {
 
     if (!isSignedIn || !user) {
       syncedUserIdRef.current = null;
-      setProfile(null);
-      setInitializing(false);
-      return;
+      getLocalSessionProfile()
+        .then((localProfile) => {
+          if (!active) return;
+          setProfile(localProfile);
+        })
+        .finally(() => {
+          if (active) setInitializing(false);
+        });
+      return () => {
+        active = false;
+      };
     }
 
     if (syncedUserIdRef.current === user.id) {
@@ -921,7 +649,10 @@ const ClerkAppShell: React.FC = () => {
       setProfile={setProfile}
       clerkUser={(user as unknown as ClerkUserLike) || null}
       onPerformSignOut={async () => {
-        await signOut();
+        await signOutLocalFallback();
+        if (isSignedIn) {
+          await signOut();
+        }
       }}
       onResetSessionTracking={() => {
         syncedUserIdRef.current = null;

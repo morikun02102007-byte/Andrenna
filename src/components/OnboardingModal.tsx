@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowLeft, ArrowRight, Feather, LayoutGrid, Users, Waypoints, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, LayoutGrid, Users, Video, Waypoints, X } from 'lucide-react';
 import { useLanguage } from '../lib/i18n';
 import { MinimalArt } from './MinimalArt';
 
@@ -9,10 +9,10 @@ interface OnboardingModalProps {
 }
 
 const STEP_META = [
-  { icon: LayoutGrid, art: 0 as const },
-  { icon: Users, art: 2 as const },
+  { icon: Video, art: 0 as const },
+  { icon: LayoutGrid, art: 2 as const },
   { icon: Waypoints, art: 1 as const },
-  { icon: Feather, art: 3 as const },
+  { icon: Users, art: 3 as const },
 ];
 
 export const OnboardingModal: React.FC<OnboardingModalProps> = ({

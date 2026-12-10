@@ -24,8 +24,9 @@ const LANGUAGE_STORAGE_KEY = 'andrenna_language_v1';
 
 export interface AppTranslations {
   nav: {
+    journals: string;
+    frames: string;
     discover: string;
-    assistant: string;
     intents: string;
     community: string;
     messages: string;
@@ -179,12 +180,13 @@ export interface AppTranslations {
 
 const VI_TRANSLATIONS: AppTranslations = {
   nav: {
+    journals: 'Journals',
+    frames: 'Frames',
     discover: 'Signals',
-    assistant: 'Call AI',
     intents: 'Kết nối Intent',
-    community: 'Cộng đồng & Role-play',
+    community: 'Cộng đồng',
     messages: 'Tin nhắn',
-    searchPlaceholder: 'Tìm Signals, Intent, mọi người...',
+    searchPlaceholder: 'Tìm video, ý định, Signals, mọi người...',
     clearSearch: 'Xóa tìm kiếm',
     closeSearch: 'Đóng tìm kiếm',
     openSearch: 'Tìm kiếm',
@@ -357,12 +359,13 @@ const VI_TRANSLATIONS: AppTranslations = {
 
 const EN_TRANSLATIONS: AppTranslations = {
   nav: {
+    journals: 'Journals',
+    frames: 'Frames',
     discover: 'Signals',
-    assistant: 'Call AI',
     intents: 'Intent Matches',
-    community: 'Community & Role-play',
+    community: 'Community',
     messages: 'Messages',
-    searchPlaceholder: 'Search Signals, Intents, people...',
+    searchPlaceholder: 'Search videos, intents, Signals, people...',
     clearSearch: 'Clear search',
     closeSearch: 'Close search',
     openSearch: 'Search',

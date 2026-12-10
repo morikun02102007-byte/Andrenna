@@ -1,13 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import {
   Check,
-  Feather,
   Image as ImageIcon,
   Pencil,
   Plus,
   Settings,
   Trash2,
   Upload,
+  Video,
 } from 'lucide-react';
 import type {
   ExtendedProfileMeta,
@@ -44,7 +44,7 @@ interface ProfileViewProps {
   onUpdateProfile: (updates: ProfileUpdateInput) => Promise<void>;
   onSignalDeleted: (signalId: string) => void;
   onOpenSettings: () => void;
-  onOpenAssistant: () => void;
+  onOpenJournals: () => void;
   onOpenSignals: () => void;
 }
 
@@ -85,7 +85,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onUpdateProfile,
   onSignalDeleted,
   onOpenSettings,
-  onOpenAssistant,
+  onOpenJournals,
   onOpenSignals,
 }) => {
   const { language, pages } = useLanguage();
@@ -580,11 +580,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </h3>
               <button
                 type="button"
-                onClick={onOpenAssistant}
+                onClick={onOpenJournals}
                 className="inline-flex items-center gap-1 text-xs font-medium text-neutral-500 hover:text-[#111111] dark:hover:text-[#F5F5F5] cursor-pointer"
               >
-                <Feather className="w-3.5 h-3.5" />
-                <span>AI Assistant</span>
+                <Video className="w-3.5 h-3.5" />
+                <span>Journals & Frames</span>
               </button>
             </div>
 
