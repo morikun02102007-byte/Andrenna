@@ -29,7 +29,6 @@ import { ThemeSwitcher } from './ThemeSwitcher';
 
 export type NavSection =
   | 'journals'
-  | 'frames'
   | 'discover'
   | 'intents'
   | 'community'
@@ -267,7 +266,6 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
     icon: React.ComponentType<{ className?: string }>;
   }> = [
     { id: 'journals', label: t.nav.journals, icon: Video },
-    { id: 'frames', label: t.nav.frames, icon: Film },
     { id: 'discover', label: t.nav.discover, icon: LayoutGrid },
   ];
 
@@ -324,7 +322,6 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
     onSearchChange(value);
     if (
       activeSection !== 'journals' &&
-      activeSection !== 'frames' &&
       activeSection !== 'discover' &&
       activeSection !== 'community' &&
       activeSection !== 'intents'
@@ -485,11 +482,10 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
       </div>
 
       {/* DESKTOP LEFT FLOATING VERTICAL ICON MENU WITH + BUTTON */}
-      {activeSection !== 'frames' && (
-        <nav
-          aria-label="Navigation"
-          className="hidden md:flex fixed left-5 top-1/2 -translate-y-1/2 z-40 flex-col items-center gap-1.5 rounded-full bg-[#111111] dark:bg-[#1C1C1C] p-1.5"
-        >
+      <nav
+        aria-label="Navigation"
+        className="hidden md:flex fixed left-5 top-1/2 -translate-y-1/2 z-40 flex-col items-center gap-1.5 rounded-full bg-[#111111] dark:bg-[#1C1C1C] p-1.5"
+      >
         <button
           type="button"
           onClick={onOpenCreateVideo}
@@ -529,7 +525,6 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
           );
         })}
       </nav>
-      )}
 
       {/* MOBILE TOP FLOATING CORNER CONTROLS */}
       <div className="md:hidden fixed top-4 left-4 right-4 z-30 pointer-events-none flex flex-col gap-2.5">
@@ -621,67 +616,65 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
       </div>
 
       {/* MOBILE BOTTOM FLOATING PILL MENU WITH CENTERED + VIDEO UPLOAD BUTTON */}
-      {activeSection !== 'frames' && (
-        <nav
-          aria-label="Mobile Navigation"
-          className="md:hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-40 rounded-full bg-[#111111] dark:bg-[#1C1C1C] px-2 py-1.5 flex items-center gap-1 shadow-lg max-w-[calc(100vw-20px)]"
+      <nav
+        aria-label="Mobile Navigation"
+        className="md:hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-40 rounded-full bg-[#111111] dark:bg-[#1C1C1C] px-2 py-1.5 flex items-center gap-1 shadow-lg max-w-[calc(100vw-20px)]"
+      >
+        {leftNavItems.map((item) => {
+          const Icon = item.icon;
+          const active = activeSection === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onNavigate(item.id)}
+              aria-label={item.label}
+              aria-current={active ? 'page' : undefined}
+              className={`relative w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+                active
+                  ? 'bg-white text-[#111111] dark:bg-[#F5F5F5] dark:text-[#111111]'
+                  : 'text-neutral-400'
+              }`}
+            >
+              <Icon className="w-[17px] h-[17px]" />
+            </button>
+          );
+        })}
+
+        {/* Prominent Centered + Upload Video Button */}
+        <button
+          type="button"
+          onClick={onOpenCreateVideo}
+          aria-label="Đăng video mới"
+          className="mx-0.5 w-11 h-11 rounded-full bg-[#FACC15] hover:bg-[#EAB308] active:scale-95 text-[#111111] flex items-center justify-center transition-all cursor-pointer shrink-0 shadow-sm"
         >
-          {leftNavItems.map((item) => {
-            const Icon = item.icon;
-            const active = activeSection === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onNavigate(item.id)}
-                aria-label={item.label}
-                aria-current={active ? 'page' : undefined}
-                className={`relative w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
-                  active
-                    ? 'bg-white text-[#111111] dark:bg-[#F5F5F5] dark:text-[#111111]'
-                    : 'text-neutral-400'
-                }`}
-              >
-                <Icon className="w-[17px] h-[17px]" />
-              </button>
-            );
-          })}
+          <Plus className="w-5 h-5 stroke-[2.5]" />
+        </button>
 
-          {/* Prominent Centered + Upload Video Button */}
-          <button
-            type="button"
-            onClick={onOpenCreateVideo}
-            aria-label="Đăng video mới"
-            className="mx-0.5 w-11 h-11 rounded-full bg-[#FACC15] hover:bg-[#EAB308] active:scale-95 text-[#111111] flex items-center justify-center transition-all cursor-pointer shrink-0 shadow-sm"
-          >
-            <Plus className="w-5 h-5 stroke-[2.5]" />
-          </button>
-
-          {rightNavItems.map((item) => {
-            const Icon = item.icon;
-            const active = activeSection === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onNavigate(item.id)}
-                aria-label={item.label}
-                aria-current={active ? 'page' : undefined}
-                className={`relative w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
-                  active
-                    ? 'bg-white text-[#111111] dark:bg-[#F5F5F5] dark:text-[#111111]'
-                    : 'text-neutral-400'
-                }`}
-              >
-                <Icon className="w-[17px] h-[17px]" />
-                {item.id === 'messages' && sessions.length > 0 && !active && (
-                  <span className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-white" />
-                )}
-              </button>
-            );
-          })}
-        </nav>
-      )}
+        {rightNavItems.map((item) => {
+          const Icon = item.icon;
+          const active = activeSection === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onNavigate(item.id)}
+              aria-label={item.label}
+              aria-current={active ? 'page' : undefined}
+              className={`relative w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+                active
+                  ? 'bg-white text-[#111111] dark:bg-[#F5F5F5] dark:text-[#111111]'
+                  : 'text-neutral-400'
+              }`}
+            >
+              <Icon className="w-[17px] h-[17px]" />
+              {item.id === 'messages' && sessions.length > 0 && !active && (
+                <span className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-white" />
+              )}
+            </button>
+          );
+        })}
+      </nav>
     </>
   );
 };

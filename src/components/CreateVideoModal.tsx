@@ -326,7 +326,7 @@ export const CreateVideoModal: React.FC<CreateVideoModalProps> = ({
               Chia sẻ theo ý định
             </div>
             <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#111111] dark:text-[#F5F5F5]">
-              {kind === 'frame' ? 'Đăng Frame ngắn' : 'Viết & đăng Journal'}
+              Viết & đăng Journal mới
             </h2>
           </div>
 
@@ -342,56 +342,6 @@ export const CreateVideoModal: React.FC<CreateVideoModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-5">
-          {/* Step 1: Frame vs Journal */}
-          <div className="grid grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              onClick={() => setKind('frame')}
-              className={`rounded-2xl p-3 text-left transition-colors cursor-pointer flex items-start gap-2.5 ${
-                kind === 'frame'
-                  ? 'bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111]'
-                  : 'bg-[#F6F6F5] dark:bg-[#1E1E1E] text-[#111111] dark:text-[#F5F5F5]'
-              }`}
-            >
-              <Film className="w-4 h-4 mt-0.5 shrink-0" />
-              <div>
-                <div className="text-xs font-semibold">Frame (Khung hình ngắn)</div>
-                <div
-                  className={`text-[11px] ${
-                    kind === 'frame'
-                      ? 'text-white/75 dark:text-black/70'
-                      : 'text-neutral-500 dark:text-neutral-400'
-                  }`}
-                >
-                  Khung dọc 9:16, lặp lại nhẹ nhàng
-                </div>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setKind('journal')}
-              className={`rounded-2xl p-3 text-left transition-colors cursor-pointer flex items-start gap-2.5 ${
-                kind === 'journal'
-                  ? 'bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111]'
-                  : 'bg-[#F6F6F5] dark:bg-[#1E1E1E] text-[#111111] dark:text-[#F5F5F5]'
-              }`}
-            >
-              <Video className="w-4 h-4 mt-0.5 shrink-0" />
-              <div>
-                <div className="text-xs font-semibold">Journal (Nhật ký)</div>
-                <div
-                  className={`text-[11px] ${
-                    kind === 'journal'
-                      ? 'text-white/75 dark:text-black/70'
-                      : 'text-neutral-500 dark:text-neutral-400'
-                  }`}
-                >
-                  Nhật ký ý định & video ngang 16:9
-                </div>
-              </div>
-            </button>
-          </div>
 
           {/* Step 2: INTENT FIRST */}
           <div className="space-y-3 rounded-2xl bg-[#F9F9F8] dark:bg-[#1A1A1A] p-4 border border-black/6 dark:border-white/10">

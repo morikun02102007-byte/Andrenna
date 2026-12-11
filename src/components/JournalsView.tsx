@@ -25,7 +25,6 @@ interface JournalsViewProps {
   onToggleSave: (postId: string) => void;
   onDeletePost: (postId: string) => void;
   onOpenCreateVideo: (kind: 'journal' | 'frame') => void;
-  onSwitchToFrames: () => void;
 }
 
 export const JournalsView: React.FC<JournalsViewProps> = ({
@@ -35,7 +34,6 @@ export const JournalsView: React.FC<JournalsViewProps> = ({
   onToggleSave,
   onDeletePost,
   onOpenCreateVideo,
-  onSwitchToFrames,
 }) => {
   const [selectedIntents, setSelectedIntents] = useState<IntentTagId[]>([]);
   const [localKeyword, setLocalKeyword] = useState('');
@@ -82,30 +80,13 @@ export const JournalsView: React.FC<JournalsViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap shrink-0">
-          <div className="inline-flex items-center rounded-full bg-[#F4F4F4] dark:bg-[#1C1C1C] p-1">
-            <button
-              type="button"
-              aria-current="page"
-              className="min-h-[36px] px-4 py-1.5 rounded-full bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111] text-xs font-semibold whitespace-nowrap shrink-0 cursor-default"
-            >
-              Journals
-            </button>
-            <button
-              type="button"
-              onClick={onSwitchToFrames}
-              className="min-h-[36px] px-4 py-1.5 rounded-full text-xs font-medium text-neutral-600 dark:text-neutral-300 hover:text-[#111111] dark:hover:text-white whitespace-nowrap shrink-0 cursor-pointer transition-colors"
-            >
-              Frames
-            </button>
-          </div>
-
           <button
             type="button"
             onClick={() => onOpenCreateVideo('journal')}
-            className="min-h-[40px] px-4 py-2 rounded-full bg-[#FACC15] hover:bg-[#EAB308] text-[#111111] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+            className="min-h-[40px] px-5 py-2 rounded-full bg-[#FACC15] hover:bg-[#EAB308] text-[#111111] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer shadow-sm"
           >
             <Plus className="w-4 h-4" />
-            <span>Đăng Journal</span>
+            <span>Đăng Journal mới</span>
           </button>
         </div>
       </header>

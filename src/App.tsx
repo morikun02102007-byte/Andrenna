@@ -7,7 +7,6 @@ import { CommunityRoleplayView } from './components/CommunityRoleplayView';
 import { CreateVideoModal } from './components/CreateVideoModal';
 import { DiscoverView } from './components/DiscoverView';
 import { FloatingChrome, type NavSection } from './components/FloatingChrome';
-import { FramesView } from './components/FramesView';
 import { IntentConnectionsView } from './components/IntentConnectionsView';
 import { JournalsView } from './components/JournalsView';
 import { LandingPage } from './components/LandingPage';
@@ -59,7 +58,6 @@ type PublicView = 'landing' | 'signin' | 'signup';
 
 const SECTION_TO_PATH: Record<NavSection, string> = {
   journals: '/journals',
-  frames: '/frames',
   discover: '/discover',
   intents: '/intents',
   community: '/community',
@@ -173,24 +171,15 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  const handleOpenCreateVideo = useCallback(
-    (preferredKind?: VideoPostKind) => {
-      const resolved: VideoPostKind =
-        preferredKind || (activeSection === 'frames' ? 'frame' : 'journal');
-      setCreateDefaultKind(resolved);
-      setCreateModalOpen(true);
-    },
-    [activeSection]
-  );
+  const handleOpenCreateVideo = useCallback(() => {
+    setCreateDefaultKind('journal');
+    setCreateModalOpen(true);
+  }, []);
 
   const handlePublishVideoPost = useCallback((newPost: VideoPost) => {
     setVideoPosts((prev) => [newPost, ...prev]);
-    setActiveSection(newPost.kind === 'frame' ? 'frames' : 'journals');
-    setToastMessage(
-      newPost.kind === 'frame'
-        ? 'Đã đăng Frame mới thành công!'
-        : 'Đã đăng Journal mới thành công!'
-    );
+    setActiveSection('journals');
+    setToastMessage('Đã đăng Journal mới thành công!');
     setTimeout(() => setToastMessage(null), 3500);
   }, []);
 
@@ -473,9 +462,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
       {/* Full-Canvas Content Area */}
       <main
         className={
-          activeSection === 'frames'
-            ? 'w-full h-[100dvh] flex flex-col p-0 overflow-hidden bg-black'
-            : isFullHeightView
+          isFullHeightView
             ? 'w-full h-[100dvh] flex flex-col px-4 pt-20 pb-24 md:pl-24 md:pr-8 md:pt-22 md:pb-6 overflow-hidden'
             : 'w-full min-h-screen px-4 pt-20 pb-28 md:pl-24 md:pr-8 md:pt-24 md:pb-14'
         }
@@ -487,22 +474,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
             onToggleLike={handleToggleLikeVideo}
             onToggleSave={handleToggleSaveVideo}
             onDeletePost={handleDeleteVideoPost}
-            onOpenCreateVideo={(kind) => handleOpenCreateVideo(kind)}
-            onSwitchToFrames={() => setActiveSection('frames')}
-          />
-        )}
-
-        {activeSection === 'frames' && (
-          <FramesView
-            posts={videoPosts}
-            currentUser={profile}
-            globalSearchQuery={searchQuery}
-            onToggleLike={handleToggleLikeVideo}
-            onToggleSave={handleToggleSaveVideo}
-            onDeletePost={handleDeleteVideoPost}
-            onOpenCreateVideo={(kind) => handleOpenCreateVideo(kind)}
-            onSwitchToJournals={() => setActiveSection('journals')}
-            onConnectIntent={handleStartChatWithMember}
+            onOpenCreateVideo={() => handleOpenCreateVideo()}
           />
         )}
 
