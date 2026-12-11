@@ -489,17 +489,17 @@ const VI_PAGES: PageTranslations = {
     closeAria: 'Đóng',
   },
   intents: {
-    sectionLabel: 'Kết nối Intent',
-    defaultHeading: 'Những người đang cùng tần số với bạn',
+    sectionLabel: 'Intent Search Engine',
+    defaultHeading: 'Tìm kiếm theo ý định & nhu cầu thật',
     noIntentDesc:
-      'Khám phá Journals & Frames theo ý định bạn quan tâm để tìm người đồng điệu.',
+      'Tìm theo từ khóa ý định, Journals, người đồng điệu và cuộc trò chuyện riêng tư.',
     paceLabel: 'Nhịp độ',
     seekingLabel: 'Đang tìm',
-    updateIntentBtn: 'Khám phá Journals & Frames',
-    createIntentBtn: 'Xem video theo ý định',
+    updateIntentBtn: 'Khám phá Journals',
+    createIntentBtn: 'Xem Journals theo ý định',
     loadingMatches: 'Đang tìm kiếm những kết nối đồng điệu...',
     emptyTitle: 'Chưa có kết nối Intent nào',
-    emptyDesc: 'Hãy xem Journals & Frames hoặc chọn thẻ ý định để tìm những người cùng tần số nhé.',
+    emptyDesc: 'Hãy nhập từ khóa ý định hoặc chọn thẻ ý định để tìm Journals và người đồng điệu nhé.',
     matchScoreSuffix: '% phù hợp',
     openingRoom: 'Đang mở phòng...',
     startChatBtn: 'Bắt đầu nhắn 1-1',
@@ -621,7 +621,7 @@ const VI_PAGES: PageTranslations = {
     comfortTagsTitle: 'Nhãn thoải mái',
     comfortTagsDesc: 'Giúp người cùng tần số hiểu ranh giới và nhịp giao tiếp của bạn',
     activeIntentTitle: 'Intent đang hoạt động',
-    noIntentMsg: 'Chưa có Intent nào. Bạn có thể lọc Journals & Frames theo ý định bất cứ lúc nào.',
+    noIntentMsg: 'Chưa có Intent nào. Bạn có thể lọc Journals hoặc tìm qua Intent Search Engine bất cứ lúc nào.',
     defaultIntentTopic: 'Kết nối nhẹ nhàng',
     mySignalsTitle: 'Signals 12h của bạn',
     viewList: 'Xem danh sách',
@@ -860,21 +860,21 @@ const VI_PAGES: PageTranslations = {
     steps: [
       {
         step: '01',
-        title: 'Chào mừng đến với Journals & Frames',
+        title: 'Chào mừng đến với Journals',
         description:
-          'Không gian đề xuất video tối giản theo nhịp sống tĩnh lặng. Lọc nhanh nội dung theo đúng ý định thật của bạn.',
+          'Không gian nhật ký tối giản theo nhịp sống tĩnh lặng. Lọc nhanh nội dung theo đúng ý định thật của bạn.',
       },
       {
         step: '02',
-        title: 'Đăng video nhanh với nút +',
+        title: 'Đăng Journal nhanh với nút +',
         description:
           'Bấm nút + ở thanh menu dưới cùng để tải video từ thiết bị hoặc dán liên kết, gắn thẻ ý định và chia sẻ ngay.',
       },
       {
         step: '03',
-        title: 'Signals 12h & Kết nối Intent',
+        title: 'Intent Search Engine & Signals',
         description:
-          'Chia sẻ Signal ngắn tồn tại trong 12 giờ và gặp gỡ những người cùng tần số qua nhịp độ nhẹ nhàng.',
+          'Tìm kiếm chủ động theo ý định qua Intent Search Engine và gặp gỡ những người cùng tần số qua nhịp độ nhẹ nhàng.',
       },
       {
         step: '04',

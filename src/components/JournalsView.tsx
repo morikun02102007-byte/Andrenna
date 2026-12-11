@@ -3,7 +3,9 @@ import {
   Bookmark,
   Heart,
   Maximize2,
+  MessageCircle,
   Plus,
+  Search,
   Trash2,
   X,
 } from 'lucide-react';
@@ -16,29 +18,42 @@ import {
   type VideoPost,
 } from '../lib/videoFeedStore';
 import { IntentFilterBar } from './IntentFilterBar';
+import type { PartnerHint } from './IntentConnectionsView';
 import { VideoPlayerBox } from './VideoPlayerBox';
 
 interface JournalsViewProps {
   posts: VideoPost[];
+  currentUserId?: string;
   globalSearchQuery: string;
   onToggleLike: (postId: string) => void;
   onToggleSave: (postId: string) => void;
   onDeletePost: (postId: string) => void;
   onOpenCreateVideo: (kind: 'journal' | 'frame') => void;
+  onOpenIntentSearch?: () => void;
+  onStartChatWithMember?: (
+    partnerId: string,
+    reason: string,
+    initialMessage?: string,
+    partnerHint?: PartnerHint
+  ) => Promise<void>;
 }
 
 export const JournalsView: React.FC<JournalsViewProps> = ({
   posts,
+  currentUserId,
   globalSearchQuery,
   onToggleLike,
   onToggleSave,
   onDeletePost,
   onOpenCreateVideo,
+  onOpenIntentSearch,
+  onStartChatWithMember,
 }) => {
   const [selectedIntents, setSelectedIntents] = useState<IntentTagId[]>([]);
   const [localKeyword, setLocalKeyword] = useState('');
   const [onlySaved, setOnlySaved] = useState(false);
   const [detailPost, setDetailPost] = useState<VideoPost | null>(null);
+  const [startingChatId, setStartingChatId] = useState<string | null>(null);
 
   const combinedSearch = (localKeyword || globalSearchQuery).trim();
 
@@ -80,6 +95,16 @@ export const JournalsView: React.FC<JournalsViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap shrink-0">
+          {onOpenIntentSearch && (
+            <button
+              type="button"
+              onClick={onOpenIntentSearch}
+              className="min-h-[40px] px-4 py-2 rounded-full bg-[#F4F4F4] hover:bg-[#EAEAEA] dark:bg-[#1E1E1E] dark:hover:bg-[#2A2A2A] text-[#111111] dark:text-[#F5F5F5] text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+            >
+              <Search className="w-3.5 h-3.5" />
+              <span>Intent Search Engine</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => onOpenCreateVideo('journal')}
@@ -231,7 +256,39 @@ export const JournalsView: React.FC<JournalsViewProps> = ({
                     </button>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {onStartChatWithMember &&
+                      !post.isUserOwned &&
+                      post.authorId !== currentUserId && (
+                        <button
+                          type="button"
+                          disabled={startingChatId === post.id}
+                          onClick={async () => {
+                            setStartingChatId(post.id);
+                            try {
+                              await onStartChatWithMember(
+                                post.authorId,
+                                `Kết nối từ Journal “${post.title}” (Ý định: ${intentSummary})`,
+                                `Chào ${post.authorName}, mình bắt gặp Journal “${post.title}” của bạn cùng ý định ${intentSummary}. Nếu bạn thấy thoải mái thì mình trò chuyện nhé.`,
+                                {
+                                  display_name: post.authorName,
+                                  handle: post.authorHandle,
+                                  bio: post.customIntentNote || post.description,
+                                }
+                              );
+                            } finally {
+                              setStartingChatId(null);
+                            }
+                          }}
+                          className="min-h-[40px] px-4 py-1.5 rounded-full bg-[#111111] hover:bg-[#262626] dark:bg-[#F5F5F5] dark:hover:bg-white text-white dark:text-[#111111] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                          <span>
+                            {startingChatId === post.id ? 'Đang mở...' : 'Nhắn tin'}
+                          </span>
+                        </button>
+                      )}
+
                     <button
                       type="button"
                       onClick={() => setDetailPost(post)}
@@ -318,8 +375,8 @@ export const JournalsView: React.FC<JournalsViewProps> = ({
               variant="journal"
             />
 
-            <div className="flex items-center justify-between gap-3 pt-2 border-t border-black/5 dark:border-white/10">
-              <div className="flex items-center gap-2">
+            <div className="flex items-center justify-between gap-3 flex-wrap pt-2 border-t border-black/5 dark:border-white/10">
+              <div className="flex items-center gap-2 flex-wrap">
                 <button
                   type="button"
                   onClick={() => onToggleLike(activeDetailPost.id)}
@@ -350,19 +407,61 @@ export const JournalsView: React.FC<JournalsViewProps> = ({
                 </button>
               </div>
 
-              {activeDetailPost.isUserOwned && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onDeletePost(activeDetailPost.id);
-                    setDetailPost(null);
-                  }}
-                  className="min-h-[40px] px-4 py-1.5 rounded-full bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>Xóa chia sẻ</span>
-                </button>
-              )}
+              <div className="flex items-center gap-2">
+                {onStartChatWithMember &&
+                  !activeDetailPost.isUserOwned &&
+                  activeDetailPost.authorId !== currentUserId && (
+                    <button
+                      type="button"
+                      disabled={startingChatId === activeDetailPost.id}
+                      onClick={async () => {
+                        const summary = activeDetailPost.intents
+                          .map((id) => INTENT_TAG_MAP[id]?.label || id)
+                          .join(' · ');
+                        setStartingChatId(activeDetailPost.id);
+                        try {
+                          await onStartChatWithMember(
+                            activeDetailPost.authorId,
+                            `Kết nối từ Journal “${activeDetailPost.title}” (Ý định: ${summary})`,
+                            `Chào ${activeDetailPost.authorName}, mình bắt gặp Journal “${activeDetailPost.title}” của bạn cùng ý định ${summary}. Nếu bạn thấy thoải mái thì mình trò chuyện nhé.`,
+                            {
+                              display_name: activeDetailPost.authorName,
+                              handle: activeDetailPost.authorHandle,
+                              bio:
+                                activeDetailPost.customIntentNote ||
+                                activeDetailPost.description,
+                            }
+                          );
+                          setDetailPost(null);
+                        } finally {
+                          setStartingChatId(null);
+                        }
+                      }}
+                      className="min-h-[40px] px-4 py-1.5 rounded-full bg-[#111111] hover:bg-[#262626] dark:bg-[#F5F5F5] dark:hover:bg-white text-white dark:text-[#111111] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>
+                        {startingChatId === activeDetailPost.id
+                          ? 'Đang mở...'
+                          : 'Nhắn tin / Kết nối'}
+                      </span>
+                    </button>
+                  )}
+
+                {activeDetailPost.isUserOwned && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onDeletePost(activeDetailPost.id);
+                      setDetailPost(null);
+                    }}
+                    className="min-h-[40px] px-4 py-1.5 rounded-full bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Xóa chia sẻ</span>
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </div>

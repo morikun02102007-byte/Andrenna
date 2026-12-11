@@ -1,13 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
-  Film,
   FolderHeart,
   Link2,
   Plus,
   Sparkles,
   Upload,
-  Video,
   X,
 } from 'lucide-react';
 import type { Profile } from '../types/andrenna';
@@ -41,12 +39,12 @@ function formatSecondsDuration(seconds: number): string {
 
 export const CreateVideoModal: React.FC<CreateVideoModalProps> = ({
   open,
-  defaultKind,
+  defaultKind: _defaultKind,
   currentUser,
   onClose,
   onPublished,
 }) => {
-  const [kind, setKind] = useState<VideoPostKind>(defaultKind);
+  const kind: VideoPostKind = 'journal';
   const [selectedIntents, setSelectedIntents] = useState<IntentTagId[]>([]);
   const [customIntentNote, setCustomIntentNote] = useState('');
   const [sourceMode, setSourceMode] = useState<'file' | 'sample' | 'url'>('file');
@@ -67,10 +65,9 @@ export const CreateVideoModal: React.FC<CreateVideoModalProps> = ({
 
   useEffect(() => {
     if (open) {
-      setKind(defaultKind);
       setErrorMsg(null);
     }
-  }, [open, defaultKind]);
+  }, [open]);
 
   useEffect(() => {
     return () => {
@@ -171,7 +168,6 @@ export const CreateVideoModal: React.FC<CreateVideoModalProps> = ({
   const handleSelectPreset = (preset: SampleVideoPreset) => {
     setErrorMsg(null);
     setSelectedPresetId(preset.id);
-    setKind(preset.kind);
     setDetectedDuration(preset.durationLabel);
     if (!title.trim() || title === preset.name) {
       setTitle(preset.name);
@@ -251,7 +247,7 @@ export const CreateVideoModal: React.FC<CreateVideoModalProps> = ({
     const cleanTitle =
       title.trim() ||
       customIntentNote.trim() ||
-      (kind === 'frame' ? 'Frame ý định mới' : 'Journal ý định mới');
+      'Journal ý định mới';
 
     setSubmitting(true);
     setErrorMsg(null);
@@ -383,6 +379,9 @@ export const CreateVideoModal: React.FC<CreateVideoModalProps> = ({
               placeholder="Dòng ý định riêng (tùy chọn): 'Muốn tìm bạn học cùng tối nay', 'Cần một góc yên để thở'..."
               className="w-full min-h-[40px] rounded-xl bg-white dark:bg-[#222222] border border-black/8 dark:border-white/10 px-3.5 py-2 text-xs text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FACC15]"
             />
+            <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+              Thẻ ý định và dòng ý định sẽ đồng bộ ngay với <strong>Intent Search Engine</strong> để người cùng tần số tìm thấy.
+            </p>
           </div>
 
           {/* Step 3: Gắn video từ Máy, Kho mẫu, hoặc URL */}
@@ -580,11 +579,7 @@ export const CreateVideoModal: React.FC<CreateVideoModalProps> = ({
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder={
-                kind === 'frame'
-                  ? 'Một dòng ngắn cho khung hình này...'
-                  : 'Tiêu đề nhật ký...'
-              }
+              placeholder="Tiêu đề nhật ký..."
               className="w-full min-h-[42px] rounded-2xl bg-[#F9F9F8] dark:bg-[#1E1E1E] border border-black/8 dark:border-white/10 px-4 py-2 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FACC15]"
             />
             <textarea
@@ -621,13 +616,7 @@ export const CreateVideoModal: React.FC<CreateVideoModalProps> = ({
               className="min-h-[42px] px-6 py-2 rounded-full bg-[#FACC15] hover:bg-[#EAB308] text-[#111111] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 shadow-sm"
             >
               <Plus className="w-4 h-4" />
-              <span>
-                {submitting
-                  ? 'Đang lưu video...'
-                  : kind === 'frame'
-                  ? 'Đăng Frame'
-                  : 'Đăng Journal'}
-              </span>
+              <span>{submitting ? 'Đang lưu Journal...' : 'Đăng Journal'}</span>
             </button>
           </div>
         </form>

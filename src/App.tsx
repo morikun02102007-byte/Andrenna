@@ -7,7 +7,10 @@ import { CommunityRoleplayView } from './components/CommunityRoleplayView';
 import { CreateVideoModal } from './components/CreateVideoModal';
 import { DiscoverView } from './components/DiscoverView';
 import { FloatingChrome, type NavSection } from './components/FloatingChrome';
-import { IntentConnectionsView } from './components/IntentConnectionsView';
+import {
+  IntentConnectionsView,
+  type PartnerHint,
+} from './components/IntentConnectionsView';
 import { JournalsView } from './components/JournalsView';
 import { LandingPage } from './components/LandingPage';
 import { LegalCenterView } from './components/LegalCenterView';
@@ -288,7 +291,8 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   const handleStartChatWithMember = async (
     partnerId: string,
     reason: string,
-    initialMessage?: string
+    initialMessage?: string,
+    partnerHint?: PartnerHint
   ) => {
     if (!profile) return;
     const session = await startOrOpenChatSession({
@@ -298,6 +302,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
       matchScore: 90,
       matchReason: reason,
       initialMessage,
+      partnerHint,
     });
     if (session) {
       const updated = await fetchUserSessions(profile.id);
@@ -470,11 +475,14 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
         {activeSection === 'journals' && (
           <JournalsView
             posts={videoPosts}
+            currentUserId={profile.id}
             globalSearchQuery={searchQuery}
             onToggleLike={handleToggleLikeVideo}
             onToggleSave={handleToggleSaveVideo}
             onDeletePost={handleDeleteVideoPost}
             onOpenCreateVideo={() => handleOpenCreateVideo()}
+            onOpenIntentSearch={() => setActiveSection('intents')}
+            onStartChatWithMember={handleStartChatWithMember}
           />
         )}
 
@@ -498,8 +506,21 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
             currentUser={profile}
             activeIntent={activeIntent}
             searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            posts={videoPosts}
+            communityProfiles={communityProfiles}
+            signals={signals}
+            sessions={sessions}
             onStartChat={handleStartChatFromCandidate}
+            onStartChatWithMember={handleStartChatWithMember}
+            onOpenSession={(matchId) => {
+              setActiveSessionId(matchId);
+              setActiveSection('messages');
+            }}
             onOpenJournals={() => setActiveSection('journals')}
+            onOpenCreateVideo={() => handleOpenCreateVideo()}
+            onToggleLikeVideo={handleToggleLikeVideo}
+            onToggleSaveVideo={handleToggleSaveVideo}
           />
         )}
 

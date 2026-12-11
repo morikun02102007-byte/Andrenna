@@ -1667,6 +1667,12 @@ export async function startOrOpenChatSession(params: {
   matchScore?: number;
   matchReason?: string;
   initialMessage?: string;
+  partnerHint?: {
+    display_name: string;
+    handle: string;
+    bio?: string;
+    comfort_tags?: string[];
+  };
 }): Promise<IntentMatch | null> {
   await initBackendClient();
 
@@ -1694,7 +1700,7 @@ export async function startOrOpenChatSession(params: {
           user_b_id: params.partnerId,
           match_score: params.matchScore ?? 88,
           match_reason:
-            params.matchReason || 'Kết nối nhẹ nhàng từ Signals hoặc Intent Radar.',
+            params.matchReason || 'Kết nối nhẹ nhàng từ Intent Search Engine.',
           status: 'active',
         })
         .select()
@@ -1716,6 +1722,28 @@ export async function startOrOpenChatSession(params: {
   }
 
   const store = loadLocalStore();
+
+  if (
+    params.partnerHint &&
+    !store.profiles.some((p) => p.id === params.partnerId)
+  ) {
+    const nowIso = new Date().toISOString();
+    const syntheticProfile: Profile = {
+      id: params.partnerId,
+      handle: params.partnerHint.handle || 'thanhvien',
+      display_name: params.partnerHint.display_name || 'Thành viên',
+      bio:
+        params.partnerHint.bio ||
+        'Kết nối nhẹ nhàng theo ý định qua văn bản trên ANDRENNA.',
+      comfort_tags: params.partnerHint.comfort_tags || ['Ưu tiên nhắn tin'],
+      onboarding_completed: true,
+      completed_connections: 0,
+      created_at: nowIso,
+    };
+    store.profiles.push(syntheticProfile);
+    saveLocalStore(store);
+  }
+
   let match = store.intent_matches.find(
     (m) =>
       m.status !== 'closed' &&
@@ -1732,7 +1760,7 @@ export async function startOrOpenChatSession(params: {
       user_b_id: params.partnerId,
       match_score: params.matchScore ?? 88,
       match_reason:
-        params.matchReason || 'Kết nối nhẹ nhàng từ Signals hoặc Intent Radar.',
+        params.matchReason || 'Kết nối nhẹ nhàng từ Intent Search Engine.',
       status: 'active',
       created_at: new Date().toISOString(),
     };

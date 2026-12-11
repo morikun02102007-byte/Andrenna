@@ -104,6 +104,7 @@ function createDefaultSeedPosts(): VideoPost[] {
       videoUrl: '/samples/journal-quiet.mp4',
       posterColor: '#FAF8F0',
       intents: ['calm', 'daily'],
+      customIntentNote: 'Cần một góc lặng cuối chiều để thở sâu và hồi phục năng lượng.',
       authorId: 'seed-minhha',
       authorName: 'Minh Hà',
       authorHandle: 'minhha_calm',
@@ -123,6 +124,7 @@ function createDefaultSeedPosts(): VideoPost[] {
       videoUrl: '/samples/journal-creative.mp4',
       posterColor: '#141414',
       intents: ['creative', 'community'],
+      customIntentNote: 'Tìm bạn thích thiết kế tối giản để collab dự án cuối tuần.',
       authorId: 'seed-khanhan',
       authorName: 'Khánh An',
       authorHandle: 'khanhan_studio',
@@ -142,6 +144,7 @@ function createDefaultSeedPosts(): VideoPost[] {
       videoUrl: '/samples/journal-daily.mp4',
       posterColor: '#F5F5F4',
       intents: ['daily', 'companion'],
+      customIntentNote: 'Tìm người cùng ngồi học hoặc làm việc im lặng vào buổi sáng.',
       authorId: 'seed-tuananh',
       authorName: 'Tuấn Anh',
       authorHandle: 'tuananh_slow',
@@ -161,6 +164,7 @@ function createDefaultSeedPosts(): VideoPost[] {
       videoUrl: '/samples/journal-creative.mp4',
       posterColor: '#141414',
       intents: ['music', 'calm'],
+      customIntentNote: 'Tìm giai điệu dịu nhẹ và người đồng điệu cho buổi tối đọc sách.',
       authorId: 'seed-linhchi',
       authorName: 'Linh Chi',
       authorHandle: 'linhchi_notes',
@@ -168,82 +172,6 @@ function createDefaultSeedPosts(): VideoPost[] {
       durationLabel: '0:08',
       isUserOwned: false,
       likesCount: 22,
-      likedByMe: false,
-      savedByMe: false,
-    },
-    {
-      id: 'seed-frame-1',
-      kind: 'frame',
-      title: 'Cùng ngồi học im lặng 45 phút tối nay',
-      description:
-        'Khung hình ngắn cho ai đang muốn mở bàn làm việc và có một sự hiện diện dịu nhẹ bên cạnh.',
-      videoUrl: '/samples/frame-companion.mp4',
-      posterColor: '#111111',
-      intents: ['companion', 'calm'],
-      authorId: 'seed-giabao',
-      authorName: 'Gia Bảo',
-      authorHandle: 'giabao_study',
-      createdAt: new Date(now - 1000 * 60 * 30).toISOString(),
-      durationLabel: '0:06',
-      isUserOwned: false,
-      likesCount: 16,
-      likedByMe: false,
-      savedByMe: false,
-    },
-    {
-      id: 'seed-frame-2',
-      kind: 'frame',
-      title: 'Nhịp điệu tối giản cho buổi sáng không vội',
-      description:
-        'Ba dải chuyển động nhẹ tượng trưng cho âm thanh và khoảng thở giữa ngày làm việc.',
-      videoUrl: '/samples/frame-music.mp4',
-      posterColor: '#FFFDF2',
-      intents: ['music', 'creative'],
-      authorId: 'seed-vynguyen',
-      authorName: 'Vy Nguyễn',
-      authorHandle: 'vy_sound',
-      createdAt: new Date(now - 1000 * 60 * 95).toISOString(),
-      durationLabel: '0:07',
-      isUserOwned: false,
-      likesCount: 24,
-      likedByMe: false,
-      savedByMe: false,
-    },
-    {
-      id: 'seed-frame-3',
-      kind: 'frame',
-      title: 'Tìm bạn collab mini zine giấy & ảnh film',
-      description:
-        'Mình đang gom vài góc nhìn đời sống bình dị để làm tập ảnh chung cuối tháng. Nhắn nhẹ nếu bạn cùng tần số nhé.',
-      videoUrl: '/samples/frame-community.mp4',
-      posterColor: '#1A1A1A',
-      intents: ['community', 'creative'],
-      authorId: 'seed-namphuong',
-      authorName: 'Nam Phương',
-      authorHandle: 'namphuong_zine',
-      createdAt: new Date(now - 1000 * 60 * 210).toISOString(),
-      durationLabel: '0:06',
-      isUserOwned: false,
-      likesCount: 13,
-      likedByMe: false,
-      savedByMe: false,
-    },
-    {
-      id: 'seed-frame-4',
-      kind: 'frame',
-      title: 'Năm phút dọn gọn góc bếp sau bữa tối',
-      description:
-        'Những việc nhỏ trong ngày giúp tâm trí dịu xuống tự nhiên trước giờ nghỉ ngơi.',
-      videoUrl: '/samples/frame-music.mp4',
-      posterColor: '#FFFDF2',
-      intents: ['daily', 'calm'],
-      authorId: 'seed-thaoan',
-      authorName: 'Thảo An',
-      authorHandle: 'thaoan_home',
-      createdAt: new Date(now - 1000 * 60 * 410).toISOString(),
-      durationLabel: '0:07',
-      isUserOwned: false,
-      likesCount: 9,
       likedByMe: false,
       savedByMe: false,
     },
@@ -370,7 +298,13 @@ export function loadVideoFeedPosts(): VideoPost[] {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(seeded));
       return seeded;
     }
-    return parsed as VideoPost[];
+    const onlyJournals = (parsed as VideoPost[]).filter((p) => p.kind === 'journal');
+    if (onlyJournals.length === 0) {
+      const seeded = createDefaultSeedPosts();
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(seeded));
+      return seeded;
+    }
+    return onlyJournals;
   } catch {
     return createDefaultSeedPosts();
   }
@@ -385,6 +319,15 @@ export function saveVideoFeedPosts(posts: VideoPost[]): void {
   }
 }
 
+function normalizeViSearch(input: string): string {
+  return (input || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .trim();
+}
+
 export function filterVideoPosts(
   posts: VideoPost[],
   options: {
@@ -394,7 +337,7 @@ export function filterVideoPosts(
     onlySaved?: boolean;
   }
 ): VideoPost[] {
-  const q = options.searchQuery.trim().toLowerCase();
+  const q = normalizeViSearch(options.searchQuery);
   return posts.filter((post) => {
     if (post.kind !== options.kind) return false;
     if (options.onlySaved && !post.savedByMe) return false;
@@ -406,18 +349,21 @@ export function filterVideoPosts(
     }
     if (q) {
       const intentLabels = post.intents
-        .map((id) => `${INTENT_TAG_MAP[id]?.label || ''} ${INTENT_TAG_MAP[id]?.shortLabel || ''}`)
+        .map(
+          (id) =>
+            `${INTENT_TAG_MAP[id]?.label || ''} ${INTENT_TAG_MAP[id]?.shortLabel || ''} ${INTENT_TAG_MAP[id]?.description || ''}`
+        )
         .join(' ');
-      const haystack = [
-        post.title,
-        post.description,
-        post.customIntentNote || '',
-        post.authorName,
-        post.authorHandle,
-        intentLabels,
-      ]
-        .join(' ')
-        .toLowerCase();
+      const haystack = normalizeViSearch(
+        [
+          post.title,
+          post.description,
+          post.customIntentNote || '',
+          post.authorName,
+          post.authorHandle,
+          intentLabels,
+        ].join(' ')
+      );
       if (!haystack.includes(q)) return false;
     }
     return true;
@@ -481,10 +427,10 @@ export const SAMPLE_VIDEO_PRESETS: SampleVideoPreset[] = [
     posterColor: '#F5F5F4',
   },
   {
-    id: 'sample-frame-companion',
+    id: 'sample-companion',
     name: 'Cùng học im lặng',
-    tagline: 'Khung hình ngắn đồng hành',
-    kind: 'frame',
+    tagline: 'Nhật ký đồng hành buổi tối',
+    kind: 'journal',
     videoUrl: '/samples/frame-companion.mp4',
     durationLabel: '0:06',
     defaultIntents: ['companion', 'calm'],
@@ -492,10 +438,10 @@ export const SAMPLE_VIDEO_PRESETS: SampleVideoPreset[] = [
     posterColor: '#111111',
   },
   {
-    id: 'sample-frame-music',
+    id: 'sample-music',
     name: 'Nhịp điệu tối giản',
     tagline: 'Khoảng thở giữa ngày dài',
-    kind: 'frame',
+    kind: 'journal',
     videoUrl: '/samples/frame-music.mp4',
     durationLabel: '0:07',
     defaultIntents: ['music', 'creative'],
@@ -503,10 +449,10 @@ export const SAMPLE_VIDEO_PRESETS: SampleVideoPreset[] = [
     posterColor: '#FFFDF2',
   },
   {
-    id: 'sample-frame-community',
+    id: 'sample-community',
     name: 'Góc nhìn zine ảnh',
     tagline: 'Tìm bạn cùng tần số nghệ thuật',
-    kind: 'frame',
+    kind: 'journal',
     videoUrl: '/samples/frame-community.mp4',
     durationLabel: '0:06',
     defaultIntents: ['community', 'creative'],

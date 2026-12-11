@@ -3,7 +3,6 @@ import {
   ArrowLeftRight,
   Bell,
   Compass,
-  Film,
   LayoutGrid,
   LogOut,
   MessageCircle,
@@ -349,11 +348,16 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
               type="search"
               value={searchQuery}
               onChange={(e) => handleGlobalSearchInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && searchQuery.trim()) {
+                  onNavigate('intents');
+                }
+              }}
               placeholder={t.nav.searchPlaceholder}
               aria-label={t.nav.searchPlaceholder}
               className="w-full bg-transparent text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none"
             />
-            {searchQuery && (
+            {searchQuery ? (
               <button
                 type="button"
                 onClick={() => onSearchChange('')}
@@ -361,6 +365,16 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
                 className="text-neutral-400 hover:text-[#111111] dark:hover:text-[#F5F5F5] cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onNavigate('intents')}
+                title="Intent Search Engine"
+                aria-label="Mở Intent Search Engine"
+                className="text-neutral-400 hover:text-[#111111] dark:hover:text-[#F5F5F5] cursor-pointer"
+              >
+                <Waypoints className="w-3.5 h-3.5" />
               </button>
             )}
           </div>
@@ -489,12 +503,12 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
         <button
           type="button"
           onClick={onOpenCreateVideo}
-          aria-label="Đăng video mới"
+          aria-label="Đăng Journal mới"
           className="relative group w-10 h-10 rounded-full bg-[#FACC15] hover:bg-[#EAB308] text-[#111111] flex items-center justify-center transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-white mb-0.5"
         >
           <Plus className="w-5 h-5 stroke-[2.5]" />
           <span className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity absolute left-14 whitespace-nowrap rounded-full bg-[#111111] dark:bg-[#242424] text-white text-xs font-medium px-3 py-1.5">
-            Đăng video (+)
+            Đăng Journal (+)
           </span>
         </button>
 
@@ -597,6 +611,12 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
               autoFocus
               value={searchQuery}
               onChange={(e) => handleGlobalSearchInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && searchQuery.trim()) {
+                  onNavigate('intents');
+                  setMobileSearchOpen(false);
+                }
+              }}
               placeholder={t.nav.searchPlaceholder}
               className="w-full bg-transparent text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none"
             />
@@ -641,11 +661,11 @@ export const FloatingChrome: React.FC<FloatingChromeProps> = ({
           );
         })}
 
-        {/* Prominent Centered + Upload Video Button */}
+        {/* Prominent Centered + Publish Journal Button */}
         <button
           type="button"
           onClick={onOpenCreateVideo}
-          aria-label="Đăng video mới"
+          aria-label="Đăng Journal mới"
           className="mx-0.5 w-11 h-11 rounded-full bg-[#FACC15] hover:bg-[#EAB308] active:scale-95 text-[#111111] flex items-center justify-center transition-all cursor-pointer shrink-0 shadow-sm"
         >
           <Plus className="w-5 h-5 stroke-[2.5]" />
