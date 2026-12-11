@@ -45,6 +45,9 @@ export interface PublicAppConfig {
   supabaseUrl: string;
   supabasePublishableKey: string;
   clerkPublishableKey: string;
+  cometChatAppId?: string;
+  cometChatRegion?: string;
+  cometChatAuthKey?: string;
 }
 
 export interface ClerkUserLike {
@@ -413,6 +416,18 @@ export async function fetchPublicConfig(): Promise<PublicAppConfig> {
     (import.meta.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY as string | undefined) ||
     (import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined) ||
     '';
+  let cometChatAppId =
+    (import.meta.env.NEXT_PUBLIC_COMETCHAT_APP_ID as string | undefined) ||
+    (import.meta.env.VITE_COMETCHAT_APP_ID as string | undefined) ||
+    '';
+  let cometChatRegion =
+    (import.meta.env.NEXT_PUBLIC_COMETCHAT_REGION as string | undefined) ||
+    (import.meta.env.VITE_COMETCHAT_REGION as string | undefined) ||
+    'us';
+  let cometChatAuthKey =
+    (import.meta.env.NEXT_PUBLIC_COMETCHAT_AUTH_KEY as string | undefined) ||
+    (import.meta.env.VITE_COMETCHAT_AUTH_KEY as string | undefined) ||
+    '';
 
   try {
     const res = await fetch('/api/public-config');
@@ -424,6 +439,15 @@ export async function fetchPublicConfig(): Promise<PublicAppConfig> {
       }
       if (!clerkPublishableKey && cfg.clerkPublishableKey) {
         clerkPublishableKey = cfg.clerkPublishableKey;
+      }
+      if (!cometChatAppId && cfg.cometChatAppId) {
+        cometChatAppId = cfg.cometChatAppId;
+      }
+      if (cfg.cometChatRegion) {
+        cometChatRegion = cfg.cometChatRegion;
+      }
+      if (!cometChatAuthKey && cfg.cometChatAuthKey) {
+        cometChatAuthKey = cfg.cometChatAuthKey;
       }
     }
   } catch {
@@ -439,6 +463,11 @@ export async function fetchPublicConfig(): Promise<PublicAppConfig> {
         : '',
     clerkPublishableKey:
       clerkPublishableKey !== 'MY_CLERK_PUBLISHABLE_KEY' ? clerkPublishableKey : '',
+    cometChatAppId:
+      cometChatAppId !== 'MY_COMETCHAT_APP_ID' ? cometChatAppId : '',
+    cometChatRegion: cometChatRegion || 'us',
+    cometChatAuthKey:
+      cometChatAuthKey !== 'MY_COMETCHAT_AUTH_KEY' ? cometChatAuthKey : '',
   };
 
   return cachedPublicConfig;
@@ -1666,6 +1695,7 @@ export async function startOrOpenChatSession(params: {
   intentBId?: string | null;
   matchScore?: number;
   matchReason?: string;
+  intentTags?: string[];
   initialMessage?: string;
   partnerHint?: {
     display_name: string;
@@ -1761,10 +1791,20 @@ export async function startOrOpenChatSession(params: {
       match_score: params.matchScore ?? 88,
       match_reason:
         params.matchReason || 'Kết nối nhẹ nhàng từ Intent Search Engine.',
+      intent_tags: params.intentTags?.filter(Boolean),
       status: 'active',
       created_at: new Date().toISOString(),
     };
     store.intent_matches.unshift(match);
+    saveLocalStore(store);
+  } else if (params.intentTags?.length || params.matchReason) {
+    const mergedTags = Array.from(
+      new Set([...(match.intent_tags || []), ...(params.intentTags || [])])
+    ).filter(Boolean);
+    match.intent_tags = mergedTags.length > 0 ? mergedTags : match.intent_tags;
+    if (params.matchReason) {
+      match.match_reason = params.matchReason;
+    }
     saveLocalStore(store);
   }
 
@@ -2083,24 +2123,32 @@ export const SMALL_GROUP_ROOMS: SmallGroupRoom[] = [
     title: 'Góc nhỏ cùng nhịp sống',
     subtitle: 'Trò chuyện ngắn nhẹ nhàng về ngày hôm nay, không ồn ào.',
     rhythm_label: 'Nhịp dịu · Ưu tiên chữ',
+    intent_tag: 'Cần sự yên tĩnh / chữa lành',
+    member_count: 14,
   },
   {
     id: 'silent-cowork',
     title: 'Học & làm việc im lặng',
     subtitle: 'Nhắn mục tiêu đầu giờ rồi tự tập trung làm việc riêng.',
     rhythm_label: 'Tập trung · Không áp lực',
+    intent_tag: 'Tìm người đồng hành',
+    member_count: 22,
   },
   {
     id: 'minimal-collab',
     title: 'Sáng tạo & Collab tối giản',
     subtitle: 'Trao đổi ý tưởng, góp ý gu thẩm mỹ hoặc tìm bạn làm dự án nhỏ.',
     rhythm_label: 'Rõ ràng · Tôn trọng nhịp riêng',
+    intent_tag: 'Kết nối cộng đồng / collab',
+    member_count: 11,
   },
   {
     id: 'safe-harbor',
     title: 'Hòa nhập & Lắng nghe',
     subtitle: 'Không gian an toàn cho người hướng nội, LGBTQ+ và người khiếm thính.',
     rhythm_label: 'Không phán xét · An toàn',
+    intent_tag: 'Nhu cầu đời sống',
+    member_count: 18,
   },
 ];
 

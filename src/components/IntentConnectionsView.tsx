@@ -42,6 +42,7 @@ export interface PartnerHint {
   handle: string;
   bio?: string;
   comfort_tags?: string[];
+  intent_tags?: string[];
 }
 
 interface IntentConnectionsViewProps {
@@ -198,9 +199,10 @@ export const IntentConnectionsView: React.FC<IntentConnectionsViewProps> = ({
   const handleConnectJournalAuthor = async (post: VideoPost) => {
     if (post.authorId === currentUser.id || startingId === post.id) return;
     setStartingId(post.id);
-    const intentSummary = post.intents
-      .map((id) => INTENT_TAG_MAP[id]?.label || id)
-      .join(' · ');
+    const intentTagLabels = post.intents.map(
+      (id) => INTENT_TAG_MAP[id]?.label || id
+    );
+    const intentSummary = intentTagLabels.join(' · ');
     const reason = post.customIntentNote
       ? `Từ Intent Search Engine — "${post.customIntentNote}"`
       : `Cùng ý định Journal: ${intentSummary}`;
@@ -211,7 +213,8 @@ export const IntentConnectionsView: React.FC<IntentConnectionsViewProps> = ({
         display_name: post.authorName,
         handle: post.authorHandle,
         bio: post.customIntentNote || post.description,
-        comfort_tags: ['text_first'],
+        comfort_tags: ['Ưu tiên nhắn tin'],
+        intent_tags: intentTagLabels,
       });
     } finally {
       setStartingId(null);
@@ -236,6 +239,7 @@ export const IntentConnectionsView: React.FC<IntentConnectionsViewProps> = ({
             handle: result.profile.handle,
             bio: result.profile.bio || result.intentSummary,
             comfort_tags: result.profile.comfort_tags,
+            intent_tags: result.intentLabels,
           }
         );
       }

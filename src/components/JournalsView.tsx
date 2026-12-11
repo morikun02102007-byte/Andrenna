@@ -274,6 +274,9 @@ export const JournalsView: React.FC<JournalsViewProps> = ({
                                   display_name: post.authorName,
                                   handle: post.authorHandle,
                                   bio: post.customIntentNote || post.description,
+                                  intent_tags: post.intents.map(
+                                    (id) => INTENT_TAG_MAP[id]?.label || id
+                                  ),
                                 }
                               );
                             } finally {
@@ -430,6 +433,9 @@ export const JournalsView: React.FC<JournalsViewProps> = ({
                               bio:
                                 activeDetailPost.customIntentNote ||
                                 activeDetailPost.description,
+                              intent_tags: activeDetailPost.intents.map(
+                                (id) => INTENT_TAG_MAP[id]?.label || id
+                              ),
                             }
                           );
                           setDetailPost(null);

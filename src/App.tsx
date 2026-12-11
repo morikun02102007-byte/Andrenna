@@ -49,6 +49,10 @@ import {
   updateProfile,
   type ClerkUserLike,
 } from './lib/andrennaService';
+import {
+  ensureCometChatSession,
+  logoutCometChatSession,
+} from './lib/cometChatService';
 import type {
   Intent,
   IntentMatch,
@@ -150,6 +154,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     initializedForIdRef.current = profile.id;
     setShowOnboarding(profile.onboarding_completed === false);
     loadWorkspaceData(profile);
+    void ensureCometChatSession(profile);
   }, [profile, loadWorkspaceData]);
 
   useEffect(() => {
@@ -228,7 +233,10 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     setShowOnboarding(loggedInProfile.onboarding_completed === false);
     setActiveSessionId(null);
     setActiveSection('journals');
-    await loadWorkspaceData(loggedInProfile);
+    await Promise.all([
+      loadWorkspaceData(loggedInProfile),
+      ensureCometChatSession(loggedInProfile),
+    ]);
   };
 
   const handleUpdateProfile = async (updates: ProfileUpdateInput) => {
@@ -254,6 +262,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   };
 
   const handleSignOut = async () => {
+    await logoutCometChatSession();
     await onPerformSignOut();
     onResetSessionTracking?.();
     initializedForIdRef.current = null;
@@ -272,6 +281,10 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
 
   const handleStartChatFromCandidate = async (candidate: MatchCandidate) => {
     if (!profile) return;
+    const candidateIntentTags = [
+      candidate.intent.inferred_topic,
+      ...(candidate.intent.seeking || []).slice(0, 2),
+    ].filter((v): v is string => Boolean(v && v.trim()));
     const session = await startOrOpenChatSession({
       currentUserId: profile.id,
       partnerId: candidate.profile.id,
@@ -279,6 +292,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
       intentBId: candidate.intent.id,
       matchScore: candidate.match_score,
       matchReason: candidate.match_reason,
+      intentTags: candidateIntentTags,
     });
     if (session) {
       const updated = await fetchUserSessions(profile.id);
@@ -301,6 +315,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
       intentAId: activeIntent?.id || null,
       matchScore: 90,
       matchReason: reason,
+      intentTags: partnerHint?.intent_tags,
       initialMessage,
       partnerHint,
     });
@@ -541,6 +556,8 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
             activeSessionId={activeSessionId}
             onSelectSession={setActiveSessionId}
             onCloseSession={handleCloseSession}
+            onOpenJournals={() => setActiveSection('journals')}
+            onOpenIntentSearch={() => setActiveSection('intents')}
           />
         )}
 

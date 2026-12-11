@@ -147,6 +147,21 @@ export function readPublicAppConfig() {
     process.env.VITE_CLERK_PUBLISHABLE_KEY ||
     process.env.CLERK_PUBLISHABLE_KEY ||
     '';
+  const cometChatAppId =
+    process.env.NEXT_PUBLIC_COMETCHAT_APP_ID ||
+    process.env.VITE_COMETCHAT_APP_ID ||
+    process.env.COMETCHAT_APP_ID ||
+    '';
+  const cometChatRegion =
+    process.env.NEXT_PUBLIC_COMETCHAT_REGION ||
+    process.env.VITE_COMETCHAT_REGION ||
+    process.env.COMETCHAT_REGION ||
+    'us';
+  const cometChatAuthKey =
+    process.env.NEXT_PUBLIC_COMETCHAT_AUTH_KEY ||
+    process.env.VITE_COMETCHAT_AUTH_KEY ||
+    process.env.COMETCHAT_AUTH_KEY ||
+    '';
 
   return {
     supabaseUrl: supabaseUrl !== 'MY_SUPABASE_URL' ? supabaseUrl : '',
@@ -157,6 +172,11 @@ export function readPublicAppConfig() {
         : '',
     clerkPublishableKey:
       clerkPublishableKey !== 'MY_CLERK_PUBLISHABLE_KEY' ? clerkPublishableKey : '',
+    cometChatAppId:
+      cometChatAppId !== 'MY_COMETCHAT_APP_ID' ? cometChatAppId : '',
+    cometChatRegion: cometChatRegion || 'us',
+    cometChatAuthKey:
+      cometChatAuthKey !== 'MY_COMETCHAT_AUTH_KEY' ? cometChatAuthKey : '',
   };
 }
 

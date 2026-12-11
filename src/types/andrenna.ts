@@ -153,6 +153,7 @@ export interface IntentMatch {
   user_b_id: string;
   match_score: number;
   match_reason: string;
+  intent_tags?: string[];
   status: string;
   created_at: string;
   partner?: Profile;
@@ -407,6 +408,8 @@ export interface SmallGroupRoom {
   title: string;
   subtitle: string;
   rhythm_label: string;
+  intent_tag?: string;
+  member_count?: number;
 }
 
 export interface SmallGroupMessage {
